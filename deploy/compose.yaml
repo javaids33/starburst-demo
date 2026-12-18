@@ -1,0 +1,125 @@
+# Starkey core stack. Extra per-feature services live in deploy/services/*.yaml
+# and are added by scripts/sk.sh. Run from the repo root:  scripts/sk.sh up
+name: starkey
+
+x-s3-admin: &s3-admin
+  AWS_ACCESS_KEY_ID: admin
+  AWS_SECRET_ACCESS_KEY: password
+  AWS_REGION: us-east-1
+
+services:
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: password
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [minio-data:/data]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 3s
+      retries: 20
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on: { minio: { condition: service_healthy } }
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        mc alias set local http://minio:9000 admin password
+        mc mb --ignore-existing local/warehouse
+        mc mb --ignore-existing local/starkey
+        mc admin user add local sidecar sidecar-readonly
+        mc admin policy attach local readonly --user sidecar || true
+        echo "buckets ready"
+
+  iceberg-rest:
+    image: apache/iceberg-rest-fixture:1.9.2
+    depends_on: { minio-init: { condition: service_completed_successfully } }
+    user: root
+    environment:
+      <<: *s3-admin
+      CATALOG_URI: jdbc:sqlite:file:/catalog/iceberg_catalog.db
+      CATALOG_JDBC_USER: user
+      CATALOG_JDBC_PASSWORD: password
+      CATALOG_WAREHOUSE: s3://warehouse/
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: http://minio:9000
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+    volumes: [iceberg-catalog:/catalog]
+    ports: ["8181:8181"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8181' || exit 1"]
+      interval: 3s
+      retries: 30
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: starkey
+      POSTGRES_PASSWORD: starkey
+      POSTGRES_DB: starkey
+    ports: ["5433:5432"]
+    volumes: [pg-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U starkey"]
+      interval: 3s
+      retries: 30
+
+  # Copies seed catalogs into the writable catalog volume once (dynamic catalogs write here).
+  trino-init:
+    image: busybox:1.36
+    entrypoint: ["sh", "/seed/init.sh"]
+    volumes:
+      - ./trino/catalog-seed:/seed:ro
+      - trino-catalog:/catalog
+
+  trino:
+    image: trinodb/trino:484
+    depends_on:
+      trino-init: { condition: service_completed_successfully }
+      iceberg-rest: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    volumes:
+      - ./trino/etc/config.properties:/etc/trino/config.properties:ro
+      - ./trino/etc/jvm.config:/etc/trino/jvm.config:ro
+      - ./trino/etc/node.properties:/etc/trino/node.properties:ro
+      - ./trino/etc/log.properties:/etc/trino/log.properties:ro
+      - ./trino/etc/http-event-listener.properties:/etc/trino/http-event-listener.properties:ro
+      - trino-catalog:/etc/trino/catalog
+    ports: ["8080:8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "trino --execute 'SELECT 1' >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      retries: 40
+      start_period: 20s
+
+  api:
+    build: ../api
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      <<: *s3-admin
+      STARKEY_DATABASE_URL: postgresql://starkey:starkey@postgres:5432/starkey
+      STARKEY_TRINO_HOST: trino
+      STARKEY_TRINO_PORT: "8080"
+      STARKEY_S3_ENDPOINT: http://minio:9000
+      STARKEY_ICEBERG_REST_URI: http://iceberg-rest:8181
+    ports: ["8700:8700"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8700/api/v1/health').status==200 else 1)"]
+      interval: 3s
+      retries: 40
+
+  ui:
+    build: ../ui
+    depends_on: { api: { condition: service_started } }
+    ports: ["3000:80"]
+
+volumes:
+  minio-data:
+  iceberg-catalog:
+  pg-data:
+  trino-catalog:
