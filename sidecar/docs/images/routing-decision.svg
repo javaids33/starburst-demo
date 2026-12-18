@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 950 550" font-family="Inter, -apple-system, sans-serif">
+  <defs>
+    <style>
+      @keyframes flow { from { stroke-dashoffset: 16; } to { stroke-dashoffset: 0; } }
+      .anim { stroke-dasharray: 6 3; animation: flow 0.6s linear infinite; }
+    </style>
+    <filter id="s"><feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.12"/></filter>
+  </defs>
+
+  <rect width="950" height="550" fill="#fafbfc" rx="10"/>
+  <text x="475" y="32" text-anchor="middle" font-size="18" font-weight="700" fill="#0f172a">Query Routing Decision</text>
+  <text x="475" y="52" text-anchor="middle" font-size="12" fill="#64748b">Own catalog = DuckDB direct to S3. Other datasources = Starburst federation.</text>
+
+  <!-- SQL Input -->
+  <rect x="355" y="70" width="240" height="40" rx="20" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5" filter="url(#s)"/>
+  <text x="475" y="95" text-anchor="middle" font-size="13" font-weight="600" fill="#334155">SQL Query Arrives at DuckDB</text>
+
+  <!-- D1: Local file from app container? -->
+  <polygon points="475,135 580,172 475,210 370,172" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5" filter="url(#s)"/>
+  <text x="475" y="167" text-anchor="middle" font-size="11" font-weight="600" fill="#92400e">Local file from</text>
+  <text x="475" y="182" text-anchor="middle" font-size="11" font-weight="600" fill="#92400e">app container?</text>
+  <text x="597" y="167" font-size="10" fill="#16a34a" font-weight="600">yes</text>
+  <text x="345" y="167" font-size="10" fill="#64748b" font-weight="600">no</text>
+  <line x1="475" y1="110" x2="475" y2="135" stroke="#64748b" stroke-width="1.5"/>
+
+  <rect x="690" y="150" width="210" height="48" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="2" filter="url(#s)"/>
+  <text x="795" y="172" text-anchor="middle" font-size="12" font-weight="700" fill="#15803d">DUCKDB LOCAL</text>
+  <text x="795" y="188" text-anchor="middle" font-size="10" fill="#16a34a">read_csv, read_parquet from /data</text>
+  <line x1="580" y1="172" x2="690" y2="172" stroke="#16a34a" stroke-width="2" class="anim"/>
+
+  <!-- D2: Own catalog / owned namespace? -->
+  <polygon points="475,235 585,275 475,315 365,275" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5" filter="url(#s)"/>
+  <text x="475" y="268" text-anchor="middle" font-size="11" font-weight="600" fill="#92400e">Own catalog?</text>
+  <text x="475" y="283" text-anchor="middle" font-size="9" fill="#92400e">team S3 / owned namespace</text>
+  <text x="600" y="268" font-size="10" fill="#16a34a" font-weight="700">yes</text>
+  <text x="340" y="268" font-size="10" fill="#64748b" font-weight="600">no</text>
+  <line x1="475" y1="210" x2="475" y2="235" stroke="#64748b" stroke-width="1.5"/>
+
+  <rect x="690" y="253" width="210" height="48" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="2.5" filter="url(#s)"/>
+  <text x="795" y="272" text-anchor="middle" font-size="12" font-weight="700" fill="#15803d">DUCKDB DIRECT</text>
+  <text x="795" y="290" text-anchor="middle" font-size="10" fill="#16a34a">httpfs + IRSA to team S3 bucket</text>
+  <line x1="585" y1="275" x2="690" y2="275" stroke="#16a34a" stroke-width="2.5" class="anim"/>
+
+  <!-- D3: Query targets Starburst catalog data? -->
+  <polygon points="475,340 595,380 475,420 355,380" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5" filter="url(#s)"/>
+  <text x="475" y="370" text-anchor="middle" font-size="10" font-weight="600" fill="#92400e">Query targets data</text>
+  <text x="475" y="384" text-anchor="middle" font-size="10" font-weight="600" fill="#92400e">in Starburst catalogs?</text>
+  <text x="475" y="398" text-anchor="middle" font-size="8" fill="#92400e">other teams, JDBC sources, etc.</text>
+  <text x="610" y="373" font-size="10" fill="#2563eb" font-weight="700">yes</text>
+  <text x="330" y="373" font-size="10" fill="#64748b" font-weight="600">no</text>
+  <line x1="475" y1="315" x2="475" y2="340" stroke="#64748b" stroke-width="1.5"/>
+
+  <rect x="690" y="355" width="210" height="55" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2" filter="url(#s)"/>
+  <text x="795" y="377" text-anchor="middle" font-size="12" font-weight="700" fill="#1e40af">STARBURST</text>
+  <text x="795" y="394" text-anchor="middle" font-size="10" fill="#3b82f6">federated via Trino extension</text>
+  <text x="795" y="406" text-anchor="middle" font-size="9" fill="#3b82f6">other teams see what you query</text>
+  <line x1="595" y1="380" x2="690" y2="380" stroke="#2563eb" stroke-width="2.5" class="anim"/>
+
+  <!-- D3 "no" fallback: all owned data → DuckDB direct -->
+  <rect x="50" y="360" width="210" height="48" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="2" filter="url(#s)"/>
+  <text x="155" y="382" text-anchor="middle" font-size="12" font-weight="700" fill="#15803d">DUCKDB DIRECT</text>
+  <text x="155" y="398" text-anchor="middle" font-size="10" fill="#16a34a">httpfs to own S3, no Starburst</text>
+  <line x1="355" y1="380" x2="260" y2="380" stroke="#16a34a" stroke-width="2" class="anim"/>
+
+  <!-- Summary boxes -->
+  <rect x="30" y="440" width="420" height="90" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="1"/>
+  <text x="240" y="465" text-anchor="middle" font-size="13" font-weight="700" fill="#15803d">Own Catalog Path (green)</text>
+  <text x="240" y="485" text-anchor="middle" font-size="11" fill="#334155">Query targets team's own S3 bucket data.</text>
+  <text x="240" y="502" text-anchor="middle" font-size="11" fill="#334155">DuckDB reads directly via httpfs + IRSA. Fast.</text>
+  <text x="240" y="519" text-anchor="middle" font-size="10" fill="#16a34a">Includes: Iceberg tables, Parquet files in team bucket</text>
+
+  <rect x="500" y="440" width="420" height="90" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="1"/>
+  <text x="710" y="465" text-anchor="middle" font-size="13" font-weight="700" fill="#1e40af">Starburst Federation Path (blue)</text>
+  <text x="710" y="485" text-anchor="middle" font-size="11" fill="#334155">Query targets data offered through Starburst catalogs.</text>
+  <text x="710" y="502" text-anchor="middle" font-size="11" fill="#334155">Starburst federates. Other teams can see what is queried.</text>
+  <text x="710" y="519" text-anchor="middle" font-size="10" fill="#2563eb">Includes: other teams' data, JDBC sources, external lakes</text>
+</svg>
