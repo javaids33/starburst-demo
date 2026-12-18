@@ -16,7 +16,9 @@ api/                       control plane: Python 3.12, FastAPI, package `starkey
 ui/                        web UI: React 18 + TypeScript + Vite
   src/shell/               app shell: nav, layout, api client, shared components
   src/features/<feature_id>/           one directory per feature
-sidecar/                   dlsidecar, the embedded data pod (git subtree of javaids33/Datalake-as-a-Service)
+sidecar/                   dlsidecar, the embedded data pod. Git subtree of the starkey repo
+                           (local ../starkey, origin github.com/javaids33/starkey). Sync with
+                           `git subtree pull|push --prefix=sidecar ../starkey main`.
 scripts/sk.sh              wrapper: `scripts/sk.sh up|down|logs|ps|test` (adds every deploy/services/*.yaml)
 ```
 
