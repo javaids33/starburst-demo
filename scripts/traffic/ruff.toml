@@ -1,0 +1,2 @@
+extend = "../../api/pyproject.toml"
+line-length = 150
