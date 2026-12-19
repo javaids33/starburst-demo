@@ -192,7 +192,8 @@ class QueryRouter:
         # 1. Explicit engine hint overrides everything
         if engine_hint == "starburst" or engine_hint == "trino":
             plan.engine = Engine.TRINO_FEDERATED
-            plan.local_sql = sql
+            # Trino gets the statement without the dlsidecar hint comment (OSS Trino has no use for it)
+            plan.local_sql = clean_sql
             plan.federated = True
             plan.join_strategy = JoinStrategy.TRINO_OFFLOAD
             plan.reasons.append(RoutingReason.EXPLICIT_HINT)
