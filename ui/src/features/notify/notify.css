@@ -1,0 +1,4 @@
+.sk-toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+.sk-stack { display: flex; flex-direction: column; gap: 10px; }
+.sk-stack label { display: flex; flex-direction: column; gap: 4px; }
+.sk-row-actions { white-space: nowrap; }
