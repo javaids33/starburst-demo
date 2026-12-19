@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sys
+import uuid
 from pathlib import Path
 
 import pytest
@@ -158,14 +159,17 @@ def test_new_usage_is_mined_incrementally_and_only_shown_at_k_users(api, trino, 
         items = api.json_ok("GET", f"{BASE}/suggest/joins", params={"left": left, "right": right, **kw})["items"]
         return next((i for i in items if i["left_column"] == "regionkey"), None)
 
-    before = seen()
-    users = ["acc_ui_a", "acc_ui_b", "acc_ui_c"]
+    # Fresh users per run; other people (seeded traffic, earlier runs) may already use this join, so the
+    # "hidden below k" check only applies when nobody did before this run.
+    base = (seen(min_users=1) or {}).get("users", 0)
+    run = uuid.uuid4().hex[:6]
+    users = [f"acc_ui_{run}_a", f"acc_ui_{run}_b", f"acc_ui_{run}_c"]
     for u in users[:2]:
         trino(sql, user=u, source=SRC)
-    low = wait_until(lambda: (seen(min_users=1) or {}).get("users", 0) >= 2 and seen(min_users=1),
-                     timeout=90, interval=3, desc="2-user join pattern mined (admin, k=1)")
-    ev.data("two_users", low)
-    if before is None:
+    low = wait_until(lambda: (seen(min_users=1) or {}).get("users", 0) >= base + 2 and seen(min_users=1),
+                     timeout=90, interval=3, desc="2 new users of the join pattern mined (admin, k=1)")
+    ev.data("two_users", {**low, "users_before": base})
+    if base == 0:
         assert seen() is None, "a pattern used by 2 people must stay hidden at k=3"
     trino(sql, user=users[2], source=SRC)
     top = wait_until(lambda: seen(), timeout=90, interval=3, desc="join pattern visible once 3 people used it")

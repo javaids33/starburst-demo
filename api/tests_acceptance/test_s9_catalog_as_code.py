@@ -30,7 +30,7 @@ def _doc(api, ref: str, path: str) -> dict:
 
 
 def test_export_commit_edit_diff_drift_roundtrip(api, trino, names, evidence):
-    ev = evidence("S9.catalog_as_code")
+    ev = evidence("S6.3")
     schema = names("s9cac").schema
     _drop(trino, schema)
     try:
@@ -103,7 +103,7 @@ def test_export_commit_edit_diff_drift_roundtrip(api, trino, names, evidence):
 
 
 def test_full_shared_catalog_exports_one_file_per_object(api, evidence):
-    ev = evidence("S9.catalog_as_code")
+    ev = evidence("S6.3")
     t0 = time.monotonic()
     res = api.json_ok("POST", f"{BASE}/export", json={"scope": {"catalogs": ["iceberg"]},
                                                       "message": "S9: full iceberg catalog"})

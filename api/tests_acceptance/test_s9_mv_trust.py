@@ -118,7 +118,7 @@ def test_trust_walks_trustworthy_stale_failing(api, trino, wait_until, evidence)
     ev.data("failing", t["summary"])
     assert t["verdict"] == "failing" and t["serving_version"] == 1, t
     assert "still serving v1 (last good)" in t["summary"], t["summary"]
-    assert [r["v"] for r in trino(f"SELECT v FROM iceberg.{SCHEMA}.{P}_walk ORDER BY k")["rows"]] == [10]
+    assert [r[0] for r in trino(f"SELECT v FROM iceberg.{SCHEMA}.{P}_walk ORDER BY k")["rows"]] == [10]
 
 
 def test_listing_and_seeded_mvs_carry_trust(api, evidence):

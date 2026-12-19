@@ -119,7 +119,8 @@ def test_apply_records_rollback_info_then_rolls_back(api, trino, scratch, eviden
     assert info[0]["rollback_sql"][0].endswith('DROP COLUMN "c"')
     assert info[1]["rollback_sql"][0].startswith("CREATE OR REPLACE VIEW")
     assert "rollback_to_snapshot" in info[2]["rollback_sql"][0] and info[2]["snapshot_id"]
-    assert [e["event"] for e in done["events"]][-2:] == ["apply_started", "applied"]
+    names = [e["event"] for e in done["events"]]  # a 'notified' event may follow when notify is installed
+    assert "apply_started" in names and "applied" in names[names.index("apply_started"):], names
 
     rb = api.json_ok("POST", f"/api/v1/releases/{rid}/rollback", params={"wait": "true"})
     assert rb["state"] == "rolled_back", rb["error"]

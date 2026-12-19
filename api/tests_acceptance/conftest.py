@@ -408,6 +408,14 @@ def api(recorder: Recorder) -> Iterator[Api]:
     client.close()
 
 
+@pytest.fixture(scope="module")
+def api_module(request: pytest.FixtureRequest) -> Iterator[Api]:
+    """Module-scoped client for module-level setup fixtures (its calls are not attached to any test's evidence)."""
+    client = Api(Recorder(f"module_{request.module.__name__.rsplit('.', 1)[-1]}"))
+    yield client
+    client.close()
+
+
 @pytest.fixture
 def trino(api: Api) -> Callable[..., dict[str, Any]]:
     return make_trino(api)

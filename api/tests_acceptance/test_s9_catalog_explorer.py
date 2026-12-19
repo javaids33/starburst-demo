@@ -27,7 +27,7 @@ def _biggest_schema(api) -> tuple[str, str, int]:
 def test_objects_list_has_tags_owner_usage_and_pages(api, evidence):
     ev = evidence("S3.6", "S2.4")
     c, s, n = _biggest_schema(api)
-    ev.data("schema", f"{c}.{s}", n)
+    ev.data("schema", {"fqn": f"{c}.{s}", "objects": n})
     page = api.json_ok("GET", f"{P}/objects", params={"catalog": c, "schema": s, "limit": 25})
     assert page["all"] == n and page["total"] == n and len(page["items"]) == min(25, n)
     assert {"owner", "certified", "tier", "pii", "reads_30d", "heat", "last_updated", "health"} <= set(page["items"][0])

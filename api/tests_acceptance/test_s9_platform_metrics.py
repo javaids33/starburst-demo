@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from console_api.testing.events import make_trino_event
+from tests_acceptance.conftest import psql
 
 pytestmark = pytest.mark.acceptance
 P = "/api/v1/platform_metrics"
@@ -86,7 +87,9 @@ def test_query_plane_numbers_for_a_known_workload(api, wait_until, evidence):
     def rolled():
         api.json_ok("POST", f"{P}/refresh")
         rows = {r["key"]: r for r in plane(api, "query-plane", days=1, dim="user")["metrics"]["cost_by_dim"]["rows"]}
-        return rows if {ana, bo} <= set(rows) else None
+        # ingest is asynchronous (202 before the row is stored): wait for all 8 + 6 queries, not just both users
+        ok = {ana, bo} <= set(rows) and rows[ana]["queries"] >= 8 and rows[bo]["queries"] >= 6
+        return rows if ok else None
 
     rows = wait_until(rolled, timeout=90, interval=3, desc="the rollup to show the posted queries")
     assert rows[ana]["queries"] == 6 + 2 and rows[bo]["queries"] == 6, (rows[ana], rows[bo])
@@ -110,7 +113,12 @@ def test_query_plane_numbers_for_a_known_workload(api, wait_until, evidence):
     assert any(e["error_code"] == "TABLE_NOT_FOUND" for e in fr["top_errors"]) and fr["totals"]["failed"] >= 1
     qw = q["queue_wait"]["overall"]
     assert qw["n"] >= 14 and qw["p50"] is not None and qw["p50"] <= qw["p95"] <= qw["p99"]
-    assert any(t["fqn"] == "iceberg.accept_s9_pm.out" and t["written_bytes"] >= 4096 for t in q["write_footprint"]["by_table"])
+    # by_table is the top 20 by bytes, where a 4 KB test write need not rank on a busy estate: check the rollup row
+    wf = q["write_footprint"]
+    assert wf["total_written_bytes"] >= 4096
+    out = "iceberg.accept_s9_pm.out"
+    assert any(t["fqn"] == out for t in wf["by_table"]) or int(
+        psql(f"SELECT coalesce(sum(written_bytes), 0) FROM platform_metrics_tables WHERE fqn = '{out}'").strip() or 0) >= 4096
     ev.step("exact per-user counts and cpu, repeated-fingerprint candidate, driver versions, error code, queue p99, write footprint")
 
 
@@ -119,7 +127,10 @@ def test_cost_can_be_grouped_by_team_and_group(api, evidence):
     for dim in ("team", "group"):
         rows = plane(api, "query-plane", days=30, dim=dim)["metrics"]["cost_by_dim"]
         ev.data(dim, rows["rows"][:3])
-        assert rows["dim"] == dim and rows["rows"], dim
+        assert rows["dim"] == dim, dim
+        # Trino groups come from a group provider; without one no event carries groups and the group view is empty
+        has_groups = dim != "group" or psql("SELECT count(*) FROM query_events WHERE groups <> '{}'").strip() != "0"
+        assert rows["rows"] or not has_groups, dim
     teams = plane(api, "query-plane", days=30, dim="team")["metrics"]["cost_by_dim"]["rows"]
     assert len(teams) >= 3 and sum(r["cpu_share"] for r in teams) <= 1.0001 and all(r["members"] >= 1 for r in teams)
     assert api.get(f"{P}/query-plane", params={"dim": "nonsense"}).status_code == 422
