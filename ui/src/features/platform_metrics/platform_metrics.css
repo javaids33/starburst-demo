@@ -1,0 +1,28 @@
+.pm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: 12px; align-items: start; }
+.pm-card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; min-width: 0; }
+.pm-wide { grid-column: 1 / -1; }
+.pm-card-head { display: flex; align-items: center; gap: 8px; }
+.pm-card-head h3 { margin: 0; font-size: 14px; }
+.pm-def { margin: 2px 0 8px; color: var(--text-muted); font-size: 12px; }
+.pm-source { margin-top: 8px; color: var(--text-muted); font-size: 11px; border-top: 1px solid var(--border); padding-top: 6px; overflow-wrap: anywhere; }
+.pm-error { border: 1px solid var(--danger); color: var(--danger); border-radius: var(--radius); padding: 6px 10px; }
+.pm-stats { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 8px; }
+.pm-stat-value { font-size: 20px; font-weight: 600; line-height: 1.2; }
+.pm-stat-hint { font-size: 11px; }
+.pm-note { margin: 6px 0; font-size: 12px; }
+.pm-empty { padding: 14px 0; }
+.pm-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.pm-toolbar button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+.pm-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 6px; }
+.pm-table-wrap { overflow-x: auto; }
+.pm-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.pm-table th { text-align: left; color: var(--text-muted); font-weight: 600; border-bottom: 1px solid var(--border); padding: 3px 6px; white-space: nowrap; }
+.pm-table td { padding: 3px 6px; border-bottom: 1px solid var(--border); max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
+.pm-table code { font-family: var(--font-mono); font-size: 11px; }
+.pm-banner { border: 1px solid var(--warn); color: var(--warn); border-radius: var(--radius); padding: 6px 10px; margin-bottom: 10px; font-size: 12px; }
+.pm-window { font-size: 12px; color: var(--text-muted); }
+.pm-heat { display: grid; grid-template-columns: 40px repeat(24, minmax(10px, 1fr)); gap: 2px; font-size: 10px; color: var(--text-muted); }
+.pm-heat-h { text-align: center; }
+.pm-heat-cell { height: 18px; border-radius: 2px; background: var(--bg-sunken); }
+.pm-heat-d { line-height: 18px; }
+@media (max-width: 720px) { .pm-grid { grid-template-columns: 1fr; } }
