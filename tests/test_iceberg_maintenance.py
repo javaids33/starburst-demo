@@ -2,11 +2,11 @@
 
 import os
 
-os.environ.setdefault("DLS_MODE", "dev")
+os.environ.setdefault("STARKEY_MODE", "dev")
 
 import pytest
 
-from dlsidecar.iceberg.maintenance import IcebergMaintenance
+from starkey.iceberg.maintenance import IcebergMaintenance
 
 
 class TestIcebergMaintenance:

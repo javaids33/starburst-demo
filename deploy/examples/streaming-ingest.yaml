@@ -1,5 +1,5 @@
 # Streaming ingest sidecar ��� Kafka consumer with Iceberg micro-batch writes
-# Usage: helm install dlsidecar ./deploy/helm/dlsidecar -f deploy/examples/streaming-ingest.yaml
+# Usage: helm install starkey ./deploy/helm/starkey -f deploy/examples/streaming-ingest.yaml
 
 config:
   mode: prod
@@ -42,7 +42,7 @@ config:
 
 serviceAccount:
   annotations:
-    eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/team-gamma-dlsidecar
+    eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/team-gamma-starkey
 
 resources:
   requests:

@@ -131,4 +131,4 @@ The script exits non-zero if any check fails, so it can be used as-is in CI.
 - **Published snapshots:** skipped on purpose. Every pod reads Iceberg directly, and the slow first read happens once per pod. Add a snapshot layer only if cold starts or per-pod catalog credentials become a problem.
 - **Catalog persistence:** the REST fixture keeps its catalog in memory, so `docker compose down` starts fresh. That's fine for a demo; production uses Starburst's or Polaris/Glue's catalog.
 - **Tenant scoping:** `filter:` in the config applies a row filter at load time. Each tenant's config lists only its own tables.
-- This example is self-contained and doesn't depend on the larger `src/dlsidecar` package. It is the minimal one-way core that package's read path can be built on.
+- This example is self-contained and doesn't depend on the larger `src/starkey` package. It is the minimal one-way core that package's read path can be built on.

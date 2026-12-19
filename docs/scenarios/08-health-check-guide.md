@@ -2,7 +2,7 @@
 
 ## Overview
 
-The dlsidecar preflight checker reads Kubernetes resources from inside the pod and validates every connection in the chain -- from ServiceAccount to S3, from JWT to Starburst, from DNS to NetworkPolicy. If something is misconfigured, it logs an actionable warning with the exact YAML you need to fix it.
+The Starkey preflight checker reads Kubernetes resources from inside the pod and validates every connection in the chain -- from ServiceAccount to S3, from JWT to Starburst, from DNS to NetworkPolicy. If something is misconfigured, it logs an actionable warning with the exact YAML you need to fix it.
 
 ```
 GET /healthcheck/preflight     Full report (all 17 checks)
@@ -44,7 +44,7 @@ The preflight runs 17 checks in dependency order. Each check returns one of four
 - Token file exists but is empty
 - Token is not valid JWT format
 
-**What it reports on pass:** The SA subject (e.g., `system:serviceaccount:default:dlsidecar`).
+**What it reports on pass:** The SA subject (e.g., `system:serviceaccount:default:starkey`).
 
 ---
 
@@ -67,7 +67,7 @@ annotations:
 
 ### 4. JWT Mount (Starburst)
 
-**What:** Verifies the JWT token for Starburst authentication is mounted at `DLS_JWT_TOKEN_PATH`.
+**What:** Verifies the JWT token for Starburst authentication is mounted at `STARKEY_JWT_TOKEN_PATH`.
 
 **When it fails:**
 - Token file does not exist
@@ -94,7 +94,7 @@ volumes:
 
 **When it warns:**
 - Token expires in less than 5 minutes
-- Missing expected audience (e.g., `starburst` or `dlsidecar`)
+- Missing expected audience (e.g., `starburst` or `starkey`)
 
 **When it fails:**
 - Token is already expired
@@ -106,15 +106,15 @@ volumes:
 
 ### 6. Environment Variables
 
-**What:** Validates that critical `DLS_*` environment variables are set and consistent.
+**What:** Validates that critical `STARKEY_*` environment variables are set and consistent.
 
 **When it warns:**
-- `DLS_TENANT_ID` is still "default" — audit logs will not identify the team
-- `DLS_OWNED_NAMESPACES` is empty — all queries will route to Starburst
-- `DLS_S3_BUCKETS` is empty in non-dev mode
+- `STARKEY_TENANT_ID` is still "default" — audit logs will not identify the team
+- `STARKEY_OWNED_NAMESPACES` is empty — all queries will route to Starburst
+- `STARKEY_S3_BUCKETS` is empty in non-dev mode
 
 **When it fails:**
-- `DLS_STARBURST_HOST` is not set when Starburst is enabled in staging/prod
+- `STARKEY_STARBURST_HOST` is not set when Starburst is enabled in staging/prod
 
 ---
 
@@ -144,7 +144,7 @@ egress:
 - Fix lists the required IAM permissions and IRSA setup
 
 **When it fails with 404:**
-- Bucket does not exist — check `DLS_S3_BUCKETS` spelling
+- Bucket does not exist — check `STARKEY_S3_BUCKETS` spelling
 
 **When it fails with credential error:**
 - IRSA is not working — check the ServiceAccount annotation and OIDC provider trust
@@ -173,7 +173,7 @@ egress:
 - Hostname cannot be resolved — check the service FQDN
 
 **When it warns (TLS):**
-- TCP is OK but TLS handshake fails — set `DLS_STARBURST_TLS_CERT_PATH` for private CAs
+- TCP is OK but TLS handshake fails — set `STARKEY_STARBURST_TLS_CERT_PATH` for private CAs
 
 ---
 
@@ -187,7 +187,7 @@ egress:
 
 ### 11. Kafka Connectivity
 
-**What:** Tests TCP connectivity to each Kafka broker in `DLS_KAFKA_BROKERS`.
+**What:** Tests TCP connectivity to each Kafka broker in `STARKEY_KAFKA_BROKERS`.
 
 **When it warns:** Some brokers unreachable but at least one is reachable.
 **When it fails:** All brokers unreachable.
@@ -202,7 +202,7 @@ egress:
 
 ### 13. DuckDB Extensions
 
-**What:** Attempts to load each extension in `DLS_DUCKDB_EXTENSIONS`. If loading fails, attempts to install from the extension repository.
+**What:** Attempts to load each extension in `STARKEY_DUCKDB_EXTENSIONS`. If loading fails, attempts to install from the extension repository.
 
 **When it warns:**
 - Some extensions failed to load (e.g., no internet access for `INSTALL`)
@@ -227,7 +227,7 @@ This is the most powerful check for preventing "it works in dev but breaks in pr
 
 ### 15. Resource Limits
 
-**What:** Reads the container memory limit from cgroups and compares it against `DLS_DUCKDB_MEMORY_LIMIT`.
+**What:** Reads the container memory limit from cgroups and compares it against `STARKEY_DUCKDB_MEMORY_LIMIT`.
 
 **When it warns:**
 - DuckDB memory is >90% of container memory — risk of OOMKill under load
@@ -239,7 +239,7 @@ This is the most powerful check for preventing "it works in dev but breaks in pr
 
 ### 16. Shared Volume
 
-**What:** Checks that the shared file path (`DLS_DUCKDB_SHARED_FILE_PATH`) is writable, for Arrow IPC file exchange between the app container and the sidecar.
+**What:** Checks that the shared file path (`STARKEY_DUCKDB_SHARED_FILE_PATH`) is writable, for Arrow IPC file exchange between the app container and the sidecar.
 
 **When it warns:** Directory does not exist — needs a shared `emptyDir` volume.
 **When it fails:** Directory exists but is not writable.
@@ -248,7 +248,7 @@ This is the most powerful check for preventing "it works in dev but breaks in pr
 
 ### 17. TLS Certificates
 
-**What:** If `DLS_STARBURST_TLS_CERT_PATH` is set, verifies the file exists and contains a valid PEM certificate.
+**What:** If `STARKEY_STARBURST_TLS_CERT_PATH` is set, verifies the file exists and contains a valid PEM certificate.
 
 ---
 
@@ -276,13 +276,13 @@ This is the most powerful check for preventing "it works in dev but breaks in pr
     {
       "name": "irsa",
       "status": "pass",
-      "message": "IRSA configured: arn:aws:iam::123456789:role/team-alpha-dlsidecar"
+      "message": "IRSA configured: arn:aws:iam::123456789:role/team-alpha-starkey"
     },
     {
       "name": "jwt_mount",
       "status": "fail",
-      "message": "JWT token not found at /var/run/secrets/dlsidecar/jwt",
-      "fix": "Mount the projected token volume:\n  volumeMounts:\n    - name: jwt-token\n      mountPath: /var/run/secrets/dlsidecar\n  volumes:\n    - name: jwt-token\n      projected:\n        sources:\n          - serviceAccountToken:\n              audience: starburst\n              path: jwt"
+      "message": "JWT token not found at /var/run/secrets/starkey/jwt",
+      "fix": "Mount the projected token volume:\n  volumeMounts:\n    - name: jwt-token\n      mountPath: /var/run/secrets/starkey\n  volumes:\n    - name: jwt-token\n      projected:\n        sources:\n          - serviceAccountToken:\n              audience: starburst\n              path: jwt"
     },
     {
       "name": "starburst",
@@ -323,18 +323,18 @@ The preflight report can be scraped by your monitoring system. A simple approach
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
-  name: dlsidecar-preflight
+  name: starkey-preflight
 spec:
   groups:
-    - name: dlsidecar
+    - name: starkey
       rules:
-        - alert: DLSidecarPreflightFailed
-          expr: probe_success{job="dlsidecar-preflight"} == 0
+        - alert: StarkeyPreflightFailed
+          expr: probe_success{job="starkey-preflight"} == 0
           for: 5m
           labels:
             severity: critical
           annotations:
-            summary: "dlsidecar preflight check failing"
+            summary: "starkey preflight check failing"
             runbook: "curl the /healthcheck/preflight endpoint and review the fix suggestions"
 ```
 
@@ -368,5 +368,5 @@ Pod won't start?
         |     -> Run GET /api/onboarding/egress/yaml and apply
         |
         +-> resource_limits warned?
-              -> Reduce DLS_DUCKDB_MEMORY_LIMIT or increase pod memory
+              -> Reduce STARKEY_DUCKDB_MEMORY_LIMIT or increase pod memory
 ```

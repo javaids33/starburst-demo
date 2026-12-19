@@ -9,10 +9,10 @@ Starburst = distributed compute engine.
 import os
 import pytest
 
-os.environ.setdefault("DLS_MODE", "dev")
-os.environ.setdefault("DLS_STARBURST_ENABLED", "true")
+os.environ.setdefault("STARKEY_MODE", "dev")
+os.environ.setdefault("STARKEY_STARBURST_ENABLED", "true")
 
-from dlsidecar.engine.query_router import Engine, JoinStrategy, QueryRouter, RoutingReason
+from starkey.engine.query_router import Engine, JoinStrategy, QueryRouter, RoutingReason
 
 
 @pytest.fixture

@@ -1,5 +1,5 @@
 # Full read-write sidecar — DuckDB + Starburst + Iceberg lifecycle management
-# Usage: helm install dlsidecar ./deploy/helm/dlsidecar -f deploy/examples/full-readwrite.yaml
+# Usage: helm install starkey ./deploy/helm/starkey -f deploy/examples/full-readwrite.yaml
 
 config:
   mode: prod
@@ -40,7 +40,7 @@ externalSecrets:
 
 serviceAccount:
   annotations:
-    eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/team-beta-dlsidecar
+    eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/team-beta-starkey
 
 resources:
   requests:

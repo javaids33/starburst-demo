@@ -15,9 +15,9 @@ A team can go from zero to querying their own S3 data in **under 10 minutes**. T
 For a development environment, onboarding starts with a Helm install:
 
 ```bash
-helm repo add dlsidecar https://charts.example.com/dlsidecar
+helm repo add starkey https://charts.example.com/starkey
 helm repo update
-helm install dlsidecar dlsidecar/dlsidecar \
+helm install starkey starkey/starkey \
   --namespace team-payments \
   --set tenant.id=team-payments \
   --set tenant.ownedNamespaces=payments \
@@ -33,7 +33,7 @@ That is it for dev mode. The sidecar starts, DuckDB initializes, and the team ca
 |---|---|---|
 | Starburst connection | Disabled (not needed for local work) | Enabled with JWT + TLS |
 | Iceberg maintenance | Disabled | Compaction, snapshot expiry, orphan cleanup on schedule |
-| Row-level security | Optional | Enforced if `DLS_ROW_FILTER` is set |
+| Row-level security | Optional | Enforced if `STARKEY_ROW_FILTER` is set |
 | Audit logging | Enabled (stdout) | Enabled (stdout, structured JSON) |
 | DuckDB memory | 256Mi default | Configured per workload |
 
@@ -47,11 +47,11 @@ The wizard is aware of every environment variable the sidecar supports and class
 
 | Role | Description | Examples |
 |---|---|---|
-| `CORE` | Always required | `DLS_TENANT_ID`, `DLS_OWNED_NAMESPACES`, `DLS_S3_BUCKETS` |
+| `CORE` | Always required | `STARKEY_TENANT_ID`, `STARKEY_OWNED_NAMESPACES`, `STARKEY_S3_BUCKETS` |
 | `SECRET` | Must come from Vault / External Secrets Operator | JWT tokens, TLS certificates |
-| `ENV_SPECIFIC` | Changes per environment | `DLS_STARBURST_HOST`, `DLS_S3_REGION`, `DLS_ICEBERG_CATALOG_URI` |
-| `FEATURE_FLAG` | Toggles a capability | `DLS_STARBURST_ENABLED`, `DLS_ICEBERG_ENABLED`, `DLS_HMS_ENABLED` |
-| `OPTIONAL` | Sensible defaults provided | `DLS_DUCKDB_MEMORY_LIMIT`, `DLS_STARBURST_CATALOG` |
+| `ENV_SPECIFIC` | Changes per environment | `STARKEY_STARBURST_HOST`, `STARKEY_S3_REGION`, `STARKEY_ICEBERG_CATALOG_URI` |
+| `FEATURE_FLAG` | Toggles a capability | `STARKEY_STARBURST_ENABLED`, `STARKEY_ICEBERG_ENABLED`, `STARKEY_HMS_ENABLED` |
+| `OPTIONAL` | Sensible defaults provided | `STARKEY_DUCKDB_MEMORY_LIMIT`, `STARKEY_STARBURST_CATALOG` |
 
 The wizard walks the team through which features they need and outputs:
 
@@ -76,12 +76,12 @@ If the team enables S3, Starburst, and HMS, the generator produces:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: dlsidecar-egress
+  name: starkey-egress
   namespace: team-payments
 spec:
   podSelector:
     matchLabels:
-      app: dlsidecar
+      app: starkey
   policyTypes:
     - Egress
   egress:
@@ -125,11 +125,11 @@ The team pastes this into their infrastructure PR. No guessing about ports, no d
 The egress generator reads the sidecar's `Settings` object and emits rules for every enabled data source:
 
 - S3 access (always, if buckets are configured)
-- Starburst cluster (if `DLS_STARBURST_ENABLED`)
-- HMS / Hive Metastore (if `DLS_HMS_ENABLED`)
+- Starburst cluster (if `STARKEY_STARBURST_ENABLED`)
+- HMS / Hive Metastore (if `STARKEY_HMS_ENABLED`)
 - Kafka brokers (if streaming is configured)
-- Iceberg catalog REST endpoint (if `DLS_ICEBERG_CATALOG_TYPE=rest`)
-- AWS Glue endpoint (if `DLS_ICEBERG_CATALOG_TYPE=glue`)
+- Iceberg catalog REST endpoint (if `STARKEY_ICEBERG_CATALOG_TYPE=rest`)
+- AWS Glue endpoint (if `STARKEY_ICEBERG_CATALOG_TYPE=glue`)
 
 ---
 
@@ -141,11 +141,11 @@ Once the team has a working dev configuration, the environment promoter handles 
 
 | Setting | Dev | Staging | Prod |
 |---|---|---|---|
-| `DLS_MODE` | `dev` | `staging` | `production` |
-| `DLS_S3_BUCKETS` | `payments-data-dev` | `payments-data-staging` | `payments-data-prod` |
-| `DLS_STARBURST_HOST` | (disabled) | `starburst.staging.internal` | `starburst.prod.internal` |
-| `DLS_ICEBERG_WAREHOUSE` | `s3://iceberg-dev/` | `s3://iceberg-staging/` | `s3://iceberg-prod/` |
-| `DLS_ROW_FILTER` | (optional) | `tenant_id = 'team-payments'` | `tenant_id = 'team-payments'` |
+| `STARKEY_MODE` | `dev` | `staging` | `production` |
+| `STARKEY_S3_BUCKETS` | `payments-data-dev` | `payments-data-staging` | `payments-data-prod` |
+| `STARKEY_STARBURST_HOST` | (disabled) | `starburst.staging.internal` | `starburst.prod.internal` |
+| `STARKEY_ICEBERG_WAREHOUSE` | `s3://iceberg-dev/` | `s3://iceberg-staging/` | `s3://iceberg-prod/` |
+| `STARKEY_ROW_FILTER` | (optional) | `tenant_id = 'team-payments'` | `tenant_id = 'team-payments'` |
 | Iceberg maintenance | Disabled | Enabled | Enabled |
 | JWT token path | N/A | `/var/run/secrets/jwt/token` | `/var/run/secrets/jwt/token` |
 
@@ -158,9 +158,9 @@ The promoter takes the dev `values.yaml`, applies the environment-specific overr
 
 ---
 
-## Onboarding Timeline: dlsidecar vs Traditional Approaches
+## Onboarding Timeline: Starkey vs Traditional Approaches
 
-| Step | dlsidecar | Traditional Data Pipeline |
+| Step | Starkey | Traditional Data Pipeline |
 |---|---|---|
 | Request data access | Not needed (self-service) | 1-5 days (ticket, approval chain) |
 | Provision compute infrastructure | Not needed (uses pod memory) | 1-2 weeks (Spark/EMR cluster, IAM roles) |

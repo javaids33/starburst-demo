@@ -1,0 +1,15 @@
+apiVersion: v2
+name: starkey
+description: Starkey sidecar — local DuckDB SQL endpoint on localhost plus a read-only or read-write Starburst/Trino connection
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - data-lake
+  - duckdb
+  - iceberg
+  - starburst
+  - sidecar
+  - eks
+maintainers:
+  - name: Platform Team

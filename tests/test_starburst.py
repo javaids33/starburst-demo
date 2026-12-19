@@ -2,13 +2,13 @@
 
 import os
 
-os.environ.setdefault("DLS_MODE", "dev")
-os.environ.setdefault("DLS_STARBURST_HOST", "")
+os.environ.setdefault("STARKEY_MODE", "dev")
+os.environ.setdefault("STARKEY_STARBURST_HOST", "")
 
 import pytest
 
-from dlsidecar.engine.duckdb_engine import DuckDBEngine
-from dlsidecar.sources.starburst import StarburstSource
+from starkey.engine.duckdb_engine import DuckDBEngine
+from starkey.sources.starburst import StarburstSource
 
 
 class TestStarburstSource:

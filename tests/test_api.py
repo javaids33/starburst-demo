@@ -2,13 +2,13 @@
 
 import os
 
-os.environ.setdefault("DLS_MODE", "dev")
+os.environ.setdefault("STARKEY_MODE", "dev")
 
 import pytest
 from fastapi.testclient import TestClient
 
-from dlsidecar.api.health import router as health_router
-from dlsidecar.api.metrics import router as metrics_router
+from starkey.api.health import router as health_router
+from starkey.api.metrics import router as metrics_router
 
 # Minimal app for testing
 from fastapi import FastAPI
@@ -40,4 +40,4 @@ class TestMetricsEndpoint:
     def test_metrics_returns_prometheus_format(self):
         response = client.get("/metrics")
         assert response.status_code == 200
-        assert "dlsidecar" in response.text or "python" in response.text
+        assert "starkey" in response.text or "python" in response.text

@@ -82,9 +82,9 @@ localhost:8765/query
 Query Router
     |-- sqlglot parses SQL
     |-- Extracts table ref: payments.transactions
-    |-- Checks DLS_OWNED_NAMESPACES: {"payments"}
+    |-- Checks STARKEY_OWNED_NAMESPACES: {"payments"}
     |-- payments.transactions IS owned
-    |-- Estimated scan < DLS_DIRECT_SCAN_THRESHOLD
+    |-- Estimated scan < STARKEY_DIRECT_SCAN_THRESHOLD
     |-- Routing reason: OWNED_NAMESPACE
     |-- Engine: DUCKDB
     |
@@ -102,7 +102,7 @@ JSON response to analyst
 
 **Network hops**: One (DuckDB to S3 within the same AWS region).
 **Latency**: Seconds, depending on data volume and partition pruning effectiveness.
-**Governance**: Audit event with `tables_owned: ["payments.transactions"]`. Row filter injected if `DLS_ROW_FILTER` is set.
+**Governance**: Audit event with `tables_owned: ["payments.transactions"]`. Row filter injected if `STARKEY_ROW_FILTER` is set.
 
 ---
 
@@ -157,7 +157,7 @@ Starburst (distributed cluster)              DuckDB (in-pod)
 
 **Network hops**: Two (DuckDB to Starburst, DuckDB to S3).
 **Latency**: Seconds to tens of seconds, depending on the size of the finance dataset.
-**Governance**: Audit event with `tables_owned: ["payments.transactions"]` and `tables_unowned: ["finance.accounts"]`. The `dlsidecar_cross_team_queries_total` metric is incremented. The finance team's data is accessed only through Starburst's governed layer.
+**Governance**: Audit event with `tables_owned: ["payments.transactions"]` and `tables_unowned: ["finance.accounts"]`. The `starkey_cross_team_queries_total` metric is incremented. The finance team's data is accessed only through Starburst's governed layer.
 
 For the data flow diagram, see [docs/images/data-flow.svg](../images/data-flow.svg).
 
@@ -195,7 +195,7 @@ localhost:8765/query
 Query Router
     |-- sqlglot parses SQL
     |-- Detects GROUPING SETS (heavy compute pattern)
-    |-- Estimated bytes: 500GB (exceeds DLS_DIRECT_SCAN_THRESHOLD)
+    |-- Estimated bytes: 500GB (exceeds STARKEY_DIRECT_SCAN_THRESHOLD)
     |-- Routing reason: HEAVY_COMPUTE + SIZE_THRESHOLD
     |-- Engine: STARBURST
     |-- Join strategy: STARBURST_OFFLOAD
@@ -235,7 +235,7 @@ JSON response to analyst
 Kafka topic: payments.events
     |
     v
-dlsidecar Kafka bridge (streaming/kafka_bridge.py)
+starkey Kafka bridge (streaming/kafka_bridge.py)
     |-- Consumes messages from topic
     |-- Deserializes Avro/JSON records
     |-- Buffers in DuckDB in-memory table
@@ -278,4 +278,4 @@ Starburst can now query the same table
 | Streaming ingest | DuckDB + Iceberg | N/A (write path) | 1 (S3) |
 | Explicit hint `/*+ ENGINE(starburst) */` | Starburst | `explicit_hint` | 2 (Starburst + S3) |
 
-The routing decision is transparent: the `dlsidecar_routing_decisions_total` Prometheus metric tracks every decision by path and reason, and the audit log includes the full routing rationale for every query.
+The routing decision is transparent: the `starkey_routing_decisions_total` Prometheus metric tracks every decision by path and reason, and the audit log includes the full routing rationale for every query.

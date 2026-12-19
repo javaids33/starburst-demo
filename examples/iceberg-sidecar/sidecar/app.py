@@ -1,10 +1,10 @@
 """The application container. It knows nothing about Iceberg, S3 or Trino —
 it only queries the sidecar on localhost, like a container in the same pod.
 
-Optional: when STARKEY_API_URL is set, this container also registers the pod
-with Starkey and heartbeats its served tables (see the pod_registry contract).
-The image ships no dlsidecar package, so the small reporter below mirrors
-dlsidecar/starkey_reporter.py instead of importing it.
+Optional: when STARKEY_CONSOLE_URL is set, this container also registers the pod
+with Trino Console and heartbeats its served tables (see the pod_registry contract).
+The image ships no starkey package, so the small reporter below mirrors
+starkey/console_reporter.py instead of importing it.
 """
 
 import os
@@ -16,7 +16,7 @@ import httpx
 
 URL = os.environ.get("SIDECAR_URL", "http://localhost:8080")
 SQL = "SELECT count(*) AS trips, max(batch) AS latest_batch, sum(fare_cents) / 100.0 AS revenue FROM trips"
-STARKEY_API_URL = os.environ.get("STARKEY_API_URL", "").strip().rstrip("/")
+CONSOLE_URL = os.environ.get("STARKEY_CONSOLE_URL", "").strip().rstrip("/")
 POD_NAME = os.environ.get("STARKEY_POD_NAME", "iceberg-sidecar-example")
 HEARTBEAT_S = 15
 MAX_BACKOFF_S = 120
@@ -43,10 +43,10 @@ def pod_state(sidecar: httpx.Client) -> tuple[str, list[dict]]:
     return body.get("tenant") or "default", tables
 
 
-def starkey_reporter() -> None:
+def console_reporter() -> None:
     """Register once, then heartbeat. Backs off on failure; never exits."""
     sidecar = httpx.Client(base_url=URL, timeout=5)
-    api = httpx.Client(base_url=STARKEY_API_URL, timeout=5)
+    api = httpx.Client(base_url=CONSOLE_URL, timeout=5)
     pod_id = token = None
     failures, error = 0, None
     while True:
@@ -65,7 +65,7 @@ def starkey_reporter() -> None:
                 )
                 r.raise_for_status()
                 pod_id, token = r.json()["pod_id"], r.json()["token"]
-                print(f"[starkey] registered pod {pod_id}", flush=True)
+                print(f"[console] registered pod {pod_id}", flush=True)
             _, tables = pod_state(sidecar)
             r = api.post(
                 f"/api/v1/pod_registry/{pod_id}/heartbeat",
@@ -74,19 +74,19 @@ def starkey_reporter() -> None:
             )
             if r.status_code == 401:
                 pod_id = token = None
-                raise RuntimeError("starkey rejected the pod token; re-registering")
+                raise RuntimeError("console rejected the pod token; re-registering")
             r.raise_for_status()
             failures, error, delay = 0, None, HEARTBEAT_S
         except Exception as exc:  # noqa: BLE001 - keep retrying; never exit
             failures += 1
             error = str(exc)[:300]
             delay = min(MAX_BACKOFF_S, HEARTBEAT_S * 2 ** min(failures, 4))
-            print(f"[starkey] ERROR {error}; retry in {delay}s", flush=True)
+            print(f"[console] ERROR {error}; retry in {delay}s", flush=True)
         time.sleep(delay)
 
 
-if STARKEY_API_URL:
-    threading.Thread(target=starkey_reporter, daemon=True).start()
+if CONSOLE_URL:
+    threading.Thread(target=console_reporter, daemon=True).start()
 
 client = httpx.Client(base_url=URL, timeout=5)
 last_snapshot = None

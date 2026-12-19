@@ -1,4 +1,4 @@
-# Dockerfile for dlsidecar
+# Dockerfile for starkey
 # Single-stage Python build — no Node needed (Streamlit replaces React)
 
 FROM python:3.12-slim AS runtime
@@ -30,11 +30,11 @@ for ext in ['httpfs', 'iceberg', 'json', 'parquet']: \
 conn.close()"
 
 # Create non-root user
-RUN useradd -m -s /bin/bash dlsidecar
-USER dlsidecar
+RUN useradd -m -s /bin/bash starkey
+USER starkey
 
 # Data directory for persistent DuckDB mode
-RUN mkdir -p /home/dlsidecar/data
+RUN mkdir -p /home/starkey/data
 
 # Expose ports: REST, Flight, Metrics, Streamlit UI
 EXPOSE 8765 8766 9090 3000
@@ -44,4 +44,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD curl -f http://localhost:8765/healthz || exit 1
 
 # Default command
-CMD ["python", "-m", "dlsidecar.main"]
+CMD ["python", "-m", "starkey.main"]

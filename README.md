@@ -1,8 +1,14 @@
-# dlsidecar — Data Lake as a Service
+# Starkey
 
-**A sidecar container that gives any Kubernetes pod a SQL endpoint on `localhost`, backed by the data lake.**
+**Starkey is a sidecar container that gives any app a SQL endpoint on `localhost`, backed by a local DuckDB, plus a read-only or read-write connection to Starburst/Trino.**
 
-The app container never touches S3, Iceberg, catalogs or credentials. It calls `localhost`. The sidecar keeps a fast, in-memory DuckDB copy of the tenant's Iceberg tables up to date. For heavy or cross-team work, the full design routes queries to Starburst.
+Run Starkey next to your app (a second container in the same Kubernetes pod, or a service sharing the app's network namespace in Docker Compose). The app never touches S3, Iceberg, catalogs or credentials; it calls `localhost`. Starkey keeps a fast, in-memory DuckDB copy of the tenant's Iceberg tables up to date and answers light queries locally. Heavy or cross-team queries go to Starburst/Trino over a connection that you configure as read-only or read-write.
+
+- **Local DuckDB.** In-memory or file-backed, loaded from the tenant's Iceberg tables, local files or the team's own S3 bucket.
+- **Read-only or read-write.** Read-only Starkey only reads upstream data and rejects writes (the runnable demo below, and the [`minimal-readonly`](deploy/examples/minimal-readonly.yaml) preset, which reads the team's own S3 bucket with no Starburst hop). Read-write Starkey also routes heavy and cross-team queries to Starburst/Trino and pushes, streams and commits Iceberg tables ([`full-readwrite`](deploy/examples/full-readwrite.yaml), [`streaming-ingest`](deploy/examples/streaming-ingest.yaml)).
+- **Fleet monitoring (optional).** Set `STARKEY_CONSOLE_URL` and the pod registers with **Trino Console**, the separate web UI and control plane for a Trino/Starburst platform. It then sends heartbeats listing the tables it serves, their snapshot and policy versions, and batched query audit records. Starkey has no UI of its own beyond a small dev-mode onboarding app.
+
+All configuration is environment variables prefixed `STARKEY_` (see [Environment Variables](#environment-variables)). The Python package, image, Helm chart and metric prefix are all `starkey`.
 
 <p align="center">
   <img src="examples/iceberg-sidecar/docs/dashboard.jpg" alt="Live sidecar dashboard: Trino -> Iceberg on MinIO -> DuckDB sidecar -> app" width="900"/>
@@ -70,7 +76,7 @@ Iceberg's snapshot ID *is* the version number, so there is no second versioning 
 | Piece | Where | Status |
 |---|---|---|
 | One-way Iceberg → DuckDB read sidecar | [examples/iceberg-sidecar/](examples/iceberg-sidecar/) | **Runs end-to-end on Docker, validated against Trino** |
-| Full sidecar: query router, push/stream ingest, federation, governance, onboarding UI | [src/dlsidecar/](src/dlsidecar/) | Implemented with unit tests (`pytest`). Not yet exercised end-to-end against a live cluster |
+| Full sidecar: query router, push/stream ingest, federation, governance, onboarding UI | [src/starkey/](src/starkey/) | Implemented with unit tests (`pytest`). Not yet exercised end-to-end against a live cluster |
 | Helm chart and deployment presets | [deploy/](deploy/) | Templates; not part of the local demo |
 
 ---
@@ -80,7 +86,7 @@ Iceberg's snapshot ID *is* the version number, so there is no second versioning 
 The read path above is the core. The full sidecar adds a second engine and a router: DuckDB handles lightweight local work inside the pod, Starburst handles heavy distributed and cross-team compute, and the query router chooses the engine for each query.
 
 <p align="center">
-  <img src="docs/images/architecture-overview.svg" alt="dlsidecar architecture" width="900"/>
+  <img src="docs/images/architecture-overview.svg" alt="Starkey architecture" width="900"/>
 </p>
 
 Every team needs data. Today, they either:
@@ -88,7 +94,7 @@ Every team needs data. Today, they either:
 2. File a ticket with the platform team (days of waiting)
 3. Copy data into a local database (stale, ungoverned, expensive)
 
-**dlsidecar eliminates all three.** Attach a sidecar to your pod, get a SQL endpoint on localhost. The sidecar handles routing, caching, governance, Iceberg lifecycle, and cross-team federation — transparently.
+**Starkey eliminates all three.** Attach a sidecar to your pod, get a SQL endpoint on localhost. The sidecar handles routing, caching, governance, Iceberg lifecycle, and cross-team federation — transparently.
 
 ### Two engines, one interface
 
@@ -152,7 +158,7 @@ Five concrete scenarios showing how data flows through the system:
 
 ```bash
 # Add sidecar to any pod
-helm install dlsidecar ./deploy/helm/dlsidecar \
+helm install starkey ./deploy/helm/starkey \
   --set config.mode=dev \
   --set config.s3_buckets=my-team-data
 
@@ -165,7 +171,7 @@ curl -X POST localhost:8765/query \
 ### Production (with governance)
 
 ```bash
-helm install dlsidecar ./deploy/helm/dlsidecar \
+helm install starkey ./deploy/helm/starkey \
   -f deploy/examples/full-readwrite.yaml
 ```
 
@@ -275,7 +281,7 @@ Every operation emits structured JSON to stdout (picked up by CloudWatch / Fluen
 
 ### Row-level security
 
-When `DLS_ROW_FILTER` is set, the sidecar injects a predicate into every DuckDB query via sqlglot AST transform:
+When `STARKEY_ROW_FILTER` is set, the sidecar injects a predicate into every DuckDB query via sqlglot AST transform:
 
 ```sql
 -- Original
@@ -297,7 +303,7 @@ Cross-team data can only be accessed through Starburst, which enforces:
 
 ## Onboarding UI
 
-When `DLS_MODE=dev`, the sidecar launches a Streamlit app on port 3000 with:
+When `STARKEY_MODE=dev`, the sidecar launches a Streamlit app on port 3000 with:
 
 | Page | Purpose |
 |---|---|
@@ -315,8 +321,8 @@ The highest-leverage feature: **every datasource toggle in the wizard immediatel
 ## Project Structure
 
 ```
-dlsidecar/
-  src/dlsidecar/
+starkey/
+  src/starkey/
     config.py                  Pydantic-settings, all env vars, presets
     main.py                    FastAPI lifespan, startup wiring
     engine/
@@ -336,7 +342,7 @@ dlsidecar/
   examples/
     iceberg-sidecar/           Runnable Trino -> Iceberg -> DuckDB sidecar demo + validation
   deploy/
-    helm/dlsidecar/            Helm chart with preset system
+    helm/starkey/              Helm chart with preset system
     examples/                  3 deployment presets
   tests/                       93 tests (30 router, 10 egress, governance, API)
   docs/
@@ -348,16 +354,17 @@ dlsidecar/
 
 ## Environment Variables
 
-All prefixed `DLS_`. See [config.py](src/dlsidecar/config.py) for the full schema with types, defaults, and validators.
+All prefixed `STARKEY_`. See [config.py](src/starkey/config.py) for the full schema with types, defaults, and validators.
 
 | Category | Key vars | Purpose |
 |---|---|---|
-| Core | `DLS_MODE`, `DLS_TENANT_ID`, `DLS_OWNED_NAMESPACES` | Identity and routing |
-| S3 | `DLS_S3_BUCKETS`, `DLS_S3_REGION` | Team bucket access |
-| Starburst | `DLS_STARBURST_HOST`, `DLS_STARBURST_PORT` | Distributed compute |
-| Iceberg | `DLS_ICEBERG_CATALOG_TYPE`, `DLS_ICEBERG_WAREHOUSE` | Table lifecycle |
-| DuckDB | `DLS_DUCKDB_MEMORY_LIMIT`, `DLS_DUCKDB_THREADS` | Local engine config |
-| Governance | `DLS_ROW_FILTER`, `DLS_ENABLE_QUERY_LOG` | Row-level security |
+| Core | `STARKEY_MODE`, `STARKEY_TENANT_ID`, `STARKEY_OWNED_NAMESPACES` | Identity and routing |
+| S3 | `STARKEY_S3_BUCKETS`, `STARKEY_S3_REGION` | Team bucket access |
+| Starburst | `STARKEY_STARBURST_HOST`, `STARKEY_STARBURST_PORT` | Distributed compute |
+| Iceberg | `STARKEY_ICEBERG_CATALOG_TYPE`, `STARKEY_ICEBERG_WAREHOUSE` | Table lifecycle |
+| DuckDB | `STARKEY_DUCKDB_MEMORY_LIMIT`, `STARKEY_DUCKDB_THREADS` | Local engine config |
+| Governance | `STARKEY_ROW_FILTER`, `STARKEY_ENABLE_QUERY_LOG` | Row-level security |
+| Trino Console (optional) | `STARKEY_CONSOLE_URL`, `STARKEY_POD_NAME`, `STARKEY_POD_ENDPOINT`, `STARKEY_AUDIT_SQL_TEXT` | Register with Trino Console, heartbeat served tables, send query audit (SQL text only when `STARKEY_AUDIT_SQL_TEXT` is true) |
 
 ---
 
@@ -397,7 +404,7 @@ pytest tests/ -v
 See [docs/scenarios/](docs/scenarios/) for walkthrough answers to common executive questions:
 
 - [Why a sidecar?](docs/scenarios/01-why-sidecar.md) -- cost, latency, governance, DX
-- [Cost model](docs/scenarios/02-cost-model.md) -- dlsidecar vs Spark vs Snowflake
+- [Cost model](docs/scenarios/02-cost-model.md) -- Starkey vs Spark vs Snowflake
 - [Governance at scale](docs/scenarios/03-governance.md) -- audit, RLS, routing boundary
 - [Data flow examples](docs/scenarios/04-data-flow.md) -- 5 concrete query scenarios
 - [Onboarding time](docs/scenarios/05-onboarding.md) -- minutes vs weeks

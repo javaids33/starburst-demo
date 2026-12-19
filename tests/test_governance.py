@@ -3,12 +3,12 @@
 import json
 import os
 
-os.environ.setdefault("DLS_MODE", "dev")
+os.environ.setdefault("STARKEY_MODE", "dev")
 
 import pytest
 
-from dlsidecar.governance.audit import _sql_hash, _sql_preview, emit_audit_event
-from dlsidecar.governance.row_filter import RowFilterInjector
+from starkey.governance.audit import _sql_hash, _sql_preview, emit_audit_event
+from starkey.governance.row_filter import RowFilterInjector
 
 
 class TestAuditLog:

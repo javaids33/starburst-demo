@@ -1,5 +1,5 @@
 # Minimal read-only sidecar — DuckDB direct to team S3, no Starburst
-# Usage: helm install dlsidecar ./deploy/helm/dlsidecar -f deploy/examples/minimal-readonly.yaml
+# Usage: helm install starkey ./deploy/helm/starkey -f deploy/examples/minimal-readonly.yaml
 
 config:
   mode: prod
@@ -17,7 +17,7 @@ config:
 
 serviceAccount:
   annotations:
-    eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/team-alpha-dlsidecar
+    eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/team-alpha-starkey
 
 resources:
   requests:

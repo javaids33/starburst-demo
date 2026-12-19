@@ -15,7 +15,7 @@
   </defs>
 
   <rect width="1200" height="730" fill="#fafbfc" rx="10"/>
-  <text x="600" y="35" text-anchor="middle" font-size="19" font-weight="700" fill="#0f172a">User Workflows — How Data Flows Through dlsidecar</text>
+  <text x="600" y="35" text-anchor="middle" font-size="19" font-weight="700" fill="#0f172a">User Workflows — How Data Flows Through Starkey</text>
 
   <!-- ══════════════════════════════════════════════════════════════════ -->
   <!-- WORKFLOW 1: Developer reads local CSV -->

@@ -2,7 +2,7 @@
 
 ## The Question
 
-"We have 15 teams. Sometimes they need to query each other's data. How does dlsidecar handle that without creating a security nightmare?"
+"We have 15 teams. Sometimes they need to query each other's data. How does Starkey handle that without creating a security nightmare?"
 
 ## The Short Answer
 
@@ -29,7 +29,7 @@ When a query arrives, the router:
 
 1. **Parses** the SQL into an AST using sqlglot
 2. **Extracts** every table reference (catalog.schema.table)
-3. **Classifies** each table as owned or unowned by checking against `DLS_OWNED_NAMESPACES` and `DLS_S3_BUCKETS`
+3. **Classifies** each table as owned or unowned by checking against `STARKEY_OWNED_NAMESPACES` and `STARKEY_S3_BUCKETS`
 4. **Routes** based on the classification:
 
 ```
@@ -58,7 +58,7 @@ Is 'finance' in owned namespaces? NO
 --> Routing decision: STARBURST (reason: cross_team_ref)
 ```
 
-If Starburst is not enabled (`DLS_STARBURST_ENABLED=false`), this query **fails with an error**. It does not fall back to DuckDB. The team must enable Starburst and have valid JWT credentials to access cross-team data.
+If Starburst is not enabled (`STARKEY_STARBURST_ENABLED=false`), this query **fails with an error**. It does not fall back to DuckDB. The team must enable Starburst and have valid JWT credentials to access cross-team data.
 
 ---
 
@@ -79,7 +79,7 @@ GROUP BY account_type
 ```
 payments pod                    Starburst cluster
 +-----------+                   +-----------------+
-| dlsidecar | -- JWT + TLS ---> | finance.accounts|
+| starkey | -- JWT + TLS ---> | finance.accounts|
 |           | <-- results ----- | (governed)      |
 +-----------+                   +-----------------+
 ```
@@ -100,7 +100,7 @@ WHERE p.created_at >= '2026-01-01'
 ```
 payments pod                           Starburst cluster
 +-------------------+                  +------------------+
-| dlsidecar         |                  |                  |
+| starkey         |                  |                  |
 |                   |                  |                  |
 | DuckDB reads      |                  | Resolves         |
 | payments.         |                  | finance.accounts |
@@ -140,7 +140,7 @@ GROUP BY r.region
 ```
 platform pod                    Starburst cluster
 +-----------+                   +-------------------+
-| dlsidecar | -- full query --> | payments catalog  |
+| starkey | -- full query --> | payments catalog  |
 |           |                   | orders catalog    |
 |           |                   | finance catalog   |
 |           |                   | reference catalog |
@@ -175,13 +175,13 @@ WHERE created_at >= '2025-01-01'
 | Team cannot read another team's S3 bucket directly | IRSA limits S3 access to the pod's service account role; DuckDB cannot assume another team's role |
 | Team cannot query another team's namespace via DuckDB | Query router rejects unowned table references for DuckDB execution |
 | Cross-team access requires valid JWT | Starburst validates JWT on every connection; expired or invalid tokens are rejected |
-| Cross-team access is encrypted | TLS between sidecar and Starburst (configurable via `DLS_STARBURST_TLS_ENABLED`) |
-| Cross-team access is audited | Both the sidecar and Starburst emit audit events; `dlsidecar_cross_team_queries_total` metric incremented |
+| Cross-team access is encrypted | TLS between sidecar and Starburst (configurable via `STARKEY_STARBURST_TLS_ENABLED`) |
+| Cross-team access is audited | Both the sidecar and Starburst emit audit events; `starkey_cross_team_queries_total` metric incremented |
 | Row-level filters apply to cross-team data | Starburst enforces row-level security via session properties |
 
 ### What Cannot Happen
 
-- A team cannot configure `DLS_OWNED_NAMESPACES` to include another team's namespace. Namespace ownership is set at deployment time and validated by the platform team's Helm chart review.
+- A team cannot configure `STARKEY_OWNED_NAMESPACES` to include another team's namespace. Namespace ownership is set at deployment time and validated by the platform team's Helm chart review.
 - A team cannot bypass the router. All queries go through the sidecar's API layer, which always invokes the router before execution.
 - A team cannot query Starburst without a valid JWT. Token paths are mounted from Kubernetes secrets managed by the platform team.
 - DuckDB cannot connect to another team's S3 bucket. IRSA binds the pod's service account to specific S3 bucket permissions.
@@ -194,7 +194,7 @@ WHERE created_at >= '2025-01-01'
 Team A Pod                    Team B Pod                    Team C Pod
 +------------+               +------------+               +------------+
 | App        |               | App        |               | App        |
-| dlsidecar  |               | dlsidecar  |               | dlsidecar  |
+| starkey  |               | starkey  |               | starkey  |
 |   DuckDB   |               |   DuckDB   |               |   DuckDB   |
 |   (owns    |               |   (owns    |               |   (owns    |
 |    ns: A)  |               |    ns: B)  |               |    ns: C)  |
