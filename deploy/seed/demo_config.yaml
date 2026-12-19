@@ -1,0 +1,152 @@
+# Demo configuration for scripts/seed/demo_config.py (seed_demo_config).
+# Idempotent: every item is matched on its natural key (team name, fqn + tag key, channel name,
+# SLA fqn + kind, check fqn + name, consumer name, product name, subscription subject + subscriber).
+# Missing items are created, drifted items are updated, everything else is left alone.
+# Each section runs only when its feature is installed (GET /api/v1/features reports status ok).
+
+api_url: http://localhost:8700
+user: admin                      # sent as X-Starkey-User; must be an admin (STARKEY_ADMINS)
+
+teams_file: deploy/seed/teams.json   # teams (budgets, oncall), members and client_info_group mappings
+
+# Schema-level contacts (gov_tags). Schemas are 2-part fqns.
+contacts:
+  - fqn: iceberg.tpch_raw
+    owner: data-eng
+    team: data-eng
+    oncall: dataeng-oncall@example.com
+    support_channel: "#data-eng"
+  - fqn: iceberg.marts
+    owner: analytics
+    team: analytics
+    oncall: analytics-oncall@example.com
+    support_channel: "#analytics"
+  - fqn: iceberg.kpi
+    owner: finance
+    team: finance
+    oncall: finance-oncall@example.com
+    support_channel: "#finance"
+
+# PII tags on customer columns (gov_tags object tags, 4-part column fqns, key pii, value true).
+tags:
+  - fqn: iceberg.tpch_raw.customer.name
+    key: pii
+    value: "true"
+  - fqn: iceberg.tpch_raw.customer.phone
+    key: pii
+    value: "true"
+  - fqn: iceberg.tpch_raw.customer.address
+    key: pii
+    value: "true"
+  - fqn: iceberg.tpcds_raw.customer.c_first_name
+    key: pii
+    value: "true"
+  - fqn: iceberg.tpcds_raw.customer.c_last_name
+    key: pii
+    value: "true"
+  - fqn: iceberg.tpcds_raw.customer.c_email_address
+    key: pii
+    value: "true"
+
+# Notification channels (notify). One webhook and one email channel per team.
+# The webhook host must be in STARKEY_WEBHOOK_ALLOWLIST for delivery (see report).
+notify:
+  webhook_base: http://webhook-sink:8099/hook   # channel url = <webhook_base>/<team>
+  email_recipients_from: oncall                 # email channel recipients = [team oncall]
+  channel_teams: [analytics, finance, marketing, data-eng, product]
+  routes:
+    - name: owner
+      priority: 100
+      target: owner
+      match: {}
+      throttle_minutes: 30
+    - name: team
+      priority: 200
+      target: team
+      match: {}
+      throttle_minutes: 30
+
+# Freshness SLAs (freshness_sla).
+freshness_sla:
+  - fqn: iceberg.marts.mart_daily_revenue
+    kind: daily_by
+    deadline_time: "06:00"
+    tz: America/New_York
+    grace_minutes: 15
+    owner: analytics
+  - fqn: iceberg.kpi.kpi_exec_summary
+    kind: max_age
+    max_age_minutes: 120
+    grace_minutes: 0
+    owner: finance
+
+# Quality checks on marts (quality_checks). Names are unique per fqn.
+quality_checks:
+  - name: mart_daily_revenue_row_count
+    fqn: iceberg.marts.mart_daily_revenue
+    kind: row_count_min
+    params: {min: 1}
+    severity: critical
+    owner: analytics
+  - name: mart_daily_revenue_no_null_dates
+    fqn: iceberg.marts.mart_daily_revenue
+    kind: null_pct_max
+    params: {column: order_date, max_pct: 0}
+    severity: warning
+    owner: analytics
+  - name: mart_customer_ltv_null_keys
+    fqn: iceberg.marts.mart_customer_ltv
+    kind: null_pct_max
+    params: {column: customer_key, max_pct: 1}
+    severity: warning
+    owner: analytics
+
+# Impact analysis consumers (impact_analysis).
+impact_consumers:
+  - name: superset
+    kind: dashboard
+    match_source: "superset.*"
+    audience_scope: org
+    audience_size: 120
+    owner: analytics
+  - name: tableau-finance
+    kind: dashboard
+    match_user: "tableau.*"
+    audience_scope: team
+    audience_size: 35
+    owner: finance
+  - name: app-orders
+    kind: app
+    match_client_tag: "app:orders"
+    audience_scope: external
+    audience_size: 4
+    owner: product
+
+# Data products (usage). Members are fqns.
+products:
+  - name: Revenue
+    description: Revenue marts and executive KPIs
+    owner: analytics
+    tag: revenue
+    members:
+      - iceberg.marts.mart_daily_revenue
+      - iceberg.marts.mart_customer_ltv
+      - iceberg.kpi.kpi_exec_summary
+      - iceberg.kpi.kpi_revenue_by_region
+
+# Subscriptions (subscriptions feature, installed later): analyst1 follows the exec KPI.
+subscriptions:
+  - subscriber: analyst1
+    subject_fqn: iceberg.kpi.kpi_exec_summary
+    include_upstream: true
+    channel_id: null
+
+# Wave 4/5 features. Bodies follow their specs; skipped while the feature is not installed.
+health_score:
+  weights: {freshness: 0.4, quality: 0.4, reliability: 0.2}
+
+gov_audience_flagging:
+  policy:
+    pii: team
+    restricted: team
+    internal: org
