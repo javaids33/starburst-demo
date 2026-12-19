@@ -143,10 +143,24 @@ def test_pod_config_builder_generates_valid_tenant_config(api, trino, evidence):
     _seed_table(trino)
     ev.step(f"seeded {FQN} (4 rows)")
 
+    tables = [{"schema": SCHEMA, "table": TABLE, "alias": TABLE, "columns": ["id", "region", "amount"],
+               "filter": "region = 'EU'"}]
+    # default target: the real Starkey sidecar, configured through STARKEY_* settings (Helm config.<field>)
+    sk = api.json_ok("POST", "/api/v1/pod_config_builder/generate", json={
+        "tenant": TENANT, "refresh_seconds": 5, "format": "yaml", "tables": tables})
+    skc = yaml.safe_load(sk["output"])["config"]
+    src = (REPO / "sidecar/src/starkey/config.py").read_text("utf-8")
+    fields = set(re.findall(r"^    (\w+): [^=\n]*= ?Field\(", src, re.M))  # the sidecar's Settings fields
+    # console_url is read straight from STARKEY_CONSOLE_URL by the sidecar's console reporter, not a Settings field
+    assert len(fields) > 20 and set(skc) <= fields | {"console_url"}, sorted(set(skc) - fields)
+    pol = json.loads(skc["policy_tables"])[0]
+    assert skc["tenant_id"] == TENANT and (pol["schema"], pol["table"]) == (SCHEMA, TABLE)
+    assert pol["select"] == "id, region, amount" and pol["filter"] == "region = 'EU'"
+    ev.step(f"starkey target: config keys {sorted(skc)}; policy_tables {skc['policy_tables']}")
+
+    # demo target: the example duck-sidecar image's tenant YAML (sidecar/examples/iceberg-sidecar)
     gen = api.json_ok("POST", "/api/v1/pod_config_builder/generate", json={
-        "tenant": TENANT, "refresh_seconds": 5, "format": "yaml",
-        "tables": [{"schema": SCHEMA, "table": TABLE, "alias": TABLE, "columns": ["id", "region", "amount"],
-                    "filter": "region = 'EU'"}]})
+        "tenant": TENANT, "refresh_seconds": 5, "format": "yaml", "target": "demo", "tables": tables})
     cfg = yaml.safe_load(gen["output"])
     ev.data("generated_yaml", gen["output"])
     sample = yaml.safe_load((REPO / "sidecar/examples/iceberg-sidecar/config/team-alpha.yaml").read_text("utf-8"))

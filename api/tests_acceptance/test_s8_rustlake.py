@@ -82,8 +82,11 @@ def _cleanup(api, trino) -> None:
     trino(f"DROP TABLE IF EXISTS {MV_FQN}")
 
 
-def _seed(trino) -> None:
+def _seed(trino, api=None) -> None:
     trino(f"CREATE SCHEMA IF NOT EXISTS iceberg.{SCHEMA}")
+    if api is not None:  # data-eng is RBAC-governed once it holds any grant (the Acme scenario grants iceberg.acme*)
+        api.json_ok("POST", "/api/v1/workflow_rbac/grants",
+                    json={"team": "data-eng", "catalog": "iceberg", "schema_name": SCHEMA, "allow_write": True})
     trino(f"CREATE OR REPLACE TABLE iceberg.{SCHEMA}.raw_orders AS SELECT * FROM (VALUES "
           "(1, 'EU', 10.0), (2, 'EU', 5.5), (3, 'US', 7.0)) t(id, region, amount)")
 
@@ -91,7 +94,7 @@ def _seed(trino) -> None:
 @pytest.fixture
 def project(api, trino):
     _cleanup(api, trino)
-    _seed(trino)
+    _seed(trino, api)
     applied = api.json_ok("POST", "/api/v1/import_dbt/apply", json={
         "manifest": manifest(), "dag_name": DAG_NAME, "team": "data-eng"})
     yield applied
@@ -116,7 +119,7 @@ def _totals(trino) -> dict[str, str]:
 def test_dbt_manifest_import_runs_as_dag_with_lineage_and_history(api, trino, wait_until, evidence):
     ev = evidence("S8.4")
     _cleanup(api, trino)
-    _seed(trino)
+    _seed(trino, api)
     try:
         pre = api.json_ok("POST", "/api/v1/import_dbt/preview", json={
             "manifest": manifest(), "dag_name": DAG_NAME, "team": "data-eng"})
@@ -224,7 +227,7 @@ def test_imported_dag_fires_from_cron_schedule(api, wait_until, evidence, projec
 
 def test_workload_type_classification_and_gateway_routing_rules(api, trino, wait_until, evidence):
     ev = evidence("S8.4")
-    _seed(trino)
+    _seed(trino, api)
     table = f"iceberg.{SCHEMA}.raw_orders"
 
     # rule evaluation with no side effects

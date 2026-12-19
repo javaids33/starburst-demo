@@ -118,6 +118,16 @@ def test_nl2sql_eval_harness_scores_the_assistant_against_gold_sql(api, wait_unt
     cases = api.json_ok("GET", "/api/v1/nl2sql_eval/cases")
     assert cases["total"] >= 10 and all(c["gold_sql"] and c["question"] for c in cases["items"])
     pick = [c["id"] for c in cases["items"][:3]]
+    st = api.json_ok("GET", "/api/v1/nl2sql_eval/status")
+    if not st["configured"]:
+        # no provider: the harness refuses up front with setup instructions instead of recording a 0% run
+        r = api.post("/api/v1/nl2sql_eval/runs", json={"case_ids": pick})
+        assert r.status_code == 409 and "CONSOLE_LLM_PROVIDER" in r.json()["detail"], (r.status_code, r.text)
+        ev.step(f"no provider: POST /runs -> 409 {r.json()['detail'][:120]}")
+        listed = api.json_ok("GET", "/api/v1/nl2sql_eval/runs")
+        assert isinstance(listed["items"], list)
+        assert api.get("/api/v1/nl2sql_eval/runs", user="accept_s8_nobody").status_code in (401, 403)
+        return
     run = api.json_ok("POST", "/api/v1/nl2sql_eval/runs", json={"case_ids": pick})
     assert run["total"] == 3
 
@@ -129,14 +139,8 @@ def test_nl2sql_eval_harness_scores_the_assistant_against_gold_sql(api, wait_unt
     ev.data("eval_run", {k: final[k] for k in ("provider", "model", "state", "accuracy", "validated_rate", "total")})
     assert final["state"] == "succeeded" and len(final["results"]) == 3
     assert {r["case_id"] for r in final["results"]} == set(pick)
-    st = api.json_ok("GET", "/api/v1/llm_gateway/status")
-    if st["configured"]:
-        assert final["validated_rate"] > 0, final
-        ev.step(f"eval accuracy={final['accuracy']} validated_rate={final['validated_rate']} on {st['provider']}")
-    else:
-        assert final["accuracy"] == 0.0
-        assert all("No LLM provider configured" in (r["error"] or "") for r in final["results"])
-        ev.step("no provider: the harness runs, records per-case provider errors and accuracy 0.0 without crashing")
+    assert final["validated_rate"] > 0, final
+    ev.step(f"eval accuracy={final['accuracy']} validated_rate={final['validated_rate']} on {st['provider']}")
     listed = api.json_ok("GET", "/api/v1/nl2sql_eval/runs")
     assert any(r["id"] == run["id"] for r in listed["items"])
     assert api.get("/api/v1/nl2sql_eval/runs", user="accept_s8_nobody").status_code in (401, 403)
