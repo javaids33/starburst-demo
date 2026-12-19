@@ -170,48 +170,48 @@ DAGs, managed MVs, checks, SLAs, notify, chargeback, anomalies, catalog manageme
 
 | Task | Title | Model | Effort | Impact | Depends on | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| [dags](features/dags.md) | SQL DAGs: definition, validation, dependency-ordered execution with hold-and-explain | sonnet | L | 5 | jobs_api, schedules | todo |
-| [managed_mv_api](features/managed_mv_api.md) | Managed materialized views on Iceberg REST (versioned CTAS + view swap + freshness) | sonnet | L | 5 | jobs_api, schedules, freshness, lineage | todo |
-| [managed_mv_ui](features/managed_mv_ui.md) | Managed MV UI: list, detail, refresh history, schedule, Save-as-MV editor action | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino | todo |
-| [quality_checks](features/quality_checks.md) | SQL data quality checks with templates, schedules, write triggers and history | sonnet | M | 4 | schedules, incidents | todo |
-| [freshness_sla](features/freshness_sla.md) | Freshness SLAs (daily-by / max-age) with breach incidents | sonnet | M | 5 | freshness, incidents | todo |
-| [notify_api](features/notify_api.md) | Notification engine: channels, routing to owners/teams, dedupe/throttle, outbox, inbox | sonnet | L | 5 | gov_tags, teams, infra_ops, api_core, api_trino, api_events | todo |
-| [notify_ui](features/notify_ui.md) | Alerts UI: inbox, outbox, channels and routing admin, topbar bell | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino | todo |
-| [chargeback_api](features/chargeback_api.md) | Team chargeback/showback reports with budgets, idle allocation and snapshots | sonnet | M | 5 | cost_model, teams, workload_classifier | todo |
-| [chargeback_ui](features/chargeback_ui.md) | Chargeback UI: month report, budgets, drill-down, CSV and snapshots | haiku | S | 4 | ui_shell, ui_components, api_core, api_trino | todo |
-| [anomalies](features/anomalies.md) | Runtime anomaly detection with likely cause (growth, plan change, queueing, connector latency) | sonnet | L | 4 | ui_shell, ui_components, api_core, api_trino, api_events | todo |
-| [catalogs_admin_api](features/catalogs_admin_api.md) | Dynamic catalog management: versioned definitions, secrets, drop+create with rollback, reconcile | sonnet | L | 5 | api_core, api_trino, api_events | todo |
-| [catalogs_admin_ui](features/catalogs_admin_ui.md) | Catalog admin UI: list with drift, connector wizard, edit, versions, rollback | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino | todo |
-| [environments](features/environments.md) | Environment registry (dev/uat/prod) with remote ping and env switcher | haiku | S | 3 | ui_shell, ui_components, api_core, api_trino | todo |
-| [code_snippets](features/code_snippets.md) | Query to code snippets (Python, SQLAlchemy/pandas, JDBC, dbt, curl, sidecar) | haiku | S | 3 | ui_shell, ui_components | todo |
-| [autocomplete](features/autocomplete.md) | Popularity-ranked context-aware SQL autocomplete endpoint | sonnet | M | 4 | usage, api_core, api_trino | todo |
-| [lineage_ui](features/lineage_ui.md) | Visual dependency map with freshness, failures, owners and broken-flow mode | sonnet | L | 5 | lineage, freshness, gov_tags, ui_shell, ui_components | todo |
-| [gov_inventory](features/gov_inventory.md) | Catalog object inventory sync for governance | haiku | S | 4 | gov_tags, api_core, api_trino | todo |
-| [gov_owner_inference](features/gov_owner_inference.md) | Rule-based owner/producer inference from write events | haiku | S | 4 | gov_tags, teams, api_core, api_trino, api_events | todo |
-| [gov_metadata_import](features/gov_metadata_import.md) | Bulk import/export of tags and contacts (YAML/CSV, data-product YAML) + bundle provider | haiku | S | 3 | gov_tags, ui_shell, ui_components | todo |
-| [gov_tag_propagation](features/gov_tag_propagation.md) | Sensitivity tag propagation through column lineage | sonnet | M | 4 | lineage, gov_tags | todo |
-| [settings](features/settings.md) | User preferences, Trino session properties browser and About page | haiku | S | 2 | ui_shell, ui_components, api_core, api_trino | todo |
-| [llm_gateway](features/llm_gateway.md) | LLM gateway (Anthropic, Ollama, stub) with optional Ollama service | sonnet | M | 4 | api_core, api_trino | todo |
-| [pod_registry](features/pod_registry.md) | Embedded data pod registry and heartbeats | haiku | S | 4 | ui_shell, ui_components, api_core, api_trino | todo |
-| [source_dbs](features/source_dbs.md) | Source databases (Postgres, MySQL) with changing OLTP data for replication/federation demos | haiku | M | 3 | infra_ops | todo |
-| [sql_lint](features/sql_lint.md) | SQL validation and dry-run (EXPLAIN VALIDATE/IO, risky statement warnings) | haiku | S | 3 | ui_shell, ui_components, api_core, api_trino | todo |
-| [impact_analysis](features/impact_analysis.md) | Impact analysis API with consumer (dashboard/app) registry | sonnet | M | 5 | lineage, usage, gov_tags | todo |
-| [gov_sensitive_reads](features/gov_sensitive_reads.md) | Sensitive column read tracking and access report | sonnet | M | 5 | gov_tags, lineage, ui_shell, ui_components | todo |
-| [nl2sql_context](features/nl2sql_context.md) | NL-to-SQL schema context builder | sonnet | M | 4 | usage, api_core, api_trino | todo |
-| [connector_health](features/connector_health.md) | Per-catalog probes and error-rate monitor | haiku | M | 3 | ui_shell, ui_components, api_core, api_trino, api_events | todo |
-| [storage_growth](features/storage_growth.md) | Storage growth trends per catalog/schema/table from Iceberg metadata | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino | todo |
-| [user_profile](features/user_profile.md) | Per-user workload profile and personal recurring-query profile (My queries) | sonnet | M | 4 | ui_shell, ui_components, api_core, api_trino, api_events | todo |
-| [auth](features/auth.md) | Local authentication: users, login, session cookie, roles (opt-in auth_mode=session) | sonnet | M | 4 | ui_shell, ui_components, api_core, api_trino | todo |
-| [refresh_history](features/refresh_history.md) | Refresh and scheduled-run history (observability for cron-scheduled MVs and jobs) | sonnet | M | 4 | jobs_api, ui_shell, ui_components | todo |
-| [iceberg_maintenance](features/iceberg_maintenance.md) | Built-in Iceberg maintenance policies (optimize, expire, orphans) as scheduled jobs | haiku | S | 3 | jobs_api, schedules, ui_shell, ui_components | todo |
-| [workflow_templates](features/workflow_templates.md) | Workflow templates gallery for self-service | haiku | S | 3 | jobs_api, ui_shell, ui_components | todo |
-| [calendar](features/calendar.md) | Calendar view for schedules with overlaps and detected schedules | sonnet | M | 3 | schedules, ui_shell, ui_components | todo |
-| [workload_impact](features/workload_impact.md) | Dashboard and prod-app impact incidents and status board | sonnet | M | 4 | workload_classifier, incidents | todo |
-| [pod_config_builder](features/pod_config_builder.md) | Pod tenant config builder wizard (YAML, compose, Helm values) | haiku | M | 3 | catalog_explorer_api, ui_shell, ui_components | todo |
-| [explorer_search](features/explorer_search.md) | Global search across tables, columns, saved queries ranked by popularity | haiku | M | 3 | usage, catalog_explorer_api, query_editor_api, ui_shell, ui_components | todo |
-| [metrics_export](features/metrics_export.md) | Prometheus metrics exporter and optional Grafana stack | haiku | M | 2 | cluster_overview, infra_ops | todo |
-| [resource_groups](features/resource_groups.md) | Resource groups manager (DB-backed) with UI, as the tuning target for queueing | sonnet | M | 3 | cluster_overview, infra_ops, ui_shell, ui_components | todo |
-| [marquez_lineage](features/marquez_lineage.md) | Optional Marquez with Trino OpenLineage listener | sonnet | M | 2 | lineage, infra_ops, connector_spikes | todo |
+| [dags](features/dags.md) | SQL DAGs: definition, validation, dependency-ordered execution with hold-and-explain | sonnet | L | 5 | jobs_api, schedules | done |
+| [managed_mv_api](features/managed_mv_api.md) | Managed materialized views on Iceberg REST (versioned CTAS + view swap + freshness) | sonnet | L | 5 | jobs_api, schedules, freshness, lineage | done |
+| [managed_mv_ui](features/managed_mv_ui.md) | Managed MV UI: list, detail, refresh history, schedule, Save-as-MV editor action | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino | done |
+| [quality_checks](features/quality_checks.md) | SQL data quality checks with templates, schedules, write triggers and history | sonnet | M | 4 | schedules, incidents | done |
+| [freshness_sla](features/freshness_sla.md) | Freshness SLAs (daily-by / max-age) with breach incidents | sonnet | M | 5 | freshness, incidents | done |
+| [notify_api](features/notify_api.md) | Notification engine: channels, routing to owners/teams, dedupe/throttle, outbox, inbox | sonnet | L | 5 | gov_tags, teams, infra_ops, api_core, api_trino, api_events | done |
+| [notify_ui](features/notify_ui.md) | Alerts UI: inbox, outbox, channels and routing admin, topbar bell | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino | done |
+| [chargeback_api](features/chargeback_api.md) | Team chargeback/showback reports with budgets, idle allocation and snapshots | sonnet | M | 5 | cost_model, teams, workload_classifier | done |
+| [chargeback_ui](features/chargeback_ui.md) | Chargeback UI: month report, budgets, drill-down, CSV and snapshots | haiku | S | 4 | ui_shell, ui_components, api_core, api_trino | done |
+| [anomalies](features/anomalies.md) | Runtime anomaly detection with likely cause (growth, plan change, queueing, connector latency) | sonnet | L | 4 | ui_shell, ui_components, api_core, api_trino, api_events | done |
+| [catalogs_admin_api](features/catalogs_admin_api.md) | Dynamic catalog management: versioned definitions, secrets, drop+create with rollback, reconcile | sonnet | L | 5 | api_core, api_trino, api_events | done |
+| [catalogs_admin_ui](features/catalogs_admin_ui.md) | Catalog admin UI: list with drift, connector wizard, edit, versions, rollback | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino | done |
+| [environments](features/environments.md) | Environment registry (dev/uat/prod) with remote ping and env switcher | haiku | S | 3 | ui_shell, ui_components, api_core, api_trino | done |
+| [code_snippets](features/code_snippets.md) | Query to code snippets (Python, SQLAlchemy/pandas, JDBC, dbt, curl, sidecar) | haiku | S | 3 | ui_shell, ui_components | done |
+| [autocomplete](features/autocomplete.md) | Popularity-ranked context-aware SQL autocomplete endpoint | sonnet | M | 4 | usage, api_core, api_trino | done |
+| [lineage_ui](features/lineage_ui.md) | Visual dependency map with freshness, failures, owners and broken-flow mode | sonnet | L | 5 | lineage, freshness, gov_tags, ui_shell, ui_components | done |
+| [gov_inventory](features/gov_inventory.md) | Catalog object inventory sync for governance | haiku | S | 4 | gov_tags, api_core, api_trino | done |
+| [gov_owner_inference](features/gov_owner_inference.md) | Rule-based owner/producer inference from write events | haiku | S | 4 | gov_tags, teams, api_core, api_trino, api_events | done |
+| [gov_metadata_import](features/gov_metadata_import.md) | Bulk import/export of tags and contacts (YAML/CSV, data-product YAML) + bundle provider | haiku | S | 3 | gov_tags, ui_shell, ui_components | done |
+| [gov_tag_propagation](features/gov_tag_propagation.md) | Sensitivity tag propagation through column lineage | sonnet | M | 4 | lineage, gov_tags | done |
+| [settings](features/settings.md) | User preferences, Trino session properties browser and About page | haiku | S | 2 | ui_shell, ui_components, api_core, api_trino | done |
+| [llm_gateway](features/llm_gateway.md) | LLM gateway (Anthropic, Ollama, stub) with optional Ollama service | sonnet | M | 4 | api_core, api_trino | done |
+| [pod_registry](features/pod_registry.md) | Embedded data pod registry and heartbeats | haiku | S | 4 | ui_shell, ui_components, api_core, api_trino | done |
+| [source_dbs](features/source_dbs.md) | Source databases (Postgres, MySQL) with changing OLTP data for replication/federation demos | haiku | M | 3 | infra_ops | done |
+| [sql_lint](features/sql_lint.md) | SQL validation and dry-run (EXPLAIN VALIDATE/IO, risky statement warnings) | haiku | S | 3 | ui_shell, ui_components, api_core, api_trino | done |
+| [impact_analysis](features/impact_analysis.md) | Impact analysis API with consumer (dashboard/app) registry | sonnet | M | 5 | lineage, usage, gov_tags | done |
+| [gov_sensitive_reads](features/gov_sensitive_reads.md) | Sensitive column read tracking and access report | sonnet | M | 5 | gov_tags, lineage, ui_shell, ui_components | done |
+| [nl2sql_context](features/nl2sql_context.md) | NL-to-SQL schema context builder | sonnet | M | 4 | usage, api_core, api_trino | done |
+| [connector_health](features/connector_health.md) | Per-catalog probes and error-rate monitor | haiku | M | 3 | ui_shell, ui_components, api_core, api_trino, api_events | done |
+| [storage_growth](features/storage_growth.md) | Storage growth trends per catalog/schema/table from Iceberg metadata | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino | done |
+| [user_profile](features/user_profile.md) | Per-user workload profile and personal recurring-query profile (My queries) | sonnet | M | 4 | ui_shell, ui_components, api_core, api_trino, api_events | done |
+| [auth](features/auth.md) | Local authentication: users, login, session cookie, roles (opt-in auth_mode=session) | sonnet | M | 4 | ui_shell, ui_components, api_core, api_trino | done |
+| [refresh_history](features/refresh_history.md) | Refresh and scheduled-run history (observability for cron-scheduled MVs and jobs) | sonnet | M | 4 | jobs_api, ui_shell, ui_components | done |
+| [iceberg_maintenance](features/iceberg_maintenance.md) | Built-in Iceberg maintenance policies (optimize, expire, orphans) as scheduled jobs | haiku | S | 3 | jobs_api, schedules, ui_shell, ui_components | done |
+| [workflow_templates](features/workflow_templates.md) | Workflow templates gallery for self-service | haiku | S | 3 | jobs_api, ui_shell, ui_components | done |
+| [calendar](features/calendar.md) | Calendar view for schedules with overlaps and detected schedules | sonnet | M | 3 | schedules, ui_shell, ui_components | done |
+| [workload_impact](features/workload_impact.md) | Dashboard and prod-app impact incidents and status board | sonnet | M | 4 | workload_classifier, incidents | done |
+| [pod_config_builder](features/pod_config_builder.md) | Pod tenant config builder wizard (YAML, compose, Helm values) | haiku | M | 3 | catalog_explorer_api, ui_shell, ui_components | done |
+| [explorer_search](features/explorer_search.md) | Global search across tables, columns, saved queries ranked by popularity | haiku | M | 3 | usage, catalog_explorer_api, query_editor_api, ui_shell, ui_components | done |
+| [metrics_export](features/metrics_export.md) | Prometheus metrics exporter and optional Grafana stack | haiku | M | 2 | cluster_overview, infra_ops | done |
+| [resource_groups](features/resource_groups.md) | Resource groups manager (DB-backed) with UI, as the tuning target for queueing | sonnet | M | 3 | cluster_overview, infra_ops, ui_shell, ui_components | done |
+| [marquez_lineage](features/marquez_lineage.md) | Optional Marquez with Trino OpenLineage listener | sonnet | M | 2 | lineage, infra_ops, connector_spikes | done |
 
 ## Wave 3: Complete the top-5 asks
 
