@@ -1,0 +1,23 @@
+{
+  "tableName": "orders",
+  "schemaName": "shop_public",
+  "topicName": "shop.public.orders",
+  "key": {
+    "dataFormat": "json",
+    "fields": [
+      { "name": "order_id", "mapping": "order_id", "type": "BIGINT" }
+    ]
+  },
+  "message": {
+    "dataFormat": "json",
+    "fields": [
+      { "name": "op", "mapping": "op", "type": "VARCHAR" },
+      { "name": "ts_ms", "mapping": "ts_ms", "type": "BIGINT" },
+      { "name": "before_json", "mapping": "before", "type": "VARCHAR" },
+      { "name": "after_order_id", "mapping": "after/order_id", "type": "BIGINT" },
+      { "name": "after_customer_id", "mapping": "after/customer_id", "type": "BIGINT" },
+      { "name": "after_status", "mapping": "after/status", "type": "VARCHAR" },
+      { "name": "after_total_cents", "mapping": "after/total_cents", "type": "BIGINT" }
+    ]
+  }
+}
