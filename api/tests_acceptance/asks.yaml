@@ -1,0 +1,1087 @@
+# Wishlist acceptance catalog: every ask in docs/wishlist.md, quoted, mapped to the Trino Console features
+# (task ids from the docs/PLAN.md coverage matrix and docs/features/<id>.md) that implement it.
+#
+#   id            TOP1..TOP5 (summary asks, maps_to their section asks), S<section>.<n> (in wishlist order),
+#                 Q<n> (open questions). Evidence lands in <evidence dir>/<id>/<test>.json.
+#   ask           the wishlist text, quoted verbatim (markdown bold removed).
+#   testable      false for section 8 product ideas and open questions (notes only).
+#   features      task / spec ids (docs/features/<id>.md).
+#   api_features  loaded API features they map to: endpoints under /api/v1/<id>.
+#   ui_features   UI feature dirs under ui/src/features/<id>.
+#   deferred      the part PLAN.md defers or puts out of scope, and what replaces it.
+#   plan_note     the coverage-matrix note.
+#
+# Regenerate by hand when the wishlist or PLAN.md changes; tests look asks up by id (conftest.load_asks).
+version: 1
+source: docs/wishlist.md (Dec 16, 2026)
+asks:
+- id: TOP1
+  section: 'Summary: five asks with the most impact'
+  title: SQL job DAGs
+  ask: SQL job DAGs. Run SQL jobs and MV refreshes in a dependency order, so Airflow no longer has to start containers only
+    to run SQL.
+  testable: true
+  maps_to:
+  - S1.1
+  - S1.3
+  features:
+  - jobs_api
+  - jobs_ui
+  - schedules
+  - dags
+  - workflow_ui
+  - dag_edge_inference
+  - event_triggers
+  - managed_mv_api
+  - managed_mv_ui
+  - mv_groups
+  api_features:
+  - dag_edge_inference
+  - dags
+  - event_triggers
+  - jobs
+  - managed_mv
+  - mv_groups
+  - schedules
+  ui_features:
+  - event_triggers
+  - jobs
+  - managed_mv
+  - mv_groups
+  - schedules
+  - workflow_ui
+  note: Proved by the tests of the asks in maps_to.
+- id: TOP2
+  section: 'Summary: five asks with the most impact'
+  title: Freshness and failure subscriptions
+  ask: Freshness and failure subscriptions. Show when each table or MV last refreshed, and let anyone who depends on it subscribe
+    to failures upstream.
+  testable: true
+  maps_to:
+  - S2.2
+  - S4.1
+  features:
+  - freshness
+  - managed_mv_api
+  - catalog_explorer
+  - freshness_sla
+  - gov_comment_sync
+  - subscriptions
+  - incidents
+  - lineage
+  - notify_api
+  api_features:
+  - catalog_explorer
+  - freshness
+  - freshness_sla
+  - gov_comment_sync
+  - incidents
+  - lineage
+  - managed_mv
+  - notify
+  - subscriptions
+  ui_features:
+  - catalog_explorer
+  - freshness
+  - incidents
+  - managed_mv
+  - notify
+  - subscriptions
+  note: Proved by the tests of the asks in maps_to.
+- id: TOP3
+  section: 'Summary: five asks with the most impact'
+  title: Cost attribution and chargeback
+  ask: Cost attribution and chargeback. Show compute cost by query, user, team and workload, with a chargeback model.
+  testable: true
+  maps_to:
+  - S3.3
+  - S3.4
+  - S3.5
+  features:
+  - cost_model
+  - cost_alerts
+  - chargeback_api
+  - chargeback_ui
+  - teams
+  - workload_classifier
+  - workload_impact
+  api_features:
+  - chargeback
+  - cost_alerts
+  - cost_model
+  - teams
+  - workload_classifier
+  - workload_impact
+  ui_features:
+  - chargeback
+  - cost_alerts
+  - cost_model
+  - teams
+  - workload_classifier
+  - workload_impact
+  note: Proved by the tests of the asks in maps_to.
+- id: TOP4
+  section: 'Summary: five asks with the most impact'
+  title: Workload intelligence
+  ask: Workload intelligence. Profile each user's queries and flag anomalies, and show whether a query powers ad hoc work,
+    a dashboard, a workflow or a production app.
+  testable: true
+  maps_to:
+  - S3.1
+  - S3.2
+  - S3.5
+  features:
+  - user_profile
+  - query_history
+  - query_detail
+  - anomalies
+  - traffic_generator
+  - workload_classifier
+  - workload_impact
+  api_features:
+  - anomalies
+  - query_history
+  - user_profile
+  - workload_classifier
+  - workload_impact
+  ui_features:
+  - anomalies
+  - query_detail
+  - query_history
+  - user_profile
+  - workload_classifier
+  - workload_impact
+  note: Proved by the tests of the asks in maps_to.
+- id: TOP5
+  section: 'Summary: five asks with the most impact'
+  title: Environment promotion and live config
+  ask: Environment promotion and live config. Promote catalogs, schemas, MVs and jobs from dev to UAT to prod, and change
+    connector config without restarting the cluster.
+  testable: true
+  maps_to:
+  - S6.3
+  - S6.2
+  features:
+  - environments
+  - bundle_export
+  - bundle_import_api
+  - bundle_import_ui
+  - bundle_tools
+  - prod_env
+  - teams
+  - workflow_rbac
+  - schedules
+  - quality_checks
+  - freshness_sla
+  - notify_api
+  - catalogs_admin_api
+  - catalogs_admin_ui
+  - connector_health
+  - catalog_rollout_api
+  - catalog_rollout_ui
+  api_features:
+  - bundle_export
+  - bundle_import
+  - bundle_tools
+  - catalog_rollout
+  - catalogs_admin
+  - connector_health
+  - environments
+  - freshness_sla
+  - notify
+  - quality_checks
+  - schedules
+  - teams
+  - workflow_rbac
+  ui_features:
+  - bundle_export
+  - bundle_import
+  - bundle_tools
+  - catalog_rollout
+  - catalogs_admin
+  - connector_health
+  - environments
+  - notify
+  - schedules
+  - teams
+  - workflow_rbac
+  note: Proved by the tests of the asks in maps_to.
+- id: S1.1
+  section: 1. Orchestration and SQL jobs
+  title: Ordered dependencies (a DAG) for SQL jobs
+  ask: Ordered dependencies (a DAG) for SQL jobs. "Run C after A and B succeed," like Airflow. Removes Airflow containers
+    that start up only to run a query.
+  testable: true
+  features:
+  - jobs_api
+  - jobs_ui
+  - schedules
+  - dags
+  - workflow_ui
+  - dag_edge_inference
+  - event_triggers
+  api_features:
+  - dag_edge_inference
+  - dags
+  - event_triggers
+  - jobs
+  - schedules
+  ui_features:
+  - event_triggers
+  - jobs
+  - schedules
+  - workflow_ui
+- id: S1.2
+  section: 1. Orchestration and SQL jobs
+  title: Visual workflow workbench
+  ask: Visual workflow workbench. Show which queries run in what order, what each waits on, what must finish before the next
+    MV refresh.
+  testable: true
+  features:
+  - workflow_ui
+  - workflow_dashboard
+  - calendar
+  - jobs_ui
+  api_features:
+  - calendar
+  - jobs
+  - workflow_dashboard
+  ui_features:
+  - calendar
+  - jobs
+  - workflow_dashboard
+  - workflow_ui
+- id: S1.3
+  section: 1. Orchestration and SQL jobs
+  title: Coordinated MV refresh
+  ask: Coordinated MV refresh. Four MVs each read different sources; a fifth combines them and refreshes only after all four
+    succeed. It holds, and says why, if any fails.
+  testable: true
+  features:
+  - managed_mv_api
+  - managed_mv_ui
+  - mv_groups
+  - dags
+  - event_triggers
+  api_features:
+  - dags
+  - event_triggers
+  - managed_mv
+  - mv_groups
+  ui_features:
+  - event_triggers
+  - managed_mv
+  - mv_groups
+  plan_note: Native MVs are unsupported on Iceberg REST in 484; Trino Console MVs are versioned CTAS + CREATE OR REPLACE VIEW
+    (verified).
+  deferred: Native Trino materialized views and refresh_schedule on the Iceberg REST catalog are unsupported in 484; replaced
+    by managed_mv (versioned CTAS + CREATE OR REPLACE VIEW) and schedules.
+- id: S1.4
+  section: 1. Orchestration and SQL jobs
+  title: Better import
+  ask: Better import. Bring in existing job definitions (Airflow DAGs, SQL files, dbt projects) instead of rebuilding by hand.
+  testable: true
+  features:
+  - import_sql
+  - import_dbt
+  - import_airflow
+  - sql_lint
+  - dag_edge_inference
+  api_features:
+  - dag_edge_inference
+  - import_airflow
+  - import_dbt
+  - import_sql
+  - sql_lint
+  ui_features:
+  - import_airflow
+  - import_dbt
+  - import_sql
+  - sql_lint
+  deferred: 'Executing dbt Jinja/macros/packages or arbitrary Airflow Python: importers use compiled manifests and static
+    AST only.'
+- id: S1.5
+  section: 1. Orchestration and SQL jobs
+  title: Workflow state that lives with the data, not on one cluster
+  ask: Workflow state that lives with the data, not on one cluster. Versioned workflow definitions and run history in object
+    storage or Starburst schemas (like Iceberg table history). Any cluster can run a workflow; step back and forth through
+    history.
+  testable: true
+  features:
+  - workflow_state_iceberg
+  - workflow_history_ui
+  - bundle_export
+  api_features:
+  - bundle_export
+  - workflow_state_iceberg
+  ui_features:
+  - bundle_export
+  - workflow_history_ui
+  deferred: 'Iceberg branches/tags for workflow state (CREATE BRANCH unsupported in 484): snapshot time travel used instead.'
+- id: S1.6
+  section: 1. Orchestration and SQL jobs
+  title: Self-service workflows
+  ask: Self-service workflows. Once a source is added, other teams build and run their own workflows without platform tickets.
+  testable: true
+  features:
+  - jobs_api
+  - jobs_ui
+  - workflow_templates
+  - workflow_rbac
+  - iceberg_maintenance
+  - teams
+  - sql_lint
+  - repl_ui
+  api_features:
+  - iceberg_maintenance
+  - jobs
+  - sql_lint
+  - teams
+  - workflow_rbac
+  - workflow_templates
+  ui_features:
+  - iceberg_maintenance
+  - jobs
+  - repl_ui
+  - sql_lint
+  - teams
+  - workflow_rbac
+  - workflow_templates
+- id: S2.1
+  section: 2. Observability
+  title: Observability for cron-scheduled MVs
+  ask: Observability for cron-scheduled MVs — run history, durations, failures for every scheduled refresh in one view.
+  testable: true
+  features:
+  - refresh_history
+  - managed_mv_api
+  - schedules
+  - incidents
+  api_features:
+  - incidents
+  - managed_mv
+  - refresh_history
+  - schedules
+  ui_features:
+  - incidents
+  - managed_mv
+  - refresh_history
+  - schedules
+- id: S2.2
+  section: 2. Observability
+  title: '"Last refreshed" on every MV and table'
+  ask: '"Last refreshed" on every MV and table — in catalog browser, `information_schema`, and to consumers.'
+  testable: true
+  features:
+  - freshness
+  - managed_mv_api
+  - catalog_explorer
+  - freshness_sla
+  - gov_comment_sync
+  api_features:
+  - catalog_explorer
+  - freshness
+  - freshness_sla
+  - gov_comment_sync
+  - managed_mv
+  ui_features:
+  - catalog_explorer
+  - freshness
+  - managed_mv
+  plan_note: information_schema cannot be extended; exposed as postgres.console_public.console_freshness, COMMENT tails and
+    badges.
+  deferred: 'Literal information_schema.last_refreshed column (information_schema cannot be extended): postgres.console_public.console_freshness
+    view + COMMENT tails + badges instead.'
+- id: S2.3
+  section: 2. Observability
+  title: Iceberg metadata UI
+  ask: Iceberg metadata UI — browse snapshots, files, partitions, history without hand-querying `$snapshots`/`$files`.
+  testable: true
+  features:
+  - iceberg_metadata
+  - catalog_explorer
+  - iceberg_maintenance
+  api_features:
+  - catalog_explorer
+  - iceberg_maintenance
+  - iceberg_metadata
+  ui_features:
+  - catalog_explorer
+  - iceberg_maintenance
+  - iceberg_metadata
+- id: S2.4
+  section: 2. Observability
+  title: Storage growth trends
+  ask: Storage growth trends — per bucket, catalog, schema, table over time.
+  testable: true
+  features:
+  - storage_growth
+  - storage_bucket_usage
+  api_features:
+  - storage_bucket_usage
+  - storage_growth
+  ui_features:
+  - storage_bucket_usage
+  - storage_growth
+- id: S2.5
+  section: 2. Observability
+  title: Built-in dashboards
+  ask: Built-in dashboards — jobs, refreshes, failures, growth in one in-product view. Easy win.
+  testable: true
+  features:
+  - obs_dashboard
+  - cluster_overview
+  - query_history
+  - workflow_dashboard
+  - metrics_export
+  api_features:
+  - cluster_overview
+  - metrics_export
+  - obs_dashboard
+  - query_history
+  - workflow_dashboard
+  ui_features:
+  - cluster_overview
+  - obs_dashboard
+  - query_history
+  - workflow_dashboard
+  deferred: 'Embedding Trino''s built-in /ui/api and /metrics (401 without UI login): console rebuilt from /v1/*, system tables
+    and query_events; deep links to /ui only.'
+- id: S2.6
+  section: 2. Observability
+  title: Alerting to the owning team
+  ask: Alerting to the owning team — cluster/job failures routed to the right team's channel.
+  testable: true
+  features:
+  - notify_api
+  - notify_ui
+  - incidents
+  - teams
+  - gov_tags
+  api_features:
+  - gov_tags
+  - incidents
+  - notify
+  - teams
+  ui_features:
+  - gov_tags
+  - incidents
+  - notify
+  - teams
+- id: S2.7
+  section: 2. Observability
+  title: Visual dependency map
+  ask: Visual dependency map — link MVs and tables automatically, show broken flows and where; click to see what an MV is
+    built from.
+  testable: true
+  features:
+  - lineage
+  - lineage_ui
+  - marquez_lineage
+  api_features:
+  - lineage
+  - lineage_ui
+  - marquez
+  ui_features:
+  - lineage_ui
+- id: S3.1
+  section: 3. Workload intelligence and cost
+  title: Per-user workload profile
+  ask: Per-user workload profile — what they run, when, how often, compute used.
+  testable: true
+  features:
+  - user_profile
+  - query_history
+  - query_detail
+  api_features:
+  - query_history
+  - user_profile
+  ui_features:
+  - query_detail
+  - query_history
+  - user_profile
+- id: S3.2
+  section: 3. Workload intelligence and cost
+  title: Anomaly detection on query runtime
+  ask: 'Anomaly detection on query runtime — flag much slower/faster than usual with likely cause: data growth, plan change,
+    queueing, connector latency.'
+  testable: true
+  features:
+  - anomalies
+  - traffic_generator
+  api_features:
+  - anomalies
+  ui_features:
+  - anomalies
+- id: S3.3
+  section: 3. Workload intelligence and cost
+  title: Cost by query and by compute
+  ask: Cost by query and by compute — which queries, users, jobs drive spend.
+  testable: true
+  features:
+  - cost_model
+  - cost_alerts
+  - chargeback_api
+  api_features:
+  - chargeback
+  - cost_alerts
+  - cost_model
+  ui_features:
+  - chargeback
+  - cost_alerts
+  - cost_model
+  plan_note: Allocation model with explicit unallocated capacity; compute dimension = catalog and resource group.
+  deferred: 'Exact dollar cost per query: allocation model with an explicit unallocated-capacity row only.'
+- id: S3.4
+  section: 3. Workload intelligence and cost
+  title: Chargeback by team or group
+  ask: Chargeback by team or group. One of the biggest asks.
+  testable: true
+  features:
+  - chargeback_api
+  - chargeback_ui
+  - teams
+  - cost_alerts
+  api_features:
+  - chargeback
+  - cost_alerts
+  - teams
+  ui_features:
+  - chargeback
+  - cost_alerts
+  - teams
+  plan_note: Group = clientInfo 'group' mapping; Trino groups stay empty without a group provider.
+- id: S3.5
+  section: 3. Workload intelligence and cost
+  title: Workload type breakdown
+  ask: Workload type breakdown — ad hoc / dashboard / scheduled workflow / production app, from client source and tags. Know
+    immediately when a dashboard or prod app is affected.
+  testable: true
+  features:
+  - workload_classifier
+  - workload_impact
+  api_features:
+  - workload_classifier
+  - workload_impact
+  ui_features:
+  - workload_classifier
+  - workload_impact
+- id: S3.6
+  section: 3. Workload intelligence and cost
+  title: Usage analytics for published data
+  ask: Usage analytics for published data — most-queried tables and data products over time ("what's selling in our bazaar").
+  testable: true
+  features:
+  - usage
+  api_features:
+  - usage
+  ui_features:
+  - usage
+- id: S4.1
+  section: 4. Data reliability (SRE for data)
+  title: Subscribe to upstream failures
+  ask: Subscribe to upstream failures — if a table I depend on (via my view/MV) fails to refresh, I'm notified automatically;
+    notifications follow lineage.
+  testable: true
+  features:
+  - subscriptions
+  - incidents
+  - lineage
+  - notify_api
+  api_features:
+  - incidents
+  - lineage
+  - notify
+  - subscriptions
+  ui_features:
+  - incidents
+  - notify
+  - subscriptions
+- id: S4.2
+  section: 4. Data reliability (SRE for data)
+  title: Impact analysis on failure
+  ask: Impact analysis on failure — list downstream views, MVs, dashboards, apps and owners.
+  testable: true
+  features:
+  - impact_analysis
+  - lineage_ui
+  - reliability_ui
+  api_features:
+  - impact_analysis
+  - lineage_ui
+  ui_features:
+  - lineage_ui
+  - reliability_ui
+  deferred: 'Automatic discovery of BI end-user audiences: manual consumer registry (impact_analysis) until BI-tool API integrations
+    exist.'
+- id: S4.3
+  section: 4. Data reliability (SRE for data)
+  title: Freshness SLAs
+  ask: Freshness SLAs — e.g. "updated by 6 AM daily"; alert owner and subscribers when missed.
+  testable: true
+  features:
+  - freshness_sla
+  - notify_api
+  - reliability_ui
+  api_features:
+  - freshness_sla
+  - notify
+  ui_features:
+  - notify
+  - reliability_ui
+- id: S4.4
+  section: 4. Data reliability (SRE for data)
+  title: Focus quality where usage is highest
+  ask: Focus quality where usage is highest — rank checks/on-call attention by most-queried tables.
+  testable: true
+  features:
+  - usage
+  - quality_checks
+  - reliability_ui
+  api_features:
+  - quality_checks
+  - usage
+  ui_features:
+  - reliability_ui
+  - usage
+- id: S4.5
+  section: 4. Data reliability (SRE for data)
+  title: Health score per table / data product
+  ask: Health score per table / data product — freshness + quality checks + failures + usage in one visible signal.
+  testable: true
+  features:
+  - health_score
+  - usage
+  - reliability_ui
+  api_features:
+  - health_score
+  - usage
+  ui_features:
+  - health_score
+  - reliability_ui
+  - usage
+- id: S5.1
+  section: 5. Developer experience
+  title: Query workshop to code
+  ask: Query workshop to code — once a query works, offer a snippet to run it from Python, JDBC, dbt or an app.
+  testable: true
+  features:
+  - code_snippets
+  api_features: []
+  ui_features:
+  - code_snippets
+- id: S5.2
+  section: 5. Developer experience
+  title: Smarter autocomplete
+  ask: Smarter autocomplete — suggest tables/columns ranked by popularity.
+  testable: true
+  features:
+  - autocomplete
+  - usage
+  - query_editor
+  - explorer_search
+  api_features:
+  - autocomplete
+  - explorer_search
+  - query_editor
+  - usage
+  ui_features:
+  - explorer_search
+  - query_editor
+  - usage
+- id: S5.3
+  section: 5. Developer experience
+  title: Personal query profile
+  ask: Personal query profile — queries a user runs almost daily; one click to turn one into a scheduled check.
+  testable: true
+  features:
+  - user_profile
+  - profile_to_check
+  - quality_checks
+  api_features:
+  - profile_to_check
+  - quality_checks
+  - user_profile
+  ui_features:
+  - profile_to_check
+  - user_profile
+- id: S5.4
+  section: 5. Developer experience
+  title: Calendar view for schedules
+  ask: Calendar view for schedules — when jobs/refreshes run, overlaps, what's next.
+  testable: true
+  features:
+  - calendar
+  - schedules
+  api_features:
+  - calendar
+  - schedules
+  ui_features:
+  - calendar
+  - schedules
+- id: S6.1
+  section: 6. Platform operations
+  title: Config tuning suggestions
+  ask: Config tuning suggestions — from connector config + slow queries, suggest specific changes (limits, pool sizes).
+  testable: true
+  features:
+  - tuning_advisor
+  - tuning_advisor_rules2
+  - tuning_advisor_ui
+  - resource_groups
+  - settings
+  api_features:
+  - resource_groups
+  - settings
+  - tuning_advisor
+  ui_features:
+  - resource_groups
+  - settings
+  - tuning_advisor
+- id: S6.2
+  section: 6. Platform operations
+  title: Live config rollout with automatic rollback
+  ask: Live config rollout with automatic rollback — roll out connector config without restart; watch like a canary; on errors
+    switch that connector back or off automatically.
+  testable: true
+  features:
+  - catalogs_admin_api
+  - catalogs_admin_ui
+  - connector_health
+  - catalog_rollout_api
+  - catalog_rollout_ui
+  api_features:
+  - catalog_rollout
+  - catalogs_admin
+  - connector_health
+  ui_features:
+  - catalog_rollout
+  - catalogs_admin
+  - connector_health
+  plan_note: 'No ALTER CATALOG SET PROPERTIES in 484: canary catalog, then DROP+CREATE with automatic rollback.'
+  deferred: 'In-place catalog edits (ALTER CATALOG SET PROPERTIES, CREATE OR REPLACE CATALOG, SHOW CREATE CATALOG unsupported):
+    DROP+CREATE with rollback and canary rollout instead.'
+  note: 'Wishlist: ''The restart problem comes from catalog.management=static; dynamic catalogs address it.'''
+- id: S6.3
+  section: 6. Platform operations
+  title: Environment promotion
+  ask: Environment promotion — export catalog, schema, MV set, job set and permissions from dev/UAT as one bundle; import
+    into prod, even air-gapped. Built-in promotion across environments.
+  testable: true
+  features:
+  - environments
+  - bundle_export
+  - bundle_import_api
+  - bundle_import_ui
+  - bundle_tools
+  - prod_env
+  - teams
+  - workflow_rbac
+  - schedules
+  - quality_checks
+  - freshness_sla
+  - notify_api
+  api_features:
+  - bundle_export
+  - bundle_import
+  - bundle_tools
+  - environments
+  - freshness_sla
+  - notify
+  - quality_checks
+  - schedules
+  - teams
+  - workflow_rbac
+  ui_features:
+  - bundle_export
+  - bundle_import
+  - bundle_tools
+  - environments
+  - notify
+  - schedules
+  - teams
+  - workflow_rbac
+  plan_note: Permissions = Trino Console teams + workflow_rbac grants providers; Trino engine access control is deferred.
+    UAT = second copy of the prod_env profile.
+  deferred: Trino engine access control for promoted permissions; SSO (OIDC/LDAP). Permissions = Trino Console teams + workflow_rbac
+    grants.
+- id: S6.4
+  section: 6. Platform operations
+  title: Portable business logic
+  ask: Portable business logic — export/import makes it safe to keep business logic in the platform.
+  testable: true
+  features:
+  - business_logic
+  - bundle_export
+  - bundle_import_api
+  - bundle_tools
+  api_features:
+  - bundle_export
+  - bundle_import
+  - bundle_tools
+  - business_logic
+  ui_features:
+  - bundle_export
+  - bundle_import
+  - bundle_tools
+  - business_logic
+- id: S7.1
+  section: 7. Governance and metadata
+  title: Producer and contact tags on any object
+  ask: Producer and contact tags on any object — catalogs, schemas, tables carry owner, producing team, on-call contact, support
+    channel; AI fills gaps.
+  testable: true
+  features:
+  - gov_tags
+  - gov_inventory
+  - gov_owner_inference
+  - gov_ai_fill
+  - gov_metadata_ui
+  - gov_comment_sync
+  - gov_coverage
+  - gov_metadata_import
+  - llm_gateway
+  api_features:
+  - gov_ai_fill
+  - gov_comment_sync
+  - gov_coverage
+  - gov_inventory
+  - gov_metadata_import
+  - gov_owner_inference
+  - gov_tags
+  - llm_gateway
+  ui_features:
+  - gov_coverage
+  - gov_metadata_import
+  - gov_metadata_ui
+  - gov_tags
+  deferred: 'Custom Iceberg table properties as tags (extra_properties rejects custom keys): Postgres tags + COMMENT tails
+    instead.'
+- id: S7.2
+  section: 7. Governance and metadata
+  title: Contacts that drive alerts
+  ask: Contacts that drive alerts — route failure/freshness alerts (sections 2 and 4) using those tags.
+  testable: true
+  features:
+  - notify_api
+  - gov_tags
+  api_features:
+  - gov_tags
+  - notify
+  ui_features:
+  - gov_tags
+  - notify
+- id: S7.3
+  section: 7. Governance and metadata
+  title: Track sensitive data after it's read
+  ask: Track sensitive data after it's read — log/report which client tools and service accounts read sensitive-tagged columns
+    and how many rows; ideally flag when tagged data feeds a broader-audience dashboard or app.
+  testable: true
+  features:
+  - gov_sensitive_reads
+  - gov_tag_propagation
+  - gov_audience_flagging
+  - impact_analysis
+  - auth
+  api_features:
+  - auth
+  - gov_audience_flagging
+  - gov_sensitive_reads
+  - gov_tag_propagation
+  - impact_analysis
+  ui_features:
+  - auth
+  - gov_audience_flagging
+  - gov_sensitive_reads
+  plan_note: Identity is only trustworthy with auth_mode=session (auth feature).
+  deferred: 'Engine-level enforcement of tags, row filters and masks via Trino OPA/Ranger/file access control: Trino Console
+    enforces at API/parse level. Automatic BI audience discovery: manual consumer registry.'
+- id: S8.1
+  section: 8. Bigger product ideas
+  title: Embedded data pod for applications (Starkey sidecar)
+  ask: 'A pod in the app''s environment acting as a Starburst client: handles auth, provides a scoped database quickly, possibly
+    mixing local and cluster compute. Hard parts: row filters/masks must hold in the local copy, cache freshness, OSS engine
+    support, version drift, egress. Best for read-heavy, low-latency, isolated governed slices. This is the `sidecar/` (Starkey)
+    in this repo.'
+  testable: false
+  features:
+  - pod_trino_spike
+  - pod_registry
+  - pod_reporter
+  - pod_freshness
+  - pod_fleet_ui
+  - pod_config_builder
+  - pod_policy_api
+  - pod_policy_sidecar
+  - pod_parity_check
+  - pod_audit_ingest
+  api_features:
+  - pod_audit_ingest
+  - pod_config_builder
+  - pod_freshness
+  - pod_parity_check
+  - pod_policy_compiler
+  - pod_registry
+  ui_features:
+  - pod_config_builder
+  - pod_fleet_ui
+  note: Product idea, not a wishlist ask. Implemented as the Starkey sidecar (sidecar/) plus the pod_* control-plane features;
+    covered by the sidecar's own tests, not this suite.
+  deferred: 'Engine-level row filters/masks: pods enforce at load time (pod_policy_sidecar).'
+- id: S8.2
+  section: 8. Bigger product ideas
+  title: Managed, incremental replication into Iceberg
+  ask: Managed, incremental replication from other warehouses into Iceberg (beyond federation and one-off CTAS).
+  testable: false
+  features:
+  - catalogs_admin_api
+  - source_dbs
+  - repl_jobs
+  - repl_schema_drift
+  - repl_reconcile
+  - repl_ui
+  - repl_cdc_infra
+  - repl_cdc
+  api_features:
+  - catalogs_admin
+  - repl_cdc
+  - repl_jobs
+  - repl_reconcile
+  - repl_schema_drift
+  ui_features:
+  - catalogs_admin
+  - repl_ui
+  note: Product idea. Implemented by repl_* features (needs the optional 'sources'/'cdc' compose profiles).
+- id: S8.3
+  section: 8. Bigger product ideas
+  title: Databricks serverless SQL pushdown connector
+  ask: 'Also: a connector that pushes work to Databricks serverless SQL instead of reading S3 + Unity Catalog.'
+  testable: false
+  features:
+  - connector_spikes
+  api_features: []
+  ui_features: []
+  note: Product idea; deferred (see 'deferred').
+  plan_note: 'Spike decides: a pushdown connector is a Java SPI plugin (deferred); a repl_jobs source type via databricks-sql-connector
+    or a Delta/Unity read path if the spike succeeds.'
+  deferred: 'Databricks serverless SQL pushdown connector (Java SPI plugin): scope decided by connector_spikes; at most a
+    replication source type.'
+- id: S8.4
+  section: 8. Bigger product ideas
+  title: RustLake prototype
+  ask: 'RustLake (github.com/javaids33/Trino-Adaptive-Partitioning-Tool): single Rust binary with DAG scheduler, dbt-style
+    transforms with lineage, workload-type SQL router, query history.'
+  testable: false
+  features:
+  - dags
+  - import_dbt
+  - lineage
+  - query_history
+  - workload_classifier
+  - gateway_router
+  - tuning_advisor_rules2
+  api_features:
+  - dags
+  - gateway_router
+  - import_dbt
+  - lineage
+  - query_history
+  - workload_classifier
+  ui_features:
+  - import_dbt
+  - query_history
+  - workload_classifier
+  note: Prototype reference. Its ideas are covered by S1.1 (DAG scheduler), S1.4 (dbt-style import), S2.7 (lineage), S3.5
+    (workload-type routing) and S6.1 (adaptive partitioning = tuning rule R9).
+  plan_note: Router = optional trino-gateway profile over dev+prod clusters; adaptive partitioning = tuning rule R9.
+- id: S8.5
+  section: 8. Bigger product ideas
+  title: NL to SQL prototypes
+  ask: 'trino-smol-agent, trino-ai-functions-example: NL → SQL on Trino.'
+  testable: false
+  features:
+  - llm_gateway
+  - nl2sql_context
+  - nl2sql_assistant
+  - nl2sql_ui
+  - nl2sql_eval
+  - connector_spikes
+  api_features:
+  - llm_gateway
+  - nl2sql_assistant
+  - nl2sql_context
+  - nl2sql_eval
+  ui_features:
+  - nl2sql_eval
+  - nl2sql_ui
+  note: Prototype reference. Implemented by nl2sql_* features (needs the optional 'ai' compose profile for a local LLM).
+- id: Q1
+  section: Open questions
+  title: SEP, Galaxy or both?
+  ask: SEP, Galaxy or both? Which SEP version?
+  testable: false
+  features: []
+  api_features: []
+  ui_features: []
+  note: 'Open question, not testable. PLAN.md decision: SEP, Galaxy or both? Neither: Trino Console targets OSS Trino 484
+    and reproduces SEP (dynamic catalogs, MVs) and Galaxy (SQL jobs, quality checks, lineage, cost) behaviour where the engine
+    allows.'
+- id: Q2
+  section: Open questions
+  title: Release status/demo of team cost & chargeback view.?
+  ask: Release status/demo of team cost & chargeback view.
+  testable: false
+  features:
+  - cost_model
+  - chargeback_api
+  - chargeback_ui
+  api_features:
+  - chargeback
+  - cost_model
+  ui_features:
+  - chargeback
+  - cost_model
+  note: 'Open question, not testable. PLAN.md decision: Team cost and chargeback view: built now (cost_model, chargeback)
+    instead of waiting for Starburst FinOps.'
+- id: Q3
+  section: Open questions
+  title: Nitro private preview early access?
+  ask: Nitro private preview early access?
+  testable: false
+  features: []
+  api_features: []
+  ui_features: []
+  note: 'Open question, not testable. PLAN.md decision: Nitro early access: out of scope (engine-level).'
+  deferred: 'Nitro/Torin engines and Starburst-only features: out of scope for an OSS Trino 484 build.'
+- id: Q4
+  section: Open questions
+  title: '"Better import" scope: Airflow DAGs, SQL files or dbt projects?'
+  ask: '"Better import" scope: Airflow DAGs, SQL files or dbt projects?'
+  testable: false
+  features:
+  - import_sql
+  - import_dbt
+  - import_airflow
+  api_features:
+  - import_airflow
+  - import_dbt
+  - import_sql
+  ui_features:
+  - import_airflow
+  - import_dbt
+  - import_sql
+  note: 'Open question, not testable. PLAN.md decision: ''Better import'' scope: all three -- SQL files, dbt compiled manifests,
+    Airflow DAGs (static AST).'
+- id: Q5
+  section: Open questions
+  title: 'Databricks note: push work to Databricks serverless SQL vs. S3 + Unity Catalog?'
+  ask: 'Databricks note: push work to Databricks serverless SQL vs. S3 + Unity Catalog?'
+  testable: false
+  features:
+  - connector_spikes
+  api_features: []
+  ui_features: []
+  note: 'Open question, not testable. PLAN.md decision: Databricks: decided by connector_spikes (Delta/Unity read path vs
+    replication source vs deferred Java connector).'
+  deferred: 'Databricks serverless SQL pushdown connector (Java SPI plugin): scope decided by connector_spikes; at most a
+    replication source type.'

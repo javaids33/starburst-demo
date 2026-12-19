@@ -49,6 +49,7 @@ testpaths = ["tests", "tests_trino", "tests_events", "console_api/features"]
 addopts = "--import-mode=importlib"
 markers = [
     "integration: needs the running stack (auto-skipped when the API on :8700 is down)",
+    "acceptance: live wishlist acceptance suite in tests_acceptance/ (not in testpaths; opt-in with -m acceptance)",
     "pg_features(*ids): feature ids whose migrations the pg_db fixture applies",
 ]
 

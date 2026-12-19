@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Trino Console verify: one command for the orchestrator. Usage: scripts/verify.sh [--integration] [--json] [--skip-ui] [--skip-api]
+# Trino Console verify: one command for the orchestrator. Usage: scripts/verify.sh [--integration] [--acceptance] [--json] [--skip-ui] [--skip-api]
+# --acceptance (opt-in) adds step 8: the live wishlist acceptance suite (api/tests_acceptance, marker 'acceptance').
 # Exit non-zero on any failure. Set VERIFY_STEPS="1 2 6" to run only some steps.
 set -e
 export MSYS_NO_PATHCONV=1
@@ -10,14 +11,15 @@ TRINO_CONTAINER="${TC_TRINO_CONTAINER:-trino-console-trino-1}"
 PY="${PYTHON:-python}"
 [ -x api/.venv/Scripts/python.exe ] && PY="api/.venv/Scripts/python.exe"
 [ -x api/.venv/bin/python ] && PY="api/.venv/bin/python"
-INTEGRATION=0; JSON=0
+INTEGRATION=0; ACCEPTANCE=0; JSON=0
 for a in "$@"; do
   case "$a" in
     --integration) INTEGRATION=1 ;;
+    --acceptance) ACCEPTANCE=1 ;;
     --json) JSON=1 ;;
   esac
 done
-STEPS=" ${VERIFY_STEPS:-1 2 3 4 5 6 7} "
+STEPS=" ${VERIFY_STEPS:-1 2 3 4 5 6 7 8} "
 RESULTS=()
 FAILED=0
 
@@ -161,6 +163,9 @@ PYEOF
 s7() {
   "$PY" scripts/smoke.py && (cd api && "${PY_ABS}" -m pytest -q -m integration)
 }
+s8() { # live wishlist acceptance suite; evidence dir: CONSOLE_ACCEPTANCE_EVIDENCE_DIR (see tests_acceptance/conftest.py)
+  (cd api && "${PY_ABS}" -m pytest -q -m acceptance tests_acceptance)
+}
 PY_ABS="$(cd "$(dirname "$PY")" 2>/dev/null && pwd)/$(basename "$PY")"
 case "$PY" in */*) ;; *) PY_ABS="$PY" ;; esac
 [ "$PY_ABS" = "$PY" ] || PY_ABS="$ROOT/$PY"
@@ -172,6 +177,7 @@ want 4 && step "4 ui typecheck/lint/test/build" s4
 want 5 && step "5 trino select 1" s5
 want 6 && step "6 contract lint" s6
 if want 7 && [ "$INTEGRATION" = 1 ]; then step "7 integration" s7; fi
+if want 8 && [ "$ACCEPTANCE" = 1 ]; then step "8 acceptance" s8; fi
 
 if [ "$JSON" = 1 ]; then
   printf '%s\n' "${RESULTS[@]}" | "$PY" -c '
