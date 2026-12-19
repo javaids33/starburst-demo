@@ -13,9 +13,64 @@ from typing import Any
 
 import pyarrow as pa
 
-from dlsidecar.config import settings
+from dlsidecar.config import TablePolicy, settings
 
 logger = logging.getLogger("dlsidecar.iceberg.reader")
+
+
+def _to_duckdb(node):
+    """Trino -> DuckDB SQL, matching Trino results for to_hex(sha256(to_utf8(x))) (uppercase hex digest)."""
+    from sqlglot import exp
+
+    def fix(n):
+        if isinstance(n, exp.Hex) and isinstance(n.this, exp.SHA2) and isinstance(n.this.this, exp.Encode):
+            return exp.Upper(this=exp.func("sha256", n.this.this.this))
+        return n
+
+    return node.transform(fix).sql(dialect="duckdb")
+
+
+def split_policy(policy: TablePolicy) -> tuple[list[str], str | None]:
+    """Return (DuckDB select expressions, DuckDB WHERE predicate or None) for a table policy."""
+    import sqlglot
+    from sqlglot import exp
+
+    projections: list[str] = []
+    predicates: list[str] = []
+    sel = (policy.select or "").strip()
+    if sel:
+        if not sel.lower().startswith("select"):
+            sel = f"SELECT {sel}"
+        tree = sqlglot.parse_one(sel, read="trino")
+        if not isinstance(tree, exp.Select):
+            raise ValueError(f"policy select for {policy.fqn} must be a SELECT")
+        for e in tree.expressions:
+            projections.append(_to_duckdb(e))
+        where = tree.args.get("where")
+        if where is not None:
+            predicates.append(_to_duckdb(where.this))
+    if policy.filter and policy.filter.strip():
+        predicates.append(_to_duckdb(sqlglot.parse_one(policy.filter, read="trino")))
+    where_sql = " AND ".join(f"({p})" for p in predicates) if predicates else None
+    return projections, where_sql
+
+
+def apply_policy(table: pa.Table, policy: TablePolicy) -> pa.Table:
+    """Apply select/filter in a throwaway in-memory DuckDB so denied rows and clear text never reach the pod engine."""
+    import duckdb
+
+    projections, where_sql = split_policy(policy)
+    if not projections and not where_sql:
+        return table
+    con = duckdb.connect(":memory:")
+    try:
+        con.register("_raw", table)
+        sql = f"SELECT {', '.join(projections) if projections else '*'} FROM _raw"
+        if where_sql:
+            sql += f" WHERE {where_sql}"
+        return con.execute(sql).fetch_arrow_table()
+    finally:
+        con.close()
 
 
 class IcebergReader:
@@ -88,6 +143,20 @@ class IcebergReader:
             snapshot_id or "latest",
         )
         return result
+
+    def load_with_policy(self, policy: TablePolicy, *, snapshot_id: int | None = None) -> tuple[pa.Table, int | None]:
+        """Scan a table and apply its select/filter policy. Returns (governed table, served snapshot id)."""
+        catalog = self._get_catalog()
+        table = catalog.load_table(f"{policy.schema_name}.{policy.table}")
+        scan = table.scan()
+        if snapshot_id is not None:
+            scan = scan.use_ref(f"snapshot-{snapshot_id}")
+        raw = scan.to_arrow()
+        served = snapshot_id
+        if served is None:
+            snap = table.current_snapshot()
+            served = snap.snapshot_id if snap is not None else None
+        return apply_policy(raw, policy), served
 
     def scan_duckdb_sql(
         self,
