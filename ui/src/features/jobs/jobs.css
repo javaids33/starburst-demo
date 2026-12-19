@@ -1,0 +1,22 @@
+/* Jobs UI styles. Theme variables only. */
+.jobs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 12px; margin: 8px 0 12px; }
+.jobs-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-muted); }
+.jobs-grid .jobs-wide { grid-column: 1 / -1; }
+.jobs-grid .jobs-check { flex-direction: row; align-items: center; color: var(--text); }
+.jobs-grid input, .jobs-grid textarea, .jobs-kv input, .jobs-editor input, .jobs-editor textarea {
+  background: var(--bg-elev); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 4px 6px; font: inherit; font-family: var(--font-mono); font-size: 12px; min-width: 0;
+}
+.jobs-h { font-size: 13px; margin: 14px 0 6px; color: var(--text); }
+.jobs-stmt { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elev); padding: 8px; margin-bottom: 8px; }
+.jobs-stmt-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12px; }
+.jobs-spacer { flex: 1; }
+.jobs-row { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+.jobs-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.jobs-kv { border-collapse: collapse; width: 100%; }
+.jobs-kv td { padding: 3px 4px; }
+.jobs-primary { border-color: var(--accent); color: var(--accent); }
+.jobs-note { background: var(--bg-sunken); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px; margin-bottom: 10px; color: var(--text-muted); font-size: 12px; }
+.jobs-error { background: var(--bg-sunken); border: 1px solid var(--danger); color: var(--danger); border-radius: var(--radius); padding: 6px 10px; margin: 8px 0; font-size: 12px; white-space: pre-wrap; }
+.jobs-editor { max-width: 1100px; }
+@media (max-width: 720px) { .jobs-cols { grid-template-columns: 1fr; } }
