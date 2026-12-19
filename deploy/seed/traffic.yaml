@@ -1,0 +1,71 @@
+# Synthetic traffic profile for scripts/traffic/traffic.py (live traffic and --backfill).
+# 5 teams x 3 users; every query is attributed through tags team:<x>, app:<y>, job:<z>, prod
+# and clientInfo {"app":..., "group":"<team>"} (Trino groups stay empty without a group provider).
+trino_url: http://localhost:8080
+api_url: http://localhost:8700
+scratch_schema: iceberg.scratch_traffic
+
+teams:
+  - name: analytics
+    cost_center: CC-1001
+    monthly_budget_usd: 2500
+    oncall: analytics-oncall@example.com
+    users: [ana.lyst, ben.bi, cara.cube]
+  - name: finance
+    cost_center: CC-2002
+    monthly_budget_usd: 1800
+    oncall: finance-oncall@example.com
+    users: [fin.fox, gina.ledger, hal.books]
+  - name: marketing
+    cost_center: CC-3003
+    monthly_budget_usd: 900
+    oncall: marketing-oncall@example.com
+    users: [mia.mkt, noah.ads, olga.reach]
+  - name: data-eng
+    cost_center: CC-4004
+    monthly_budget_usd: 4000
+    oncall: dataeng-oncall@example.com
+    users: [dan.pipe, eve.etl, finn.dbt]
+  - name: product
+    cost_center: CC-5005
+    monthly_budget_usd: 1200
+    oncall: product-oncall@example.com
+    users: [pat.prod, quinn.ux, ravi.app]
+
+# source -> app tag, jobs, which teams use it (empty = any), and template kinds it favours
+sources:
+  dbt:         {app: dbt,        jobs: [stg_build, marts_build],      teams: [data-eng],              kinds: [agg, insert, kpi, join]}
+  tableau:     {app: tableau,    jobs: [exec_dashboard, rev_report],  teams: [analytics, finance],    kinds: [kpi, agg, point, repeat]}
+  superset:    {app: superset,   jobs: [ops_board, growth_board],     teams: [analytics, marketing, product], kinds: [kpi, agg, join, repeat]}
+  jupyter:     {app: jupyter,    jobs: [adhoc_notebook],              teams: [],                      kinds: [point, agg, join, bad_column, missing_table, slow_agg]}
+  airflow:     {app: airflow,    jobs: [nightly_load, hourly_refresh], teams: [data-eng],             kinds: [insert, agg, timeout]}
+  trino-cli:   {app: trino-cli,  jobs: [manual],                      teams: [],                      kinds: [point, join, bad_column, missing_table]}
+  app-orders:  {app: orders-svc, jobs: [order_lookup],                teams: [product],               kinds: [point, repeat, point]}
+
+# query template weights (relative)
+weights:
+  point: 30
+  repeat: 15
+  agg: 12
+  join: 8
+  kpi: 12
+  insert: 6
+  slow_agg: 4
+  bad_column: 3
+  missing_table: 3
+  timeout: 2
+
+defaults:
+  qps: 2.0
+  duration: 60
+  scale: sf1
+  seed: 42
+  burst: 0
+  slow_probability: 0.1
+  refresh_interval_s: 120
+
+# marts re-materialized by refresh-marts (physical table = <mart>__v1)
+marts:
+  - iceberg.marts.mart_daily_revenue
+  - iceberg.marts.mart_customer_ltv
+  - iceberg.marts.mart_supplier_perf

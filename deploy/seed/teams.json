@@ -1,0 +1,143 @@
+{
+  "teams": [
+    {
+      "name": "analytics",
+      "cost_center": "CC-1001",
+      "monthly_budget_usd": 2500,
+      "oncall": "analytics-oncall@example.com"
+    },
+    {
+      "name": "finance",
+      "cost_center": "CC-2002",
+      "monthly_budget_usd": 1800,
+      "oncall": "finance-oncall@example.com"
+    },
+    {
+      "name": "marketing",
+      "cost_center": "CC-3003",
+      "monthly_budget_usd": 900,
+      "oncall": "marketing-oncall@example.com"
+    },
+    {
+      "name": "data-eng",
+      "cost_center": "CC-4004",
+      "monthly_budget_usd": 4000,
+      "oncall": "dataeng-oncall@example.com"
+    },
+    {
+      "name": "product",
+      "cost_center": "CC-5005",
+      "monthly_budget_usd": 1200,
+      "oncall": "product-oncall@example.com"
+    }
+  ],
+  "members": [
+    {
+      "team": "analytics",
+      "user_name": "ana.lyst",
+      "role": "admin"
+    },
+    {
+      "team": "analytics",
+      "user_name": "ben.bi",
+      "role": "editor"
+    },
+    {
+      "team": "analytics",
+      "user_name": "cara.cube",
+      "role": "editor"
+    },
+    {
+      "team": "finance",
+      "user_name": "fin.fox",
+      "role": "admin"
+    },
+    {
+      "team": "finance",
+      "user_name": "gina.ledger",
+      "role": "editor"
+    },
+    {
+      "team": "finance",
+      "user_name": "hal.books",
+      "role": "editor"
+    },
+    {
+      "team": "marketing",
+      "user_name": "mia.mkt",
+      "role": "admin"
+    },
+    {
+      "team": "marketing",
+      "user_name": "noah.ads",
+      "role": "editor"
+    },
+    {
+      "team": "marketing",
+      "user_name": "olga.reach",
+      "role": "editor"
+    },
+    {
+      "team": "data-eng",
+      "user_name": "dan.pipe",
+      "role": "admin"
+    },
+    {
+      "team": "data-eng",
+      "user_name": "eve.etl",
+      "role": "editor"
+    },
+    {
+      "team": "data-eng",
+      "user_name": "finn.dbt",
+      "role": "editor"
+    },
+    {
+      "team": "product",
+      "user_name": "pat.prod",
+      "role": "admin"
+    },
+    {
+      "team": "product",
+      "user_name": "quinn.ux",
+      "role": "editor"
+    },
+    {
+      "team": "product",
+      "user_name": "ravi.app",
+      "role": "editor"
+    }
+  ],
+  "mappings": [
+    {
+      "team": "analytics",
+      "match_type": "client_info_group",
+      "pattern": "analytics",
+      "priority": 100
+    },
+    {
+      "team": "finance",
+      "match_type": "client_info_group",
+      "pattern": "finance",
+      "priority": 100
+    },
+    {
+      "team": "marketing",
+      "match_type": "client_info_group",
+      "pattern": "marketing",
+      "priority": 100
+    },
+    {
+      "team": "data-eng",
+      "match_type": "client_info_group",
+      "pattern": "data-eng",
+      "priority": 100
+    },
+    {
+      "team": "product",
+      "match_type": "client_info_group",
+      "pattern": "product",
+      "priority": 100
+    }
+  ]
+}
