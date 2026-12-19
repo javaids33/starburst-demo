@@ -9,7 +9,7 @@ import json
 from enum import Enum
 from typing import Any
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,6 +30,8 @@ ENV_VAR_ROLES: dict[str, EnvVarRole] = {
     "DLS_TENANT_ID": EnvVarRole.CORE,
     "DLS_OWNED_NAMESPACES": EnvVarRole.CORE,
     "DLS_ROW_FILTER": EnvVarRole.OPTIONAL,
+    "DLS_POLICY_TABLES": EnvVarRole.OPTIONAL,
+    "DLS_POLICY_VERSION": EnvVarRole.OPTIONAL,
     # S3
     "DLS_S3_BUCKETS": EnvVarRole.CORE,
     "DLS_S3_REGION": EnvVarRole.ENV_SPECIFIC,
@@ -152,6 +154,49 @@ ENV_VAR_ROLES: dict[str, EnvVarRole] = {
 }
 
 
+class TablePolicy(BaseModel):
+    """Per-table load config. `select` and `filter` are applied at load time, before data enters DuckDB.
+
+    select: a select list ("id, sha256(email) AS email") or a full compiled statement
+            ("SELECT id FROM iceberg.s.t WHERE x > 1"); empty means all columns.
+    filter: a row predicate (Trino or DuckDB syntax); a WHERE found in `select` is AND-ed with it.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    schema_name: str = Field(alias="schema")
+    table: str
+    alias: str | None = None
+    select: str | None = None
+    filter: str | None = None
+    policy_version: str | None = None
+
+    @property
+    def fqn(self) -> str:
+        return f"{self.schema_name}.{self.table}".lower()
+
+    @property
+    def load_name(self) -> str:
+        return self.alias or self.table
+
+    @classmethod
+    def from_compiled(cls, item: dict[str, Any], policy_version: str | None = None) -> "TablePolicy":
+        """Build from one entry of POST /api/v1/pod_policy_compiler/compile ({schema, table, select_sql})."""
+        return cls(schema=item["schema"], table=item["table"], select=item.get("select_sql"),
+                   policy_version=item.get("policy_version") or policy_version)
+
+
+def parse_table_policies(raw: str | list[Any] | None, default_version: str | None = None) -> list[TablePolicy]:
+    data = json.loads(raw) if isinstance(raw, str) and raw.strip() else (raw or [])
+    out: list[TablePolicy] = []
+    for item in data:
+        tp = item if isinstance(item, TablePolicy) else TablePolicy.model_validate(item)
+        if tp.policy_version is None and default_version:
+            tp = tp.model_copy(update={"policy_version": default_version})
+        out.append(tp)
+    return out
+
+
 class Settings(BaseSettings):
     """All dlsidecar configuration, loaded from environment variables prefixed DLS_."""
 
@@ -166,6 +211,12 @@ class Settings(BaseSettings):
     tenant_id: str = Field(default="default", description="Tenant identifier for audit + metrics")
     owned_namespaces: str = Field(default="", description="Comma-separated HMS namespaces this pod owns")
     row_filter: str = Field(default="", description="SQL predicate injected into all DuckDB queries")
+
+    policy_tables: str = Field(
+        default="[]",
+        description="JSON list of table policy configs: [{schema, table, alias?, select?, filter?, policy_version?}]",
+    )
+    policy_version: str = Field(default="", description="Default policy_version for tables that do not set their own")
 
     # ── S3 / Object storage ───────────────────────────────────────────────────
     s3_buckets: str = Field(default="", description="Comma-separated list of team S3 bucket names")
@@ -315,6 +366,10 @@ class Settings(BaseSettings):
     @property
     def owned_namespace_set(self) -> set[str]:
         return {ns.strip() for ns in self.owned_namespaces.split(",") if ns.strip()}
+
+    @property
+    def table_policies(self) -> list["TablePolicy"]:
+        return parse_table_policies(self.policy_tables, default_version=self.policy_version or None)
 
     @property
     def s3_bucket_list(self) -> list[str]:
