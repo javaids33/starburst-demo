@@ -166,6 +166,20 @@ class StarkeyReporter:
             await self._client.aclose()
             self._client = None
 
+    async def post_authenticated(self, path: str, content: bytes) -> httpx.Response | None:
+        """POST a JSON body to a Starkey path with the pod's Bearer token (used by flushers, e.g. audit ingest).
+
+        Returns None when the pod is not registered or the reporter is not running. Transport errors propagate to
+        the caller, which decides whether to retry.
+        """
+        if self._client is None or not self.registered:
+            return None
+        return await self._client.post(
+            path,
+            content=content,
+            headers={"Authorization": f"Bearer {self._token}", "Content-Type": "application/json"},
+        )
+
     async def _tick(self) -> bool:
         if not self.registered and not await self._register():
             return False
@@ -261,5 +275,10 @@ def start_from_env(
         endpoint=os.environ.get("STARKEY_POD_ENDPOINT") or None,
         state_provider=state_provider,
     )
+    if reporter.enabled:
+        # pod_audit_ingest: ship buffered query audit records on each heartbeat tick
+        from dlsidecar.governance.audit import make_ingest_flusher
+
+        reporter.add_flusher(make_ingest_flusher(reporter))
     reporter.start()
     return reporter
