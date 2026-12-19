@@ -1,8 +1,10 @@
 # Optional Marquez (OpenLineage backend). Profile "marquez":
-#   docker compose -f compose.yaml -f services/marquez.yaml --profile marquez up -d
-# Adding it mounts the OpenLineage listener into Trino, which needs a Trino restart.
-# Paths are relative to deploy/. Without the profile the stack is unchanged (this file's
-# trino override only applies when the file is passed to compose).
+#   STARKEY_OPENLINEAGE=properties scripts/sk.sh up --profile marquez
+# scripts/sk.sh passes every deploy/services/*.yaml, so the trino override below is always merged.
+# Compose cannot gate a volume behind a profile, so STARKEY_OPENLINEAGE picks the mounted file's
+# extension: unset -> openlineage.disabled (ignored by the entrypoint's *.properties glob, stack
+# unchanged); "properties" -> openlineage.properties (listener active, Trino is recreated).
+# Paths are relative to deploy/.
 services:
   marquez-db:
     profiles: [marquez]
@@ -48,10 +50,11 @@ services:
       WEB_PORT: "3000"
     ports: ["3001:3000"]
 
-  # Merged into the core trino service: adds the OpenLineage listener file.
+  # Merged into the core trino service: adds the OpenLineage listener file (only active when
+  # STARKEY_OPENLINEAGE=properties, see the header).
   trino:
     volumes:
-      - ./trino/listeners-optional/openlineage.properties:/etc/trino/listeners/openlineage.properties:ro
+      - ./trino/listeners-optional/openlineage.properties:/etc/trino/listeners/openlineage.${STARKEY_OPENLINEAGE:-disabled}:ro
 
 volumes:
   marquez-db-data:
