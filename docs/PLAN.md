@@ -282,8 +282,8 @@ Air-gap bundle tooling and log-based CDC replication.
 
 | Task | Title | Model | Effort | Impact | Depends on | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| [bundle_tools](features/bundle_tools.md) | Air-gap CLI (verify/inspect/import) and git-friendly unpack/pack/diff | haiku | M | 3 | bundle_export, bundle_import_api, ui_shell, ui_components | todo |
-| [repl_cdc](features/repl_cdc.md) | Log-based CDC replication worker (Kafka topic -> Iceberg MERGE, offsets after commit) | opus | L | 3 | repl_jobs, repl_cdc_infra | todo |
+| [bundle_tools](features/bundle_tools.md) | Air-gap CLI (verify/inspect/import) and git-friendly unpack/pack/diff | haiku | M | 3 | bundle_export, bundle_import_api, ui_shell, ui_components | done |
+| [repl_cdc](features/repl_cdc.md) | Log-based CDC replication worker (Kafka topic -> Iceberg MERGE, offsets after commit) | opus | L | 3 | repl_jobs, repl_cdc_infra | done |
 
 ## Docker services added per wave
 
