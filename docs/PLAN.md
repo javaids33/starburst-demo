@@ -139,30 +139,30 @@ Starburst-style console (editor, explorer, cluster, history, query detail) plus 
 
 | Task | Title | Model | Effort | Impact | Depends on | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| [query_editor_api](features/query_editor_api.md) | Query editor API: saved/shared queries and personal history | haiku | S | 4 | api_core, api_trino, api_events | todo |
-| [query_editor](features/query_editor.md) | Query editor UI: Monaco tabs, run/cancel/explain, results grid, history, saved queries | sonnet | L | 5 | ui_shell, ui_components, api_core, api_trino | todo |
-| [catalog_explorer_api](features/catalog_explorer_api.md) | Catalog explorer API: tree, table detail, comments, maintenance and guarded DDL actions | sonnet | M | 5 | api_core, api_trino | todo |
-| [catalog_explorer](features/catalog_explorer.md) | Catalog explorer UI: tree, table page, extension tabs, DDL actions | sonnet | M | 5 | ui_shell, ui_components, api_core, api_trino | todo |
-| [iceberg_metadata](features/iceberg_metadata.md) | Iceberg metadata browser (snapshots, files, partitions, history, manifests, refs, properties) with summary | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino | todo |
-| [cluster_overview](features/cluster_overview.md) | Cluster overview: version, nodes, live queries with kill, sampled history | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino | todo |
-| [query_history](features/query_history.md) | Query history list, failure explorer and summary API | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino, api_events | todo |
-| [query_detail](features/query_detail.md) | Query detail page: timing, plan, stages and operators, tables, lineage, failure, similar runs | sonnet | M | 4 | ui_shell, ui_components, api_core, api_trino, api_events | todo |
-| [jobs_api](features/jobs_api.md) | SQL job registry (versioned) and run engine with retries, session carry-over, cancel and actions | sonnet | L | 5 | api_core, api_trino, api_events | todo |
-| [jobs_ui](features/jobs_ui.md) | Jobs UI: list, statement editor, versions and rollback, runs with statement timeline | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino | todo |
-| [schedules](features/schedules.md) | Generic cron scheduler for jobs, DAGs, MVs, checks and replication | sonnet | M | 5 | ui_shell, ui_components, api_core, api_trino, api_events | todo |
-| [incidents](features/incidents.md) | Central incident store: failed writes, failed runs, cluster down; auto-resolve | sonnet | M | 5 | ui_shell, ui_components, api_core, api_trino, api_events | todo |
-| [freshness](features/freshness.md) | Last-refreshed tracker for every table/view/MV with SQL surface and badges | sonnet | M | 5 | ui_shell, ui_components, api_core, api_trino, api_events | todo |
-| [workload_classifier](features/workload_classifier.md) | Workload type breakdown: ad hoc / dashboard / workflow / prod app rules engine | haiku | M | 5 | ui_shell, ui_components, api_core, api_trino, api_events | todo |
-| [cost_model](features/cost_model.md) | Query cost model with pricing config, compute dimensions and top spenders | sonnet | M | 5 | ui_shell, ui_components, api_core, api_trino, api_events | todo |
-| [teams](features/teams.md) | Teams, members and user/tag-to-team mapping registry (golden contract tests) | haiku | S | 4 | ui_shell, ui_components, api_core, api_trino | todo |
-| [gov_tags](features/gov_tags.md) | Governance tag and contact store with inheritance, history and suggestion queue | sonnet | M | 5 | ui_shell, ui_components, api_core, api_trino | todo |
-| [lineage](features/lineage.md) | Lineage graph store: table/column edges from events and view definitions | sonnet | L | 5 | api_core, api_trino, api_events | todo |
-| [usage](features/usage.md) | Table/column usage analytics, popularity, trending, unused tables and data products | sonnet | M | 4 | ui_shell, ui_components, api_core, api_trino, api_events | todo |
-| [traffic_generator](features/traffic_generator.md) | Synthetic users/teams/clients traffic, scenario switches and 30-day event backfill | sonnet | M | 5 | seed_data, api_core, api_trino, api_events | todo |
-| [obs_dashboard](features/obs_dashboard.md) | Built-in observability overview dashboard | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino, api_events | todo |
-| [ci_github_actions](features/ci_github_actions.md) | CI workflow (lint, unit tests, UI build, gated stack smoke) | haiku | S | 3 | infra_ops, e2e_smoke | todo |
-| [pod_trino_spike](features/pod_trino_spike.md) | Spike: run dlsidecar against public Trino 484 (router paths, auth headers, paging) | sonnet | M | 4 | api_core, api_trino, api_events | todo |
-| [connector_spikes](features/connector_spikes.md) | Spikes: ai-functions plugin, Delta/Unity (Databricks) access, OpenLineage keys | sonnet | M | 3 | trino_verify | todo |
+| [query_editor_api](features/query_editor_api.md) | Query editor API: saved/shared queries and personal history | haiku | S | 4 | api_core, api_trino, api_events | done |
+| [query_editor](features/query_editor.md) | Query editor UI: Monaco tabs, run/cancel/explain, results grid, history, saved queries | sonnet | L | 5 | ui_shell, ui_components, api_core, api_trino | done |
+| [catalog_explorer_api](features/catalog_explorer_api.md) | Catalog explorer API: tree, table detail, comments, maintenance and guarded DDL actions | sonnet | M | 5 | api_core, api_trino | done |
+| [catalog_explorer](features/catalog_explorer.md) | Catalog explorer UI: tree, table page, extension tabs, DDL actions | sonnet | M | 5 | ui_shell, ui_components, api_core, api_trino | done |
+| [iceberg_metadata](features/iceberg_metadata.md) | Iceberg metadata browser (snapshots, files, partitions, history, manifests, refs, properties) with summary | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino | done |
+| [cluster_overview](features/cluster_overview.md) | Cluster overview: version, nodes, live queries with kill, sampled history | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino | done |
+| [query_history](features/query_history.md) | Query history list, failure explorer and summary API | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino, api_events | done |
+| [query_detail](features/query_detail.md) | Query detail page: timing, plan, stages and operators, tables, lineage, failure, similar runs | sonnet | M | 4 | ui_shell, ui_components, api_core, api_trino, api_events | done |
+| [jobs_api](features/jobs_api.md) | SQL job registry (versioned) and run engine with retries, session carry-over, cancel and actions | sonnet | L | 5 | api_core, api_trino, api_events | done |
+| [jobs_ui](features/jobs_ui.md) | Jobs UI: list, statement editor, versions and rollback, runs with statement timeline | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino | done |
+| [schedules](features/schedules.md) | Generic cron scheduler for jobs, DAGs, MVs, checks and replication | sonnet | M | 5 | ui_shell, ui_components, api_core, api_trino, api_events | done |
+| [incidents](features/incidents.md) | Central incident store: failed writes, failed runs, cluster down; auto-resolve | sonnet | M | 5 | ui_shell, ui_components, api_core, api_trino, api_events | done |
+| [freshness](features/freshness.md) | Last-refreshed tracker for every table/view/MV with SQL surface and badges | sonnet | M | 5 | ui_shell, ui_components, api_core, api_trino, api_events | done |
+| [workload_classifier](features/workload_classifier.md) | Workload type breakdown: ad hoc / dashboard / workflow / prod app rules engine | haiku | M | 5 | ui_shell, ui_components, api_core, api_trino, api_events | done |
+| [cost_model](features/cost_model.md) | Query cost model with pricing config, compute dimensions and top spenders | sonnet | M | 5 | ui_shell, ui_components, api_core, api_trino, api_events | done |
+| [teams](features/teams.md) | Teams, members and user/tag-to-team mapping registry (golden contract tests) | haiku | S | 4 | ui_shell, ui_components, api_core, api_trino | done |
+| [gov_tags](features/gov_tags.md) | Governance tag and contact store with inheritance, history and suggestion queue | sonnet | M | 5 | ui_shell, ui_components, api_core, api_trino | done |
+| [lineage](features/lineage.md) | Lineage graph store: table/column edges from events and view definitions | sonnet | L | 5 | api_core, api_trino, api_events | done |
+| [usage](features/usage.md) | Table/column usage analytics, popularity, trending, unused tables and data products | sonnet | M | 4 | ui_shell, ui_components, api_core, api_trino, api_events | done |
+| [traffic_generator](features/traffic_generator.md) | Synthetic users/teams/clients traffic, scenario switches and 30-day event backfill | sonnet | M | 5 | seed_data, api_core, api_trino, api_events | done |
+| [obs_dashboard](features/obs_dashboard.md) | Built-in observability overview dashboard | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino, api_events | done |
+| [ci_github_actions](features/ci_github_actions.md) | CI workflow (lint, unit tests, UI build, gated stack smoke) | haiku | S | 3 | infra_ops, e2e_smoke | done |
+| [pod_trino_spike](features/pod_trino_spike.md) | Spike: run dlsidecar against public Trino 484 (router paths, auth headers, paging) | sonnet | M | 4 | api_core, api_trino, api_events | done |
+| [connector_spikes](features/connector_spikes.md) | Spikes: ai-functions plugin, Delta/Unity (Databricks) access, OpenLineage keys | sonnet | M | 3 | trino_verify | done |
 
 ## Wave 2: Orchestration, alerting and insight depth
 
