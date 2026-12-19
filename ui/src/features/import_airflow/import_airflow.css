@@ -1,0 +1,12 @@
+.ia-page { display: flex; flex-direction: column; gap: 12px; }
+.ia-card { border: 1px solid var(--sk-border, #d0d7de); border-radius: 6px; padding: 12px; background: var(--sk-surface, transparent); display: flex; flex-direction: column; gap: 8px; }
+.ia-field { display: flex; flex-direction: column; gap: 4px; }
+.ia-summary { display: flex; gap: 16px; font-weight: 600; }
+.ia-dag-head { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.ia-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ia-table th, .ia-table td { text-align: left; vertical-align: top; padding: 4px 8px; border-bottom: 1px solid var(--sk-border, #d0d7de); }
+.ia-sql { margin: 0; white-space: pre-wrap; font-family: var(--sk-font-mono, monospace); font-size: 12px; }
+.ia-warn, .ia-warnings { color: var(--sk-warn, #9a6700); font-size: 12px; }
+.ia-error { color: var(--sk-danger, #cf222e); }
+.ia-ok { color: var(--sk-success, #1a7f37); }
+.ia-apply { flex-direction: row; align-items: flex-end; flex-wrap: wrap; }
