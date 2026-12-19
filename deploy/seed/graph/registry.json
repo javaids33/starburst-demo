@@ -1,0 +1,122 @@
+[
+  {
+    "name": "stg_orders",
+    "kind": "view",
+    "fqn": "iceberg.stg.stg_orders",
+    "sql": "SELECT\n  orderkey AS order_key,\n  custkey AS customer_key,\n  orderstatus AS order_status,\n  orderpriority AS order_priority,\n  totalprice AS total_price,\n  orderdate AS order_date\nFROM iceberg.tpch_raw.orders",
+    "depends_on": [
+      "iceberg.tpch_raw.orders"
+    ],
+    "refresh_cron": null,
+    "description": "Staged orders: one row per order with snake_case column names."
+  },
+  {
+    "name": "stg_customers",
+    "kind": "view",
+    "fqn": "iceberg.stg.stg_customers",
+    "sql": "SELECT\n  c.custkey AS customer_key,\n  c.name AS customer_name,\n  c.mktsegment AS market_segment,\n  c.acctbal AS account_balance,\n  n.name AS nation_name,\n  r.name AS region_name\nFROM iceberg.tpch_raw.customer c\nJOIN iceberg.tpch_raw.nation n ON c.nationkey = n.nationkey\nJOIN iceberg.tpch_raw.region r ON n.regionkey = r.regionkey",
+    "depends_on": [
+      "iceberg.tpch_raw.customer",
+      "iceberg.tpch_raw.nation",
+      "iceberg.tpch_raw.region"
+    ],
+    "refresh_cron": null,
+    "description": "Staged customers with nation and region names resolved."
+  },
+  {
+    "name": "stg_lineitem",
+    "kind": "view",
+    "fqn": "iceberg.stg.stg_lineitem",
+    "sql": "SELECT\n  l.orderkey AS order_key,\n  l.linenumber AS line_number,\n  l.partkey AS part_key,\n  l.suppkey AS supplier_key,\n  l.quantity AS quantity,\n  l.extendedprice AS extended_price,\n  l.discount AS discount,\n  l.extendedprice * (1 - l.discount) AS net_price,\n  l.shipdate AS ship_date\nFROM iceberg.tpch_raw.lineitem l",
+    "depends_on": [
+      "iceberg.tpch_raw.lineitem"
+    ],
+    "refresh_cron": null,
+    "description": "Staged line items with net_price = extended_price * (1 - discount)."
+  },
+  {
+    "name": "mart_daily_revenue",
+    "kind": "mv",
+    "fqn": "iceberg.marts.mart_daily_revenue",
+    "physical_fqn": "iceberg.marts.mart_daily_revenue__v1",
+    "sql": "SELECT\n  o.order_date,\n  count(DISTINCT o.order_key) AS order_count,\n  sum(l.net_price) AS revenue\nFROM iceberg.stg.stg_orders o\nJOIN iceberg.stg.stg_lineitem l ON l.order_key = o.order_key\nGROUP BY o.order_date",
+    "depends_on": [
+      "iceberg.stg.stg_orders",
+      "iceberg.stg.stg_lineitem"
+    ],
+    "refresh_cron": "0 2 * * *",
+    "description": "Revenue and distinct order count per order date."
+  },
+  {
+    "name": "mart_customer_ltv",
+    "kind": "mv",
+    "fqn": "iceberg.marts.mart_customer_ltv",
+    "physical_fqn": "iceberg.marts.mart_customer_ltv__v1",
+    "sql": "SELECT\n  c.customer_key,\n  c.customer_name,\n  c.nation_name,\n  c.region_name,\n  count(*) AS order_count,\n  sum(o.total_price) AS lifetime_value\nFROM iceberg.stg.stg_orders o\nJOIN iceberg.stg.stg_customers c ON c.customer_key = o.customer_key\nGROUP BY c.customer_key, c.customer_name, c.nation_name, c.region_name",
+    "depends_on": [
+      "iceberg.stg.stg_orders",
+      "iceberg.stg.stg_customers"
+    ],
+    "refresh_cron": "0 2 * * *",
+    "description": "Lifetime order value and order count per customer."
+  },
+  {
+    "name": "mart_supplier_perf",
+    "kind": "mv",
+    "fqn": "iceberg.marts.mart_supplier_perf",
+    "physical_fqn": "iceberg.marts.mart_supplier_perf__v1",
+    "sql": "SELECT\n  supplier_key,\n  count(*) AS line_count,\n  sum(net_price) AS net_revenue,\n  avg(quantity) AS avg_quantity\nFROM iceberg.stg.stg_lineitem\nGROUP BY supplier_key",
+    "depends_on": [
+      "iceberg.stg.stg_lineitem"
+    ],
+    "refresh_cron": "15 2 * * *",
+    "description": "Line count and net revenue per supplier."
+  },
+  {
+    "name": "mart_slow",
+    "kind": "mv",
+    "fqn": "iceberg.marts.mart_slow",
+    "physical_fqn": "iceberg.marts.mart_slow__v1",
+    "sql": "SELECT\n  a.order_key AS left_order_key,\n  b.order_key AS right_order_key,\n  a.net_price * b.net_price AS pair_value\nFROM iceberg.stg.stg_lineitem a\nCROSS JOIN iceberg.stg.stg_lineitem b\nLIMIT 1000000",
+    "depends_on": [
+      "iceberg.stg.stg_lineitem"
+    ],
+    "refresh_cron": "0 4 * * 0",
+    "description": "Heavy self cross join of line items, capped at one million rows. Slow on purpose."
+  },
+  {
+    "name": "kpi_revenue_by_region",
+    "kind": "view",
+    "fqn": "iceberg.kpi.kpi_revenue_by_region",
+    "sql": "SELECT\n  c.region_name,\n  o.order_date,\n  sum(o.total_price) AS revenue\nFROM iceberg.stg.stg_orders o\nJOIN iceberg.stg.stg_customers c ON c.customer_key = o.customer_key\nGROUP BY c.region_name, o.order_date",
+    "depends_on": [
+      "iceberg.stg.stg_orders",
+      "iceberg.stg.stg_customers"
+    ],
+    "refresh_cron": null,
+    "description": "Revenue by region and order date."
+  },
+  {
+    "name": "kpi_top_customers",
+    "kind": "view",
+    "fqn": "iceberg.kpi.kpi_top_customers",
+    "sql": "SELECT customer_key, customer_name, nation_name, lifetime_value, order_count\nFROM iceberg.marts.mart_customer_ltv\nORDER BY lifetime_value DESC\nLIMIT 20",
+    "depends_on": [
+      "iceberg.marts.mart_customer_ltv"
+    ],
+    "refresh_cron": null,
+    "description": "The 20 customers with the highest lifetime value."
+  },
+  {
+    "name": "kpi_exec_summary",
+    "kind": "view",
+    "fqn": "iceberg.kpi.kpi_exec_summary",
+    "sql": "SELECT\n  (SELECT sum(total_price) FROM iceberg.stg.stg_orders) AS total_revenue,\n  (SELECT count(*) FROM iceberg.stg.stg_orders) AS order_count,\n  (SELECT count(*) FROM iceberg.marts.mart_customer_ltv) AS customer_count,\n  (SELECT max(lifetime_value) FROM iceberg.marts.mart_customer_ltv) AS top_customer_ltv",
+    "depends_on": [
+      "iceberg.stg.stg_orders",
+      "iceberg.marts.mart_customer_ltv"
+    ],
+    "refresh_cron": null,
+    "description": "One-row executive summary: revenue, orders, customers and top customer value."
+  }
+]
