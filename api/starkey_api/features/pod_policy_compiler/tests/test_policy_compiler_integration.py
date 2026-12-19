@@ -1,8 +1,10 @@
 """Integration: compiled select against a scratch Iceberg table on the shared Trino (masked values, excluded rows)."""
 
+import os
+
 import pytest
 
-from starkey_api.core.trino import get_trino
+from starkey_api.core.trino import TrinoClient
 from starkey_api.features.pod_policy_compiler.service import PolicyService, build_select, normalize_policy
 from starkey_api.testing.db import make_ctx
 
@@ -11,7 +13,8 @@ SCHEMA = "scratch_pod_policy_api"
 
 
 async def test_masked_values_and_excluded_rows():
-    trino = get_trino()
+    # host-side run: the in-container Trino hostname from settings does not resolve here
+    trino = TrinoClient(os.environ.get("STARKEY_TEST_TRINO_URL", "http://localhost:8080"))
     await trino.execute_checked(f"CREATE SCHEMA IF NOT EXISTS iceberg.{SCHEMA}", source="starkey-internal")
     try:
         await trino.execute_checked(
@@ -31,3 +34,4 @@ async def test_masked_values_and_excluded_rows():
     finally:
         await trino.execute(f"DROP TABLE IF EXISTS iceberg.{SCHEMA}.orders", source="starkey-internal")
         await trino.execute(f"DROP SCHEMA IF EXISTS iceberg.{SCHEMA}", source="starkey-internal")
+        await trino.aclose()
