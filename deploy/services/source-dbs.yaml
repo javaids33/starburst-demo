@@ -1,0 +1,70 @@
+# Source OLTP databases for the replication/federation demos (profile: sources).
+#   src-postgres  postgres:17, wal_level=logical (reusable by repl_cdc), host port 5434, db `shop`
+#   src-mysql     mysql:8.0 (mysql_native_password), host port 3307, db `shop`
+#   src-gen       small Python loop that keeps both databases changing every 5s (GEN_PAUSE=1 pauses)
+# Paths are relative to deploy/ (run with --project-directory deploy, or after compose.yaml).
+# Trino reaches the sources by service name over the shared starkey_default network:
+#   CREATE CATALOG src_pg    USING postgresql WITH (connection-url 'jdbc:postgresql://src-postgres:5432/shop', ...)
+#   CREATE CATALOG src_mysql USING mysql      WITH (connection-url 'jdbc:mysql://src-mysql:3306?allowPublicKeyRetrieval=true&useSSL=false', ...)
+services:
+  src-postgres:
+    image: postgres:17
+    profiles: [sources]
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_replication_slots=10", "-c", "max_wal_senders=10"]
+    environment:
+      POSTGRES_USER: starkey
+      POSTGRES_PASSWORD: starkey
+      POSTGRES_DB: shop
+    ports: ["5434:5432"]
+    volumes:
+      - ./source-dbs/postgres:/docker-entrypoint-initdb.d:ro
+      - src-pg-data:/var/lib/postgresql/data
+    networks: [shared]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U starkey -d shop"]
+      interval: 3s
+      retries: 30
+
+  src-mysql:
+    image: mysql:8.0
+    profiles: [sources]
+    command: ["--default-authentication-plugin=mysql_native_password"]
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: shop
+      MYSQL_USER: starkey
+      MYSQL_PASSWORD: starkey
+    ports: ["3307:3306"]
+    volumes:
+      - ./source-dbs/mysql:/docker-entrypoint-initdb.d:ro
+      - src-mysql-data:/var/lib/mysql
+    networks: [shared]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ustarkey", "-pstarkey", "--silent"]
+      interval: 3s
+      retries: 60
+      start_period: 20s
+
+  src-gen:
+    build: ./source-dbs/gen
+    profiles: [sources]
+    depends_on:
+      src-postgres: { condition: service_healthy }
+      src-mysql: { condition: service_healthy }
+    environment:
+      GEN_PG_DSN: "host=src-postgres port=5432 dbname=shop user=starkey password=starkey"
+      GEN_MYSQL_HOST: src-mysql
+      GEN_MYSQL_PORT: "3306"
+      GEN_TARGETS: postgres,mysql
+      GEN_INTERVAL: "5"
+      GEN_PAUSE: "${GEN_PAUSE:-0}"
+    networks: [shared]
+
+networks:
+  shared:
+    name: starkey_default
+    external: true
+
+volumes:
+  src-pg-data:
+  src-mysql-data:
