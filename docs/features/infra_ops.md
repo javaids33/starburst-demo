@@ -90,3 +90,15 @@ Profiles: prod +2G, ai (ollama 7B) +6G, sources +0.8G, cdc +1.5G, marquez +1G, o
 - [ ] Every acceptance item above checked, with evidence (commands/output) in the report.
 - [ ] `ruff check` / `npm run typecheck && npm run lint && npm test` clean for owned paths; unit tests added.
 - [ ] Report lists contract deviations, shared-file requests and any sidecar files changed.
+
+## Findings / implementation notes (infra_ops)
+
+- The Trino 484 image has no `run-trino`, `grep` or `sed`; the entrypoint is pure sh and execs `/usr/lib/trino/bin/launcher run --etc-dir /etc/trino`. Compose uses `entrypoint: ["sh", "/etc/trino/bin/starkey-entrypoint.sh"]`. `*.sh` is pinned to LF (deploy/trino/bin/.gitattributes).
+- Contract lint (verify step 6) is embedded in scripts/verify.sh (no separate file, to stay within owned paths).
+- Alert sink unit tests: `cd deploy/alert-sink && python -m pytest -q test_app.py` (needs fastapi, httpx).
+- `scripts/sk.sh lint` rejects `../` in deploy/services/*.yaml except `../api` and `../ui`; `up` runs it.
+
+### Sidecar subtree workflow
+`sidecar/` is a git subtree of the starkey repo. Agents never push or pull it. The orchestrator syncs once per wave:
+`scripts/sk.sh sidecar-sync pull` (merge upstream into sidecar/) and `scripts/sk.sh sidecar-sync push` (publish sidecar/ changes), which run
+`git subtree pull|push --prefix=sidecar "${SK_SIDECAR_REMOTE:-../starkey}" main`. Pull before push; resolve conflicts on the orchestrator branch.
