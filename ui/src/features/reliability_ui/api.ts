@@ -113,21 +113,21 @@ export interface Impact {
 const useApi = <T,>(key: unknown[], path: string, params?: Record<string, string | number | boolean | undefined>, enabled = true) =>
   useQuery({ queryKey: ['reliability', ...key], queryFn: () => api.get<T>(path, params), enabled, retry: false });
 
-export const useSlas = (on = true) => q<Page<Sla>>(['slas'], '/freshness_sla/slas', undefined, on);
-export const useSlaStatus = (on = true) => q<Page<SlaStatus>>(['sla-status'], '/freshness_sla/status', undefined, on);
+export const useSlas = (on = true) => useApi<Page<Sla>>(['slas'], '/freshness_sla/slas', undefined, on);
+export const useSlaStatus = (on = true) => useApi<Page<SlaStatus>>(['sla-status'], '/freshness_sla/status', undefined, on);
 export const useBreaches = (open_only: boolean, fqn?: string, on = true) =>
-  q<Page<Breach>>(['breaches', open_only, fqn], '/freshness_sla/breaches', { open_only, fqn }, on);
-export const useChecks = (fqn?: string, on = true) => q<Page<Check>>(['checks', fqn], '/quality_checks/checks', { fqn, limit: 500 }, on);
-export const useCheckSummary = (fqn?: string, on = true) => q<Page<CheckSummary>>(['check-summary', fqn], '/quality_checks/summary', { fqn }, on);
+  useApi<Page<Breach>>(['breaches', open_only, fqn], '/freshness_sla/breaches', { open_only, fqn }, on);
+export const useChecks = (fqn?: string, on = true) => useApi<Page<Check>>(['checks', fqn], '/quality_checks/checks', { fqn, limit: 500 }, on);
+export const useCheckSummary = (fqn?: string, on = true) => useApi<Page<CheckSummary>>(['check-summary', fqn], '/quality_checks/summary', { fqn }, on);
 export const useCheckRuns = (id: number | null, on = true) =>
-  q<Page<CheckRun>>(['check-runs', id], `/quality_checks/checks/${id}/runs`, { limit: 30 }, on && id != null);
+  useApi<Page<CheckRun>>(['check-runs', id], `/quality_checks/checks/${id}/runs`, { limit: 30 }, on && id != null);
 export const useLeaderboard = (worst: boolean, on = true) =>
-  q<Page<Health>>(['leaderboard', worst], '/health_score/leaderboard', { worst, limit: 200 }, on);
-export const useTopUsage = (on = true) => q<Page<TopTable>>(['top'], '/usage/tables/top', { by: 'queries', since: '30d', limit: 50 }, on);
-export const useActiveIncidents = (on = true) => q<Page<Incident>>(['incidents'], '/incidents', { status: 'active', limit: 50 }, on);
-export const useProducts = (on = true) => q<Page<ProductSummary>>(['products'], '/usage/products', undefined, on);
-export const useProduct = (id: number | null) => q<Product>(['product', id], `/usage/products/${id}`, undefined, id != null);
+  useApi<Page<Health>>(['leaderboard', worst], '/health_score/leaderboard', { worst, limit: 200 }, on);
+export const useTopUsage = (on = true) => useApi<Page<TopTable>>(['top'], '/usage/tables/top', { by: 'queries', since: '30d', limit: 50 }, on);
+export const useActiveIncidents = (on = true) => useApi<Page<Incident>>(['incidents'], '/incidents', { status: 'active', limit: 50 }, on);
+export const useProducts = (on = true) => useApi<Page<ProductSummary>>(['products'], '/usage/products', undefined, on);
+export const useProduct = (id: number | null) => useApi<Product>(['product', id], `/usage/products/${id}`, undefined, id != null);
 export const useProductHealth = (id: number | null, on = true) =>
-  q<ProductHealth>(['product-health', id], `/health_score/products/${id}`, undefined, id != null && on);
-export const useTableHealth = (fqn: string, on = true) => q<Health>(['table-health', fqn], `/health_score/tables/${fqn}`, undefined, on);
-export const useImpact = (fqn: string, on = true) => q<Impact>(['impact', fqn], `/impact_analysis/${fqn}`, { depth: 5 }, on);
+  useApi<ProductHealth>(['product-health', id], `/health_score/products/${id}`, undefined, id != null && on);
+export const useTableHealth = (fqn: string, on = true) => useApi<Health>(['table-health', fqn], `/health_score/tables/${fqn}`, undefined, on);
+export const useImpact = (fqn: string, on = true) => useApi<Impact>(['impact', fqn], `/impact_analysis/${fqn}`, { depth: 5 }, on);
