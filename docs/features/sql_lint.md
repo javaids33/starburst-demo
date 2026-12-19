@@ -36,3 +36,10 @@ registerEditorAction 'Validate': ctx.setMarkers(diagnostics) and ctx.openPanel('
 - [ ] Every acceptance item above checked, with evidence (commands/output) in the report.
 - [ ] `ruff check` / `npm run typecheck && npm run lint && npm test` clean for owned paths; unit tests added.
 - [ ] Report lists contract deviations, shared-file requests and any sidecar files changed.
+
+## Findings (implementation)
+
+- Trino reports line-1 error columns counted from the `EXPLAIN (TYPE VALIDATE) ` prefix (24 chars); the service subtracts it so diagnostics are relative to the statement text.
+- `EXPLAIN (TYPE IO)` on `CREATE TABLE ... AS SELECT` creates the target table on the memory connector (checked on Trino 484). sql_lint therefore runs IO on the CTAS SELECT body only; writes come from the sqlglot target.
+- `EXPLAIN (TYPE VALIDATE)` creates nothing (checked for CTAS and DROP).
+- Non-explainable statements (`USE`, `SHOW TABLES` without a catalog) report Trino's own error; that is the expected behaviour.
