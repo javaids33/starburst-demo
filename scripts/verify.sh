@@ -120,6 +120,9 @@ def check_api() -> None:
                     name = m.group(1).replace('"', "").lower()
                     if name.startswith("starkey_public."):
                         continue
+                    # trino_rg: fixed schema owned by Trino's DB resource-group manager (resource_groups spec)
+                    if fid == "resource_groups" and name.startswith("trino_rg."):
+                        continue
                     name = name.split(".")[-1]
                     if not (name == fid or name.startswith(fid + "_")):
                         err(f"api/{fid}: {sql.name}: '{name}' must start with '{fid}_' or live in starkey_public")

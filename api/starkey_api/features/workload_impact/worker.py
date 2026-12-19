@@ -135,8 +135,9 @@ async def _recent(ctx: Any) -> list[dict[str, Any]]:
             {"app_name": r["app_name"], "error_code": r["error_code"], "failures": 0, "users": set(),
              "tables": set(), "workload_type": "dashboard", "sample_query_id": None, "last_failure_at": None},
         )
-        if r["last_failure_at"] is not None and (a["last_failure_at"] is None or r["last_failure_at"] > a["last_failure_at"]):
-            a["last_failure_at"] = r["last_failure_at"]
+        lf = r["last_failure_at"]
+        if lf is not None and (a["last_failure_at"] is None or lf > a["last_failure_at"]):
+            a["last_failure_at"] = lf
         a["failures"] += int(r["failures"])
         a["users"].update(r["users"] or [])
         a["tables"].update(r["tables"] or [])
