@@ -1,0 +1,139 @@
+import { BASE, getUser } from '../../shell/api';
+
+/** Group-by options accepted by GET /api/v1/chargeback/report. */
+export const GROUP_BY_OPTIONS = [
+  { value: 'team', label: 'Team' },
+  { value: 'team,user', label: 'Team, user' },
+  { value: 'team,workload_type', label: 'Team, workload' },
+  { value: 'team,catalog', label: 'Team, catalog' },
+] as const;
+export type GroupBy = (typeof GROUP_BY_OPTIONS)[number]['value'];
+
+/** Label of the always-visible idle capacity row. */
+export const UNALLOCATED_LABEL = 'Unallocated capacity';
+
+export type ReportRow = {
+  key: string;
+  queries: number;
+  cpu_s: number;
+  scan_bytes: number;
+  cost_usd: number;
+  share_pct: number;
+  budget_used_pct: number | null;
+};
+
+export type ReportTotals = { allocated: number; idle: number; cluster: number };
+
+export type Report = { rows: ReportRow[]; totals: ReportTotals };
+
+export type DrillQuery = {
+  query_id: string;
+  user: string | null;
+  end_time: string | null;
+  cpu_s: number;
+  scan_bytes: number;
+  cost_usd: number;
+  sql?: string | null;
+};
+
+export type DrillUser = {
+  user: string;
+  queries: number;
+  cpu_s: number;
+  scan_bytes: number;
+  cost_usd: number;
+  items?: DrillQuery[];
+};
+
+export type Drill = { team: string; period: string; users: DrillUser[] };
+
+export type SnapshotSummary = {
+  id: number;
+  period: string;
+  generated_at: string;
+  pricing_ids: number[];
+};
+
+export type Snapshot = SnapshotSummary & { payload: unknown };
+
+export type Budget = 'success' | 'warn' | 'danger';
+
+const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** Current month as YYYY-MM in local time. */
+export function currentPeriod(now: Date = new Date()): string {
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  return `${now.getFullYear()}-${m}`;
+}
+
+export function isValidPeriod(p: string): boolean {
+  return PERIOD_RE.test(p);
+}
+
+export function isGroupBy(v: string): v is GroupBy {
+  return GROUP_BY_OPTIONS.some((o) => o.value === v);
+}
+
+/** Budget colour: >= 100% danger, >= 80% warn, otherwise success. */
+export function budgetTone(pct: number): Budget {
+  if (pct >= 100) return 'danger';
+  if (pct >= 80) return 'warn';
+  return 'success';
+}
+
+/** Bar fill width, clamped to 0..100. */
+export function budgetWidth(pct: number): number {
+  if (Number.isNaN(pct)) return 0;
+  return Math.min(100, Math.max(0, pct));
+}
+
+/**
+ * Rows for the team table: API rows minus any idle row the API may have emitted,
+ * followed by exactly one 'Unallocated capacity' row built from totals.idle.
+ */
+export function displayRows(report: Report): ReportRow[] {
+  const data = report.rows.filter((r) => !/^unallocated/i.test(r.key));
+  const { idle, cluster } = report.totals;
+  const idleRow: ReportRow = {
+    key: UNALLOCATED_LABEL,
+    queries: 0,
+    cpu_s: 0,
+    scan_bytes: 0,
+    cost_usd: idle,
+    share_pct: cluster > 0 ? (idle / cluster) * 100 : 0,
+    budget_used_pct: null,
+  };
+  return [...data, idleRow];
+}
+
+export function reportQuery(period: string, groupBy: string): Record<string, string> {
+  return { period, group_by: groupBy };
+}
+
+/** Absolute URL of the CSV export for a period and grouping. */
+export function csvUrl(period: string, groupBy: string): string {
+  const qs = new URLSearchParams(reportQuery(period, groupBy));
+  return `${BASE}/chargeback/report.csv?${qs.toString()}`;
+}
+
+/** Fetches the CSV export with the same identity header the JSON client sends. */
+export async function fetchCsv(period: string, groupBy: string): Promise<Blob> {
+  const headers: Record<string, string> = { Accept: 'text/csv' };
+  const user = getUser();
+  if (user) headers['X-Starkey-User'] = user;
+  const res = await fetch(csvUrl(period, groupBy), { headers });
+  if (!res.ok) throw new Error(`CSV export failed (${res.status})`);
+  return res.blob();
+}
+
+/** Saves a blob as a file via a temporary object URL. */
+export function saveBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
