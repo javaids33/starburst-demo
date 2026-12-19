@@ -1,4 +1,4 @@
-import { createElement, useState, type ComponentType, type ReactNode } from 'react';
+import { createElement, Suspense, useState, type ComponentType, type ReactNode } from 'react';
 import type { TableRef } from './types';
 
 export type TableCtx = TableRef & { connector: string };
@@ -179,7 +179,7 @@ function TableExtensionsInner({ ctx }: { ctx: TableCtx }) {
       createElement(
         'div',
         { className: 'sk-table-badges' },
-        badges.map((b) => createElement(b.Component, { key: b.id, table: ctx })),
+        badges.map((b) => createElement(Suspense, { key: b.id, fallback: null }, createElement(b.Component, { table: ctx }))),
       ),
     tabs.length > 0 &&
       createElement(
@@ -199,6 +199,12 @@ function TableExtensionsInner({ ctx }: { ctx: TableCtx }) {
           ),
         ),
       ),
-    current && createElement('div', { className: 'sk-tab-body', role: 'tabpanel' }, createElement(current.Component, { table: ctx })),
+    current &&
+      createElement(
+        'div',
+        { className: 'sk-tab-body', role: 'tabpanel' },
+        // a lazy tab Component must not suspend the tab bar
+        createElement(Suspense, { fallback: createElement('div', { className: 'sk-muted' }, 'Loading...') }, createElement(current.Component, { table: ctx })),
+      ),
   );
 }
