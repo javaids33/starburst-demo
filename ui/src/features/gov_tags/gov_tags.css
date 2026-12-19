@@ -1,0 +1,15 @@
+.gt-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.gt-chip { display: inline-flex; gap: 4px; align-items: center; }
+.gt-chip button { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; padding: 0 2px; }
+.gt-section { margin: 12px 0; }
+.gt-section h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.04em; }
+.gt-grid { display: grid; grid-template-columns: 120px minmax(160px, 1fr) auto; gap: 6px 10px; align-items: center; }
+.gt-grid label { color: var(--text-muted); }
+.gt-inherited { color: var(--info); border-color: var(--info); }
+.gt-sens[data-sens='pii'], .gt-sens[data-sens='restricted'] { color: var(--danger); border-color: var(--danger); }
+.gt-sens[data-sens='internal'] { color: var(--warn); border-color: var(--warn); }
+.gt-sens[data-sens='public'] { color: var(--success); border-color: var(--success); }
+.gt-hist { width: 100%; border-collapse: collapse; }
+.gt-hist th, .gt-hist td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--border); height: var(--row-h); }
+.gt-form { display: flex; gap: 6px; margin-top: 6px; }
+.gt-card { border: 1px solid var(--border); background: var(--bg-elev); border-radius: var(--radius); padding: 8px; }
