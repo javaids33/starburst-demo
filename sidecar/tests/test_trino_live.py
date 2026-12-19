@@ -1,23 +1,23 @@
 """Trino 484 (public) compatibility: unit tests with a mock transport + integration tests against the shared stack.
 
-Integration tests need Trino at DLS_TEST_TRINO_URL (default http://localhost:8080) and are marked `integration`.
+Integration tests need Trino at STARKEY_TEST_TRINO_URL (default http://localhost:8080) and are marked `integration`.
 Run: python -m pytest tests/test_trino_live.py -m integration
 """
 
 import os
 
-os.environ.setdefault("DLS_MODE", "dev")
-os.environ.setdefault("DLS_STARBURST_ENABLED", "true")
+os.environ.setdefault("STARKEY_MODE", "dev")
+os.environ.setdefault("STARKEY_STARBURST_ENABLED", "true")
 
 import httpx
 import pytest
 
-from dlsidecar.config import settings
-from dlsidecar.engine.duckdb_engine import DuckDBEngine
-from dlsidecar.engine.query_router import Engine, QueryRouter
-from dlsidecar.sources.starburst import StarburstSource, TrinoHttpClient, TrinoQueryError, _parse_session
+from starkey.config import settings
+from starkey.engine.duckdb_engine import DuckDBEngine
+from starkey.engine.query_router import Engine, QueryRouter
+from starkey.sources.starburst import StarburstSource, TrinoHttpClient, TrinoQueryError, _parse_session
 
-TRINO_URL = os.environ.get("DLS_TEST_TRINO_URL", "http://localhost:8080")
+TRINO_URL = os.environ.get("STARKEY_TEST_TRINO_URL", "http://localhost:8080")
 
 
 def _mock_client(handler, **kw) -> TrinoHttpClient:
@@ -44,9 +44,9 @@ def test_headers_and_paging_and_rebase():
     assert res.rows == [[1, "x"], [2, None]] and res.pages == 3 and res.query_id == "q1"
     assert seen[0].content == b"SELECT a, b FROM t"  # trailing ';' stripped
     h = seen[0].headers
-    assert h["x-trino-source"] == "dlsidecar"
-    assert h["x-trino-client-tags"] == "dlsidecar,acme"
-    assert h["x-trino-user"] == "dlsidecar"
+    assert h["x-trino-source"] == "starkey"
+    assert h["x-trino-client-tags"] == "starkey,acme"
+    assert h["x-trino-user"] == "starkey"
     assert h["x-trino-catalog"] == "iceberg" and h["x-trino-schema"] == "demo"
     assert h["x-trino-session"] == "query_max_run_time=5m"
     assert h["authorization"] == "Bearer tok"

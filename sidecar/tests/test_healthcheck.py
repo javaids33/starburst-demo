@@ -2,11 +2,11 @@
 
 import os
 
-os.environ.setdefault("DLS_MODE", "dev")
+os.environ.setdefault("STARKEY_MODE", "dev")
 
 import pytest
 
-from dlsidecar.healthcheck.preflight import (
+from starkey.healthcheck.preflight import (
     CheckResult,
     CheckStatus,
     PreflightChecker,

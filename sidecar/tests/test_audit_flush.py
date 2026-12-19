@@ -1,6 +1,6 @@
 """Pod audit ingest: buffering, sql_text gating, batch limits, flush to /api/v1/pod_audit_ingest/batch, requeue.
 
-Unit tests use a fake reporter; the end-to-end test runs a real StarkeyReporter over httpx.MockTransport.
+Unit tests use a fake reporter; the end-to-end test runs a real ConsoleReporter over httpx.MockTransport.
 """
 
 from __future__ import annotations
@@ -12,8 +12,9 @@ from collections import deque
 import httpx
 import pytest
 
-from dlsidecar.governance import audit
-from dlsidecar.governance.audit import (
+from starkey.console_reporter import ConsoleReporter, start_from_env
+from starkey.governance import audit
+from starkey.governance.audit import (
     INGEST_PATH,
     drain_ingest_records,
     emit_audit_event,
@@ -22,9 +23,8 @@ from dlsidecar.governance.audit import (
     requeue_ingest_records,
     split_ingest_batches,
 )
-from dlsidecar.starkey_reporter import StarkeyReporter, start_from_env
 
-API = "http://starkey.test"
+API = "http://console.test"
 TOKEN = "pod-token-audit"
 
 
@@ -51,7 +51,7 @@ def _query(sql: str = "SELECT * FROM iceberg.sales.orders", **extra):
 
 
 class FakeReporter:
-    """Stands in for StarkeyReporter.post_authenticated; `respond` maps a call index to a response or exception."""
+    """Stands in for ConsoleReporter.post_authenticated; `respond` maps a call index to a response or exception."""
 
     def __init__(self, respond=None):
         self.calls: list[tuple[str, bytes]] = []
@@ -198,7 +198,7 @@ def test_requeue_is_bounded_by_buffer_cap(monkeypatch):
     assert ingest_dropped_count() == 4
 
 
-# ---------------------------------------------------------------- reporter wiring (real StarkeyReporter)
+# ---------------------------------------------------------------- reporter wiring (real ConsoleReporter)
 
 
 async def wait_until(cond, timeout: float = 3.0) -> None:
@@ -226,7 +226,7 @@ async def test_reporter_flushes_audit_records_to_batch_with_pod_token():
 
     _query("SELECT 1")
     _query("SELECT 2")
-    reporter = StarkeyReporter(
+    reporter = ConsoleReporter(
         API, transport=httpx.MockTransport(handler), interval_s=0.01, tenant="t", name="pod", version="0.1"
     )
     reporter.add_flusher(make_ingest_flusher(reporter))
@@ -241,12 +241,12 @@ async def test_reporter_flushes_audit_records_to_batch_with_pod_token():
 
 
 async def test_post_authenticated_is_none_before_registration():
-    reporter = StarkeyReporter(API, transport=httpx.MockTransport(lambda r: httpx.Response(200)))
+    reporter = ConsoleReporter(API, transport=httpx.MockTransport(lambda r: httpx.Response(200)))
     assert await reporter.post_authenticated(INGEST_PATH, b"{}") is None
 
 
 async def test_start_from_env_wires_the_audit_flusher(monkeypatch):
-    monkeypatch.setenv("STARKEY_API_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("STARKEY_CONSOLE_URL", "http://127.0.0.1:9")
     reporter = start_from_env(tenant="t")
     try:
         assert reporter.enabled
@@ -256,7 +256,7 @@ async def test_start_from_env_wires_the_audit_flusher(monkeypatch):
 
 
 async def test_start_from_env_without_api_adds_no_flusher(monkeypatch):
-    monkeypatch.delenv("STARKEY_API_URL", raising=False)
+    monkeypatch.delenv("STARKEY_CONSOLE_URL", raising=False)
     reporter = start_from_env(tenant="t")
     assert not reporter.enabled and reporter._flushers == []
     await reporter.stop()

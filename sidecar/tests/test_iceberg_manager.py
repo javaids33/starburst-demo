@@ -2,12 +2,12 @@
 
 import os
 
-os.environ.setdefault("DLS_MODE", "dev")
+os.environ.setdefault("STARKEY_MODE", "dev")
 
 import pytest
 import pyarrow as pa
 
-from dlsidecar.iceberg.manager import IcebergManager, IcebergSchemaConflictError
+from starkey.iceberg.manager import IcebergManager, IcebergSchemaConflictError
 
 
 class TestIcebergManager:

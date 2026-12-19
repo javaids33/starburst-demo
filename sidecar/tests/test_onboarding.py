@@ -2,17 +2,17 @@
 
 import os
 
-os.environ.setdefault("DLS_MODE", "dev")
+os.environ.setdefault("STARKEY_MODE", "dev")
 
 import pytest
 
-from dlsidecar.config import Settings
-from dlsidecar.onboarding.egress_generator import (
+from starkey.config import Settings
+from starkey.onboarding.egress_generator import (
     generate_egress_rules,
     generate_egress_summary,
     generate_network_policy_yaml,
 )
-from dlsidecar.onboarding.promoter import (
+from starkey.onboarding.promoter import (
     classify_vars,
     export_configmap_yaml,
     export_dotenv,
@@ -65,7 +65,7 @@ class TestEgressGenerator:
         cfg = Settings(s3_buckets="my-bucket", mode="dev")
         yaml_str = generate_network_policy_yaml(cfg)
         assert "NetworkPolicy" in yaml_str
-        assert "dlsidecar-egress" in yaml_str
+        assert "starkey-egress" in yaml_str
 
     def test_egress_summary(self):
         cfg = Settings(s3_buckets="my-bucket", mode="dev")
@@ -90,8 +90,8 @@ class TestEgressGenerator:
 class TestPromoter:
     def test_get_config_dict(self):
         d = get_config_dict()
-        assert "DLS_MODE" in d
-        assert "DLS_TENANT_ID" in d
+        assert "STARKEY_MODE" in d
+        assert "STARKEY_TENANT_ID" in d
 
     def test_classify_vars(self):
         classified = classify_vars()
@@ -100,31 +100,31 @@ class TestPromoter:
         assert "env_specific" in classified
 
     def test_validate_promotion_dev_mode_fails(self):
-        issues = validate_promotion({"DLS_MODE": "dev"})
-        mode_issues = [i for i in issues if i["check"] == "DLS_MODE"]
+        issues = validate_promotion({"STARKEY_MODE": "dev"})
+        mode_issues = [i for i in issues if i["check"] == "STARKEY_MODE"]
         assert any(i["status"] == "fail" for i in mode_issues)
 
     def test_validate_promotion_prod_passes(self):
-        issues = validate_promotion({"DLS_MODE": "prod", "DLS_STARBURST_TLS_ENABLED": True, "DLS_ONBOARDING_UI_ENABLED": False})
-        mode_issues = [i for i in issues if i["check"] == "DLS_MODE"]
+        issues = validate_promotion({"STARKEY_MODE": "prod", "STARKEY_STARBURST_TLS_ENABLED": True, "STARKEY_ONBOARDING_UI_ENABLED": False})
+        mode_issues = [i for i in issues if i["check"] == "STARKEY_MODE"]
         assert any(i["status"] == "pass" for i in mode_issues)
 
     def test_export_dotenv(self):
-        result = export_dotenv({"DLS_MODE": "prod", "DLS_TENANT_ID": "test"})
-        assert "DLS_MODE=prod" in result
+        result = export_dotenv({"STARKEY_MODE": "prod", "STARKEY_TENANT_ID": "test"})
+        assert "STARKEY_MODE=prod" in result
 
     def test_export_configmap_yaml(self):
-        result = export_configmap_yaml({"DLS_MODE": "prod"})
+        result = export_configmap_yaml({"STARKEY_MODE": "prod"})
         assert "ConfigMap" in result
 
     def test_export_secret_yaml(self):
-        result = export_secret_yaml({"DLS_POSTGRES_DSN": "postgres://..."})
+        result = export_secret_yaml({"STARKEY_POSTGRES_DSN": "postgres://..."})
         assert "Secret" in result
 
     def test_export_helm_values(self):
-        result = export_helm_values({"DLS_MODE": "prod"})
-        assert "dlsidecar" in result
+        result = export_helm_values({"STARKEY_MODE": "prod"})
+        assert "starkey" in result
 
     def test_export_external_secret(self):
-        result = export_external_secret({"DLS_POSTGRES_DSN": "x"})
+        result = export_external_secret({"STARKEY_POSTGRES_DSN": "x"})
         assert "ExternalSecret" in result

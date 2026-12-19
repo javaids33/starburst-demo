@@ -9,10 +9,10 @@ import duckdb
 import httpx
 import pyarrow as pa
 
-from dlsidecar.config import TablePolicy, parse_table_policies
-from dlsidecar.iceberg.manager import IcebergManager
-from dlsidecar.iceberg.reader import IcebergReader, apply_policy
-from dlsidecar.starkey_reporter import StarkeyReporter
+from starkey.config import TablePolicy, parse_table_policies
+from starkey.console_reporter import ConsoleReporter
+from starkey.iceberg.manager import IcebergManager
+from starkey.iceberg.reader import IcebergReader, apply_policy
 
 RAW = pa.table({
     "id": [1, 2, 3, 4],
@@ -77,8 +77,8 @@ def test_manager_loads_and_heartbeat_reports_policy_version():
         return httpx.Response(200, json={})
 
     async def go():
-        rep = StarkeyReporter(tenant="t", name="n", state_provider=mgr.policy_state)
-        assert isinstance(rep, StarkeyReporter)
+        rep = ConsoleReporter(tenant="t", name="n", state_provider=mgr.policy_state)
+        assert isinstance(rep, ConsoleReporter)
         return await rep._collect_tables()
 
     tables = asyncio.run(go())

@@ -18,7 +18,7 @@ With a traditional approach, each team that needs analytics capability ends up w
 |---|---|
 | Dedicated Spark/Trino cluster per team | Idle compute 90% of the time, ops burden per cluster |
 | Shared query service with a queue | Central bottleneck, cross-team noisy-neighbor problems |
-| **dlsidecar** | DuckDB uses pod memory you already allocated; Starburst cluster is shared and amortized |
+| **Starkey** | DuckDB uses pod memory you already allocated; Starburst cluster is shared and amortized |
 
 The sidecar adds **zero new infrastructure** for lightweight work. DuckDB runs inside the pod's existing memory allocation (256Mi to 4Gi depending on workload). The shared Starburst cluster only handles queries that genuinely need distributed compute — cross-team joins, heavy aggregations over large datasets, governed federation. That cluster's cost is amortized across every team in the organization.
 
@@ -44,11 +44,11 @@ Only queries that the router identifies as needing distributed compute (cross-te
 
 A sidecar is not a bypass of governance — it **is** the governance boundary.
 
-Every query that passes through dlsidecar is:
+Every query that passes through Starkey is:
 
 1. **Parsed** — sqlglot extracts table references and query structure
 2. **Routed** — the query router classifies the query (local, distributed, or hybrid)
-3. **Filtered** — if `DLS_ROW_FILTER` is configured, row-level predicates are injected into the SQL AST before execution
+3. **Filtered** — if `STARKEY_ROW_FILTER` is configured, row-level predicates are injected into the SQL AST before execution
 4. **Audited** — a structured JSON audit event is emitted for every query, including the routing decision, tables accessed, engine used, and execution time
 5. **Metered** — Prometheus metrics track queries by engine, tenant, status, bytes scanned, and routing path
 
@@ -60,7 +60,7 @@ The routing boundary IS the governance boundary. If a query references a table o
 
 ## Developer Experience: localhost:8765, No VPN, No Tickets
 
-From a developer's perspective, dlsidecar looks like a local database:
+From a developer's perspective, Starkey looks like a local database:
 
 ```bash
 # Connect from any tool that speaks SQL
@@ -75,9 +75,9 @@ For teams that need access to Starburst for cross-team queries, the sidecar hand
 
 ### What This Replaces
 
-| Before dlsidecar | With dlsidecar |
+| Before Starkey | With Starkey |
 |---|---|
-| File a ticket to get Spark cluster access | `helm install dlsidecar` in your namespace |
+| File a ticket to get Spark cluster access | `helm install starkey` in your namespace |
 | Wait for data engineering to build a pipeline | Query S3 directly via IRSA from your pod |
 | VPN into a Trino dashboard to run ad-hoc queries | `curl localhost:8765/query` |
 | Request cross-team data access through email chains | Query through Starburst with automatic JWT auth |

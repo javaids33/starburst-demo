@@ -6,7 +6,7 @@
 
 ## The Short Answer
 
-**The sidecar owns the lifecycle.** dlsidecar includes a built-in Iceberg maintenance scheduler that runs compaction, snapshot expiry, orphan cleanup, and manifest rewriting on cron schedules inside the pod. No separate Spark job, no Airflow DAG, no additional infrastructure.
+**The sidecar owns the lifecycle.** Starkey includes a built-in Iceberg maintenance scheduler that runs compaction, snapshot expiry, orphan cleanup, and manifest rewriting on cron schedules inside the pod. No separate Spark job, no Airflow DAG, no additional infrastructure.
 
 ---
 
@@ -20,7 +20,7 @@ Without maintenance, Iceberg tables degrade over time. Every write operation (ap
 
 Traditional solutions require running a separate Spark job on a schedule to perform maintenance. That means a separate cluster, a separate scheduler (Airflow, Step Functions), separate monitoring, and separate IAM permissions.
 
-dlsidecar eliminates all of that.
+Starkey eliminates all of that.
 
 ---
 
@@ -28,9 +28,9 @@ dlsidecar eliminates all of that.
 
 ### 1. Compaction
 
-Compaction merges small data files into larger ones, targeting a configurable file size (default: 128MB via `DLS_ICEBERG_TARGET_FILE_SIZE_MB`).
+Compaction merges small data files into larger ones, targeting a configurable file size (default: 128MB via `STARKEY_ICEBERG_TARGET_FILE_SIZE_MB`).
 
-**When it runs**: On a cron schedule configured via `DLS_ICEBERG_COMPACTION_CRON` (default: hourly).
+**When it runs**: On a cron schedule configured via `STARKEY_ICEBERG_COMPACTION_CRON` (default: hourly).
 
 **What it does**:
 
@@ -44,10 +44,10 @@ Compaction merges small data files into larger ones, targeting a configurable fi
 
 | Metric | Description |
 |---|---|
-| `dlsidecar_iceberg_compaction_runs_total` | Compaction runs by table and status (success/failure) |
-| `dlsidecar_iceberg_files_compacted_total` | Number of files merged |
-| `dlsidecar_iceberg_small_files_gauge` | Current count of small files per table |
-| `dlsidecar_iceberg_avg_file_size_mb_gauge` | Average data file size per table |
+| `starkey_iceberg_compaction_runs_total` | Compaction runs by table and status (success/failure) |
+| `starkey_iceberg_files_compacted_total` | Number of files merged |
+| `starkey_iceberg_small_files_gauge` | Current count of small files per table |
+| `starkey_iceberg_avg_file_size_mb_gauge` | Average data file size per table |
 
 **Before compaction**: 500 files, average 2MB each (1GB total)
 **After compaction**: 8 files, average 128MB each (1GB total, same data, much faster to scan)
@@ -56,31 +56,31 @@ Compaction merges small data files into larger ones, targeting a configurable fi
 
 Every write to an Iceberg table creates a new snapshot. Old snapshots allow time travel but consume metadata space and reference data files that cannot be deleted.
 
-**When it runs**: On a cron schedule configured via `DLS_ICEBERG_SNAPSHOT_EXPIRY_CRON`.
+**When it runs**: On a cron schedule configured via `STARKEY_ICEBERG_SNAPSHOT_EXPIRY_CRON`.
 
 **What it does**:
 
 1. Lists all snapshots for the table
-2. Keeps at least `DLS_ICEBERG_SNAPSHOT_MIN_COUNT` snapshots (default: 5)
-3. Expires snapshots older than `DLS_ICEBERG_SNAPSHOT_MIN_AGE_HOURS` (default: 72 hours)
+2. Keeps at least `STARKEY_ICEBERG_SNAPSHOT_MIN_COUNT` snapshots (default: 5)
+3. Expires snapshots older than `STARKEY_ICEBERG_SNAPSHOT_MIN_AGE_HOURS` (default: 72 hours)
 4. Removes expired snapshot metadata and marks their exclusive data files for deletion
 
 **Configuration**:
 
 | Setting | Default | Description |
 |---|---|---|
-| `DLS_ICEBERG_SNAPSHOT_EXPIRY_ENABLED` | `false` | Enable snapshot expiry |
-| `DLS_ICEBERG_SNAPSHOT_EXPIRY_CRON` | `0 2 * * *` | Cron schedule (default: 2 AM daily) |
-| `DLS_ICEBERG_SNAPSHOT_MIN_AGE_HOURS` | `72` | Minimum snapshot age before expiry |
-| `DLS_ICEBERG_SNAPSHOT_MIN_COUNT` | `5` | Always keep at least this many snapshots |
+| `STARKEY_ICEBERG_SNAPSHOT_EXPIRY_ENABLED` | `false` | Enable snapshot expiry |
+| `STARKEY_ICEBERG_SNAPSHOT_EXPIRY_CRON` | `0 2 * * *` | Cron schedule (default: 2 AM daily) |
+| `STARKEY_ICEBERG_SNAPSHOT_MIN_AGE_HOURS` | `72` | Minimum snapshot age before expiry |
+| `STARKEY_ICEBERG_SNAPSHOT_MIN_COUNT` | `5` | Always keep at least this many snapshots |
 
-**Metric**: `dlsidecar_iceberg_snapshots_expired_total`
+**Metric**: `starkey_iceberg_snapshots_expired_total`
 
 ### 3. Orphan Cleanup
 
 Orphan files are data files on S3 that are not referenced by any snapshot. They are typically created by failed writes, retried operations, or race conditions during concurrent writes.
 
-**When it runs**: On a cron schedule configured via `DLS_ICEBERG_ORPHAN_CLEANUP_CRON`.
+**When it runs**: On a cron schedule configured via `STARKEY_ICEBERG_ORPHAN_CLEANUP_CRON`.
 
 **What it does**:
 
@@ -89,7 +89,7 @@ Orphan files are data files on S3 that are not referenced by any snapshot. They 
 3. Deletes files that exist on S3 but are not referenced by any snapshot
 4. Only deletes files older than a safety threshold to avoid deleting files from in-progress writes
 
-**Metric**: `dlsidecar_iceberg_orphans_deleted_total`
+**Metric**: `starkey_iceberg_orphans_deleted_total`
 
 ### 4. HMS Registration
 
@@ -97,9 +97,9 @@ When the sidecar creates or updates an Iceberg table, it registers it with the c
 
 | Catalog Type | Registration Method | Starburst Visibility |
 |---|---|---|
-| Hive Metastore (HMS) | Thrift registration via `DLS_HMS_URI` | Immediate (Starburst reads same HMS) |
+| Hive Metastore (HMS) | Thrift registration via `STARKEY_HMS_URI` | Immediate (Starburst reads same HMS) |
 | AWS Glue | Glue Data Catalog API | Immediate (Starburst Glue connector) |
-| REST Catalog | REST API call to `DLS_ICEBERG_CATALOG_URI` | Immediate (Starburst REST connector) |
+| REST Catalog | REST API call to `STARKEY_ICEBERG_CATALOG_URI` | Immediate (Starburst REST connector) |
 
 This means a team can write data from their pod, and within seconds that data is queryable by any other team through Starburst — with full governance applied.
 
@@ -107,7 +107,7 @@ This means a team can write data from their pod, and within seconds that data is
 
 ## What This Replaces
 
-| Maintenance Task | Without dlsidecar | With dlsidecar |
+| Maintenance Task | Without Starkey | With Starkey |
 |---|---|---|
 | Compaction | Spark job on EMR/EKS, scheduled via Airflow | Built-in cron inside the sidecar |
 | Snapshot expiry | Spark job or manual API calls | Built-in cron inside the sidecar |
@@ -132,7 +132,7 @@ This means a team can write data from their pod, and within seconds that data is
 Team's Pod
 +--------------------------------------------------+
 |                                                  |
-|  App  -->  dlsidecar                             |
+|  App  -->  starkey                             |
 |              |                                   |
 |         DuckDB Engine                            |
 |              |                                   |
@@ -163,19 +163,19 @@ The team does not need to think about maintenance. The sidecar handles it. If th
 
 ```yaml
 env:
-  - name: DLS_ICEBERG_COMPACTION_ENABLED
+  - name: STARKEY_ICEBERG_COMPACTION_ENABLED
     value: "true"
-  - name: DLS_ICEBERG_COMPACTION_CRON
+  - name: STARKEY_ICEBERG_COMPACTION_CRON
     value: "0 * * * *"  # Every hour
-  - name: DLS_ICEBERG_TARGET_FILE_SIZE_MB
+  - name: STARKEY_ICEBERG_TARGET_FILE_SIZE_MB
     value: "128"
-  - name: DLS_ICEBERG_SNAPSHOT_EXPIRY_ENABLED
+  - name: STARKEY_ICEBERG_SNAPSHOT_EXPIRY_ENABLED
     value: "true"
-  - name: DLS_ICEBERG_SNAPSHOT_MIN_AGE_HOURS
+  - name: STARKEY_ICEBERG_SNAPSHOT_MIN_AGE_HOURS
     value: "72"
-  - name: DLS_ICEBERG_SNAPSHOT_MIN_COUNT
+  - name: STARKEY_ICEBERG_SNAPSHOT_MIN_COUNT
     value: "5"
-  - name: DLS_ICEBERG_ORPHAN_CLEANUP_ENABLED
+  - name: STARKEY_ICEBERG_ORPHAN_CLEANUP_ENABLED
     value: "true"
 ```
 
@@ -190,7 +190,7 @@ A: Iceberg commits are atomic. If the pod dies before the new snapshot is commit
 A: The maintenance scheduler respects the `mark_writing()` / `mark_write_complete()` guard. If a table is actively being written to, compaction skips it and retries on the next schedule.
 
 **Q: What if I need to do time travel after snapshots are expired?**
-A: Configure `DLS_ICEBERG_SNAPSHOT_MIN_COUNT` and `DLS_ICEBERG_SNAPSHOT_MIN_AGE_HOURS` to retain enough history for your use case. The defaults (5 snapshots, 72 hours) are conservative. Increase them if your compliance requirements mandate longer retention.
+A: Configure `STARKEY_ICEBERG_SNAPSHOT_MIN_COUNT` and `STARKEY_ICEBERG_SNAPSHOT_MIN_AGE_HOURS` to retain enough history for your use case. The defaults (5 snapshots, 72 hours) are conservative. Increase them if your compliance requirements mandate longer retention.
 
 **Q: Does this work with Glue Data Catalog?**
-A: Yes. Set `DLS_ICEBERG_CATALOG_TYPE=glue` and `DLS_ICEBERG_GLUE_CATALOG_ID` to your AWS account ID. The sidecar uses pyiceberg's Glue catalog integration.
+A: Yes. Set `STARKEY_ICEBERG_CATALOG_TYPE=glue` and `STARKEY_ICEBERG_GLUE_CATALOG_ID` to your AWS account ID. The sidecar uses pyiceberg's Glue catalog integration.
