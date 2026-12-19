@@ -1,0 +1,27 @@
+.bx-layout { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); gap: 16px; }
+@media (max-width: 800px) { .bx-layout { grid-template-columns: 1fr; } }
+.bx-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; align-items: flex-start; }
+.bx-col > * { align-self: stretch; }
+.bx-col > button { align-self: flex-start; }
+.bx-card { background: var(--bg-elev); border: 1px solid var(--border); border-radius: 6px; padding: 12px; min-width: 0; }
+.bx-card h3 { margin: 0 0 8px; font-size: 13px; }
+.bx-card h3:not(:first-child) { margin-top: 14px; }
+.bx-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bx-push { margin-left: auto; }
+.bx-hint { font-size: 12px; color: var(--text-muted); }
+.bx-mono { font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+.bx-tree, .bx-schemas, .bx-providers, .bx-secrets, .bx-history, .bx-filelist { list-style: none; margin: 0; padding: 0; }
+.bx-schemas { padding-left: 34px; display: flex; flex-direction: column; gap: 2px; margin: 4px 0; }
+.bx-cat-head { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.bx-twisty { padding: 0 6px; }
+.bx-tree label, .bx-providers label { display: inline-flex; align-items: center; gap: 6px; }
+.bx-providers { display: flex; flex-direction: column; gap: 4px; }
+.bx-secrets li { padding: 2px 0; color: var(--warn); }
+.bx-history li { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.bx-files { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr); gap: 10px; }
+@media (max-width: 800px) { .bx-files { grid-template-columns: 1fr; } }
+.bx-filelist { max-height: 360px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); }
+.bx-file { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; background: transparent; color: var(--text); border: 0; padding: 3px 8px; cursor: pointer; font: inherit; }
+.bx-file:hover, .bx-file[aria-pressed='true'] { background: var(--bg-sunken); }
+.bx-preview { border: 1px solid var(--border); border-radius: 4px; background: var(--bg-sunken); padding: 8px; min-height: 120px; max-height: 360px; overflow: auto; min-width: 0; }
+.bx-preview pre { margin: 0; font-family: var(--font-mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
