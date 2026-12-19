@@ -101,6 +101,16 @@ describe('catalog explorer', () => {
     expect((q?.body as { max_rows: number }).max_rows).toBe(100);
   });
 
+  it('shows when a managed MV was last refreshed', async () => {
+    stubFetch((c) =>
+      c.url.startsWith('/api/v1/catalog_explorer/table/')
+        ? new Response(JSON.stringify({ ...detail, last_refreshed: new Date(Date.now() - 5 * 60_000).toISOString() }), { status: 200 })
+        : undefined,
+    );
+    renderAt('/catalogs/iceberg/demo/t');
+    expect(await screen.findByText('Last refreshed')).toBeInTheDocument();
+  });
+
   it('edits the table comment', async () => {
     stubFetch();
     renderAt('/catalogs/iceberg/demo/t');

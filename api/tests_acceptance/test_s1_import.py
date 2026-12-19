@@ -24,6 +24,10 @@ def _clean(api, trino, *prefixes: str) -> None:
     for p in prefixes:
         purge(api, p)
     trino(f"CREATE SCHEMA IF NOT EXISTS iceberg.{SCHEMA}")
+    # The dbt imports run as team data-eng. Once data-eng holds any workflow_rbac grant (the Acme
+    # scenario grants it iceberg.acme*), imports are checked against its grants, so grant this schema.
+    api.json_ok("POST", "/api/v1/workflow_rbac/grants",
+                json={"team": "data-eng", "catalog": "iceberg", "schema_name": SCHEMA, "allow_write": True})
 
 
 def test_sql_files_become_jobs_and_ordered_dag(api, trino, wait_until, evidence):

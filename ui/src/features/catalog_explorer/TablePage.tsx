@@ -11,6 +11,7 @@ import {
   KeyValueList,
   Modal,
   PageHeader,
+  RelativeTime,
   Spinner,
   SqlBlock,
   Tabs,
@@ -88,6 +89,7 @@ function Overview({ t, d }: { t: Ref; d: TableDetail }) {
         { label: 'Type', value: d.type },
         { label: 'Connector', value: d.connector },
         { label: 'Columns', value: d.columns.length },
+        ...(d.last_refreshed ? [{ label: 'Last refreshed', value: <RelativeTime value={d.last_refreshed} /> }] : []),
         { label: 'Comment', value: <InlineComment label="Table comment" value={d.comment ?? ''} onSave={(v) => save(v).catch(() => undefined)} /> },
       ]}
     />

@@ -176,6 +176,8 @@ async def table_detail(c: str, s: str, t: str, ctx: Ctx = Depends(get_ctx), user
         "type": ttype,
         "connector": connector,
         "comment": _visible(comment),
+        # the machine tail is hidden from "comment"; its last_refreshed stamp (managed MVs) is surfaced here
+        "last_refreshed": split_tail(comment)[1].get("last_refreshed") if comment else None,
         "columns": [{**c, "comment": _visible(c["comment"])} for c in columns],
         "ddl": ddl,
         "is_iceberg": connector in ("iceberg", "lakehouse"),

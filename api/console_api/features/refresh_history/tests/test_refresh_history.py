@@ -88,3 +88,5 @@ async def test_generated_mv_job_is_mv_kind_with_target_rows_and_failed_target_fi
     assert sorted((r["status"], r["target_fqn"], r["rows_written"]) for r in runs) == [
         ("failed", "iceberg.s.m", None), ("succeeded", "iceberg.s.m", 5)]
     assert "substr(r.job_name, 4)" in service.MV_TARGET_SQL
+    # the SQL is sent with psycopg parameters, where a bare % is a placeholder error
+    assert "%" not in service.MV_TARGET_SQL

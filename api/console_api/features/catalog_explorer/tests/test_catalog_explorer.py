@@ -67,18 +67,20 @@ async def test_table_detail(client, fake):
     fake.when(r"SHOW CREATE TABLE", ["ddl"], [["CREATE TABLE t (...)"]])
     j = (await client.get(f"{BASE}/table/iceberg/demo/t")).json()
     assert j["type"] == "TABLE" and j["is_iceberg"] and j["comment"] == "hello" and j["ddl"].startswith("CREATE")
+    assert j["last_refreshed"] is None
     assert j["columns"][0] == {"name": "id", "type": "integer", "nullable": False, "comment": None}
 
 
 async def test_table_detail_hides_console_tail(client, fake):
     fake.when(r"information_schema\.tables", ["t"], [["BASE TABLE"]])
     fake.when(r"system\.metadata\.catalogs", ["c"], [["iceberg"]])
-    fake.when(r"table_comments", ["c"], [['KPIs [console:{"mv":true}]']])
+    fake.when(r"table_comments", ["c"], [['KPIs [console:{"mv":true,"last_refreshed":"2026-12-19T06:00:00+00:00"}]']])
     fake.when(r"information_schema\.columns", ["a"] * 4, [["n", "varchar", "YES", '[console:{"owner":"a"}]']])
     fake.when(r"SHOW CREATE TABLE", ["ddl"], [["CREATE TABLE t (...)"]])
     j = (await client.get(f"{BASE}/table/iceberg/demo/t")).json()
     assert j["comment"] == "KPIs"
     assert j["columns"][0]["comment"] is None
+    assert j["last_refreshed"] == "2026-12-19T06:00:00+00:00"
 
 
 async def test_table_detail_404(client, fake):

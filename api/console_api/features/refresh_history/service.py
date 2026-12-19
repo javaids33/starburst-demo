@@ -16,7 +16,7 @@ VIEWS = ("jobs_runs_v", "jobs_run_statements", "managed_mv_refreshes_v", "dags_r
 PER_SOURCE_LIMIT = 2000
 # Generated MV refresh jobs are named mv.<fqn>. A failed run has no outputs, so the target comes from the name.
 MV_TARGET_SQL = (
-    "coalesce(r.outputs[1], CASE WHEN r.generated AND r.job_name LIKE 'mv.%' THEN substr(r.job_name, 4) END, '')"
+    "coalesce(r.outputs[1], CASE WHEN r.generated AND left(r.job_name, 3) = 'mv.' THEN substr(r.job_name, 4) END, '')"
 )
 
 _STATUS = {

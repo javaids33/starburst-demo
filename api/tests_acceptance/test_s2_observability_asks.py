@@ -180,16 +180,15 @@ def test_s2_2_mv_last_refreshed_everywhere(api, trino, wait_until, evidence):
     ev.step(f"managed_mv last_refreshed_at={got['last_refreshed_at']}")
     assert before - SKEW <= last <= datetime.now(UTC) + SKEW
 
-    # catalog browser: the table detail comment carries the last_refreshed tail
+    # catalog browser: the table detail carries last_refreshed (parsed from the comment tail, which is
+    # hidden from the human-readable comment)
     def tail():
         d = api.json_ok("GET", f"/api/v1/catalog_explorer/table/{CAT}/{SCH}/{name}")
-        return d if "last_refreshed" in (d.get("comment") or "") else None
-    detail = wait_until(tail, timeout=60, interval=2, desc="catalog explorer comment to carry last_refreshed")
-    ev.step(f"catalog_explorer comment tail: {detail['comment'][-160:]}")
-    import re
-    m = re.search(r'last_refreshed\\?":\\?"([^"\\]+)', detail["comment"])
-    assert m, detail["comment"]
-    assert abs(_ts(m.group(1)) - last) < timedelta(minutes=2)
+        return d if d.get("last_refreshed") else None
+    detail = wait_until(tail, timeout=60, interval=2, desc="catalog explorer table detail to carry last_refreshed")
+    ev.step(f"catalog_explorer last_refreshed: {detail['last_refreshed']} comment: {detail.get('comment')!r}")
+    assert "[console:" not in (detail.get("comment") or "")
+    assert abs(_ts(detail["last_refreshed"]) - last) < timedelta(minutes=2)
 
     # consumer SQL (any Trino client): postgres.console_public.console_freshness
     sql = ("SELECT table_name, kind, CAST(last_refreshed_at AS varchar) AS last_refreshed_at, age_minutes "

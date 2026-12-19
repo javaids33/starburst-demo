@@ -22,6 +22,8 @@ export interface TableDetail {
   columns: ColumnInfo[];
   ddl: string;
   is_iceberg: boolean;
+  /** Managed MV refresh stamp from the comment tail (ISO), null for other tables. */
+  last_refreshed?: string | null;
 }
 
 const base = '/catalog_explorer';
