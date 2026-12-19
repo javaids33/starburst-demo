@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -11,6 +12,10 @@ from typing import Any
 from urllib.parse import quote, unquote
 
 import httpx
+
+from .reqlog import current_request_id, rid_or_dash
+
+log = logging.getLogger("console.trino")
 
 TOKEN_TTL_S = 600
 START_WAIT_S = 2.0
@@ -92,8 +97,12 @@ def _hdr(user: str, source: str | None = None, catalog: str | None = None, schem
         h["X-Trino-Catalog"] = catalog
     if schema:
         h["X-Trino-Schema"] = schema
-    if client_tags:
-        h["X-Trino-Client-Tags"] = ",".join(client_tags)
+    tags = list(client_tags or [])
+    rid = current_request_id()
+    if rid and f"rid:{rid}" not in tags:
+        tags.append(f"rid:{rid}")  # lands in query_events.client_tags: API request <-> Trino query
+    if tags:
+        h["X-Trino-Client-Tags"] = ",".join(tags)
     if session:
         h["X-Trino-Session"] = ",".join(f"{k}={quote(str(v), safe='')}" for k, v in session.items())
     return h
@@ -106,6 +115,12 @@ def _default_user() -> str:
         return get_settings().trino_user
     except Exception:  # api_core not present / misconfigured
         return "console"
+
+
+def _log_query(res: QueryResult, sql: str, source: str, user: str) -> None:
+    one_line = " ".join(sql.split())[:120]
+    log.info("rid=%s trino_query_id=%s source=%s user=%s state=%s sql=%s",
+             rid_or_dash(), res.query_id or "-", source or "-", user, res.state, one_line)
 
 
 class TrinoClient:
@@ -223,8 +238,15 @@ class TrinoClient:
                       catalog: str | None = None, schema: str | None = None,
                       client_tags: list[str] | None = None, session: dict[str, Any] | None = None,
                       max_rows: int | None = None, timeout_s: float | None = None) -> QueryResult:
+        user = user or _default_user()
+        res = await self._execute(sql, _hdr(user, source, catalog, schema, client_tags, session), max_rows, timeout_s)
+        _log_query(res, sql, source, user)
+        return res
+
+    async def _execute(self, sql: str, headers: dict[str, str], max_rows: int | None,
+                       timeout_s: float | None) -> QueryResult:
         deadline = time.monotonic() + timeout_s if timeout_s else None
-        run = await self._post(sql, _hdr(user or _default_user(), source, catalog, schema, client_tags, session))
+        run = await self._post(sql, headers)
         completed = await self._pump(run, max_rows, deadline)
         if not completed:
             await self._cancel_uri(run)
@@ -273,9 +295,12 @@ class TrinoClient:
                     max_rows: int = 1000) -> QueryResult:
         """Run for up to 2s; return the first page plus an opaque next_token if more remains."""
         self._gc()
-        run = await self._post(sql, _hdr(user or _default_user(), source, catalog, schema, client_tags, session))
+        user = user or _default_user()
+        run = await self._post(sql, _hdr(user, source, catalog, schema, client_tags, session))
         await self._pump(run, max_rows, time.monotonic() + START_WAIT_S)
-        return self._page(run, max_rows)
+        res = self._page(run, max_rows)
+        _log_query(res, sql, source, user)  # state as of the first page (RUNNING if more pages follow)
+        return res
 
     async def fetch_page(self, query_id: str, token: str, max_rows: int = 1000, wait_s: float = 30.0) -> QueryResult:
         self._gc()

@@ -27,6 +27,7 @@ from .core import core_api, migrations
 from .core.context import Ctx, create_ctx
 from .core.db import Db
 from .core.loader import FEATURES_PACKAGE, WorkerHandle, add_root_aliases, load_features, stop_workers, supervise
+from .core.reqlog import RequestIdMiddleware
 from .core.settings import Settings, get_settings
 
 log = logging.getLogger("console.main")
@@ -203,6 +204,7 @@ def create_app(
         limits=[(EVENTS_PATH, s.events_max_body_mb * MB)],
         default=s.max_body_mb * MB,
     )
+    app.add_middleware(RequestIdMiddleware)  # added last = outermost: ids and access-logs 413s too
     add_root_aliases(app)
 
     app.include_router(core_api.router)

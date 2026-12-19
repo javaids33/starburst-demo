@@ -27,6 +27,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from . import migrations
 from .context import Ctx
 from .feature import FEATURE_ID_RE, Feature
+from .reqlog import set_request_id
 
 log = logging.getLogger("console.loader")
 
@@ -230,6 +231,7 @@ def supervise(
     handle = WorkerHandle(name)
 
     async def runner() -> None:
+        set_request_id(None)  # workers are never part of a request: their Trino lines say rid=-
         backoff = min_backoff
         while True:
             started = time.monotonic()
