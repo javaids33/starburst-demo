@@ -18,15 +18,16 @@ def clamp_depth(depth: Any, default: int = 5) -> int:
 
 # edges reachable from %s in at most %s hops; `near`/`far` pick the walk direction.
 _EDGE_WALK = """
-WITH RECURSIVE walk(src, dst, edge_type, run_count, last_query_id, stale, distance, path) AS (
-    SELECT e.src, e.dst, e.edge_type, e.run_count, e.last_query_id, e.stale, 1, ARRAY[%(root)s, e.{far}]
+WITH RECURSIVE walk(src, dst, edge_type, run_count, last_query_id, stale, distance, path, path_stale) AS (
+    SELECT e.src, e.dst, e.edge_type, e.run_count, e.last_query_id, e.stale, 1, ARRAY[%(root)s, e.{far}], e.stale
     FROM lineage_edges e WHERE e.{near} = %(root_p)s
   UNION ALL
-    SELECT e.src, e.dst, e.edge_type, e.run_count, e.last_query_id, e.stale, w.distance + 1, w.path || e.{far}
+    SELECT e.src, e.dst, e.edge_type, e.run_count, e.last_query_id, e.stale, w.distance + 1, w.path || e.{far},
+           w.path_stale OR e.stale
     FROM lineage_edges e JOIN walk w ON e.{near} = w.{far}
     WHERE w.distance < %(depth)s AND NOT (e.{far} = ANY(w.path))
 )
-SELECT src, dst, edge_type, run_count, last_query_id, stale, distance, path FROM walk
+SELECT src, dst, edge_type, run_count, last_query_id, stale, distance, path, path_stale FROM walk
 """.replace("%(root)s", "%s").replace("%(root_p)s", "%s").replace("%(depth)s", "%s")
 
 
@@ -45,7 +46,11 @@ async def walk_edges(db: Any, root: str, direction: str, depth: int) -> list[dic
 
 
 async def reachable(db: Any, root: str, direction: str, depth: int) -> list[dict[str, Any]]:
-    """[{fqn, kind, distance, path}] nearest-first; cycle-safe."""
+    """[{fqn, kind, distance, path}] nearest-first; cycle-safe.
+
+    Distance prefers live paths: a stale edge (a view redefined so it no longer reads that table, or a write not
+    seen for STALE_DAYS) only sets the distance of a node no live path reaches. Such nodes stay in the result
+    (an infrequent pipeline is still a dependency) and carry `stale: true`."""
     depth = clamp_depth(depth)
     rows = await walk_edges(db, root, direction, depth)
     far = dir_far(direction)
@@ -54,11 +59,13 @@ async def reachable(db: Any, root: str, direction: str, depth: int) -> list[dict
         f = r[far]
         if f == root:
             continue
-        if f not in best or r["distance"] < best[f]["distance"]:
-            best[f] = {"fqn": f, "distance": r["distance"], "path": list(r["path"])}
+        stale = bool(r.get("path_stale"))
+        cur = best.get(f)
+        if cur is None or (cur["stale"], cur["distance"]) > (stale, r["distance"]):
+            best[f] = {"fqn": f, "distance": r["distance"], "path": list(r["path"]), "stale": stale}
     kinds = await node_kinds(db, list(best))
-    out = [{"fqn": f, "kind": kinds.get(f, "table"), "distance": v["distance"], "path": v["path"]}
-           for f, v in best.items()]
+    out = [{"fqn": f, "kind": kinds.get(f, "table"), "distance": v["distance"], "path": v["path"],
+            **({"stale": True} if v["stale"] else {})} for f, v in best.items()]
     out.sort(key=lambda x: (x["distance"], x["fqn"]))
     return out
 

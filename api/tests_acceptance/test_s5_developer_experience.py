@@ -183,12 +183,17 @@ def test_query_to_code_snippets_run_live(api, trino, evidence):
     dbt = snippets["dbt"]
     assert "type: trino" in dbt["code"] and f"host: {host}" in dbt["code"] and "database: iceberg" in dbt["code"]
     model = dbt["companions"][0]
-    assert model["filename"].endswith(".sql") and _norm(sql) in model["code"] and "materialized='table'" in model["code"]
+    # the model reads the table through a dbt source() (declared in models/sources.yml) so dbt tracks lineage
+    src_sql = _norm(sql).replace(f"iceberg.{SCHEMA}.accept_s5_snippets", f"{{{{ source('{SCHEMA}', 'accept_s5_snippets') }}}}")
+    assert model["filename"].endswith(".sql") and src_sql in model["code"] and "materialized='table'" in model["code"]
+    srcs = {f["filename"]: f["code"] for f in dbt["companions"]}.get("models/sources.yml", "")
+    assert f"name: {SCHEMA}" in srcs and "database: iceberg" in srcs and "- name: accept_s5_snippets" in srcs, srcs
     jdbc = snippets["jdbc_java"]["code"]
     assert f"jdbc:trino://{host}:{port}/iceberg/{SCHEMA}" in jdbc and "executeQuery" in jdbc
     sc = snippets["sidecar"]
-    assert "table: accept_s5_snippets" in sc["code"] and "/query" in sc["companions"][0]["code"]
-    ev.step("dbt profile+model, JDBC url and Starkey sidecar tenant entry match the query's connection and table")
+    assert sc["filename"] == "starkey.env" and f"STARKEY_STARBURST_SCHEMA={SCHEMA}" in sc["code"]
+    assert "/query" in sc["companions"][0]["code"] and "accept_s5_snippets" in sc["companions"][0]["code"]
+    ev.step("dbt profile+model+sources.yml, JDBC url and Starkey sidecar env + /query call match the query's connection and table")
 
 
 def _write(p: Path, text: str) -> Path:
