@@ -1,0 +1,107 @@
+# Second Trino environment for promotion demos (profile: prod). Paths are relative to deploy/.
+#   scripts/sk.sh up --profile prod
+#   trino-prod          trinodb/trino:484, host ${PROD_PORT:-8081}, 1G heap, node.environment=starkey_${PROD_ENV_NAME:-prod}
+#   iceberg-rest-prod   own Iceberg REST (host 8182), warehouse s3://warehouse-prod
+#   prod-env-register   one-shot: POST /api/v1/environments/envs {name, kind, trino_url}
+# Seed catalogs: iceberg (prod warehouse) and tpch. Events go to the same Starkey API; ingest maps
+# node.environment starkey_prod -> env 'prod' via env_map (default "starkey_dev=dev,starkey_prod=prod").
+#
+# A 'uat' copy (documented, not default): same file under another compose project so names/volumes do not clash,
+# with PROD_ENV_NAME=uat PROD_ENV_KIND=uat PROD_PORT=8091 PROD_REST_PORT=8183 PROD_WAREHOUSE=warehouse-uat
+# and the API's STARKEY_ENV_MAP including starkey_uat=uat. (Also change the iceberg seed warehouse/uri if both run.)
+x-prod-s3: &prod-s3
+  AWS_ACCESS_KEY_ID: admin
+  AWS_SECRET_ACCESS_KEY: password
+  AWS_REGION: us-east-1
+
+services:
+  prod-bucket-init:
+    profiles: ["prod"]
+    image: minio/mc:latest
+    depends_on: { minio: { condition: service_healthy } }
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        mc alias set local http://minio:9000 admin password
+        mc mb --ignore-existing local/$${PROD_WAREHOUSE:-warehouse-prod}
+        echo "prod bucket ready"
+    environment:
+      PROD_WAREHOUSE: "${PROD_WAREHOUSE:-warehouse-prod}"
+    restart: "no"
+
+  iceberg-rest-prod:
+    profiles: ["prod"]
+    image: apache/iceberg-rest-fixture:1.9.2
+    depends_on: { prod-bucket-init: { condition: service_completed_successfully } }
+    user: root
+    environment:
+      <<: *prod-s3
+      CATALOG_URI: jdbc:sqlite:file:/catalog/iceberg_catalog.db
+      CATALOG_JDBC_USER: user
+      CATALOG_JDBC_PASSWORD: password
+      CATALOG_WAREHOUSE: s3://${PROD_WAREHOUSE:-warehouse-prod}/
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: http://minio:9000
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+    volumes: [iceberg-catalog-prod:/catalog]
+    ports: ["${PROD_REST_PORT:-8182}:8181"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8181' || exit 1"]
+      interval: 3s
+      retries: 30
+
+  trino-prod-init:
+    profiles: ["prod"]
+    image: busybox:1.36
+    entrypoint: ["sh", "/seed/init.sh"]
+    volumes:
+      - ./trino-prod/catalog-seed:/seed:ro
+      - trino-catalog-prod:/catalog
+    restart: "no"
+
+  trino-prod:
+    profiles: ["prod"]
+    image: trinodb/trino:484
+    depends_on:
+      trino-prod-init: { condition: service_completed_successfully }
+      iceberg-rest-prod: { condition: service_healthy }
+    environment:
+      PROD_ENV_NAME: "${PROD_ENV_NAME:-prod}"
+    entrypoint: ["sh", "/etc/trino/prod-bin/prod-entrypoint.sh"]
+    volumes:
+      - ./trino-prod/etc:/etc/trino/env-etc:ro
+      - ./trino-prod/bin:/etc/trino/prod-bin:ro
+      - ./trino/bin:/etc/trino/bin:ro
+      - trino-catalog-prod:/etc/trino/catalog
+    ports: ["${PROD_PORT:-8081}:8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "trino --server localhost:8080 --user starkey-health --source starkey-healthcheck --execute 'SELECT 1' >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      retries: 40
+      start_period: 20s
+
+  # One-shot: register this environment in Starkey (idempotent: 409 on repeat is fine).
+  prod-env-register:
+    profiles: ["prod"]
+    image: curlimages/curl:8.10.1
+    depends_on:
+      trino-prod: { condition: service_healthy }
+    environment:
+      ENV_NAME: "${PROD_ENV_NAME:-prod}"
+      ENV_KIND: "${PROD_ENV_KIND:-prod}"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        i=0
+        until curl -fsS http://api:8700/api/v1/health >/dev/null 2>&1; do i=$$((i+1)); [ $$i -gt 60 ] && echo "api not reachable" && exit 1; sleep 2; done
+        code=$$(curl -s -o /dev/null -w '%{http_code}' -X POST http://api:8700/api/v1/environments/envs \
+          -H 'Content-Type: application/json' -H 'X-Starkey-User: admin' \
+          -d "{\"name\":\"$$ENV_NAME\",\"kind\":\"$$ENV_KIND\",\"trino_url\":\"http://trino-prod:8080\"}")
+        echo "register $$ENV_NAME: http $$code"
+        case "$$code" in 200|201|409) exit 0 ;; *) exit 1 ;; esac
+    restart: "no"
+
+volumes:
+  iceberg-catalog-prod:
+  trino-catalog-prod:
