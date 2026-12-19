@@ -127,6 +127,9 @@ export function Layout({ modules }: { modules: FeatureModule[] }) {
   };
   const trinoUrl = settings.data?.public_trino_url;
   const navPath = (m: FeatureModule) => toRoutePath(m.path.replace(/\/?\*$/, '').replace(/\/:[^/]+/g, ''));
+  // A nav item whose path prefixes another item's path (e.g. 'workflows' vs 'workflows/mvs') matches exactly,
+  // so only the most specific item is highlighted.
+  const exact = (m: FeatureModule) => modules.some((o) => o !== m && navPath(o).startsWith(navPath(m).replace(/\/$/, '') + '/'));
 
   return (
     <div className="sk-app">
@@ -162,12 +165,12 @@ export function Layout({ modules }: { modules: FeatureModule[] }) {
               <div className="sk-nav-section">{s.section}</div>
               {s.items.map(({ module: m, children }) => (
                 <div key={m.id}>
-                  <NavLink to={navPath(m)} end={children.length > 0} className={({ isActive }) => 'sk-nav-item' + (isActive ? ' active' : '')} title={m.title}>
+                  <NavLink to={navPath(m)} end={children.length > 0 || exact(m)} className={({ isActive }) => 'sk-nav-item' + (isActive ? ' active' : '')} title={m.title}>
                     <span className="sk-nav-icon">{icon(m)}</span>
                     <span className="sk-nav-label">{m.title}</span>
                   </NavLink>
                   {children.map((c) => (
-                    <NavLink key={c.id} to={navPath(c)} className={({ isActive }) => 'sk-nav-item child' + (isActive ? ' active' : '')}>
+                    <NavLink key={c.id} to={navPath(c)} end={exact(c)} className={({ isActive }) => 'sk-nav-item child' + (isActive ? ' active' : '')}>
                       <span className="sk-nav-label">{c.title}</span>
                     </NavLink>
                   ))}
