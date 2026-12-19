@@ -22,6 +22,8 @@ LINT_CHUNK = 40
 DEFAULT_CATALOG = "iceberg"
 
 _MISSING_NAME = re.compile(r"'([^']+)' does not exist", re.I)
+# A parse error does not depend on schema state, so it stays an error even after earlier steps changed objects.
+_SYNTAX_ERROR = re.compile(r"mismatched input|extraneous input|no viable alternative|missing .* at", re.I)
 _POS = re.compile(r"^line \d+:\d+:\s*")
 
 
@@ -396,7 +398,7 @@ async def validate(ctx: Any, steps: list[dict[str, Any]], default_catalog: str, 
                 if m and _in_created(m.group(1).lower(), created_before[step_i]):
                     sev = "warning"
                     msg += " (created earlier in this release; not checkable until it is applied)"
-                elif any(o in text for o in changed_before[step_i]):
+                elif not _SYNTAX_ERROR.search(msg) and any(o in text for o in changed_before[step_i]):
                     sev = "warning"
                     msg += " (checked against the live schema; an earlier step of this release changes an object used here)"
                 elif is_body:

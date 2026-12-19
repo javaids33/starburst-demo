@@ -62,7 +62,9 @@ def tool_of(row: dict[str, Any]) -> str:
 
 def row_facts(row: dict[str, Any], mined: Mined | None) -> list[tuple[str, str, str, str, str | None, str | None]]:
     """(kind, fqn, partner, pkey, example, example_raw) facts of one finished query."""
-    inputs = row_inputs(row)
+    # Physical inputs plus the tables named in the SQL: a view only appears in the latter, and the tool facts
+    # drive both the table summary and "tables I have read" (RBAC), so views must get them too.
+    inputs = _inputs_of(row, mined)
     out: list[tuple[str, str, str, str, str | None, str | None]] = []
     tool = tool_of(row)
     for t in inputs:

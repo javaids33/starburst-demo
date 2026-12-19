@@ -118,7 +118,7 @@ export default function ChargebackPage() {
         <>
           <div className="cb-tiles">
             <StatTile label="Allocated" value={fmtUsd(data.totals.allocated)} />
-            <StatTile label={UNALLOCATED_LABEL} value={fmtUsd(data.totals.idle)} />
+            <StatTile label={data.allocate_idle ? 'Idle capacity (spread across teams)' : UNALLOCATED_LABEL} value={fmtUsd(data.totals.idle)} />
             <StatTile label="Cluster cost" value={fmtUsd(data.totals.cluster)} />
             <StatTile label="Queries" value={fmtNumber(data.rows.reduce((n, r) => n + r.queries, 0))} />
           </div>
@@ -137,7 +137,9 @@ export default function ChargebackPage() {
           )}
           <p className="cb-note">
             {groupBy === 'team' ? 'Click a team to drill down. ' : ''}
-            Idle cluster capacity is shown as Unallocated capacity and is not charged to any team.
+            {data.allocate_idle
+              ? 'Idle cluster capacity is spread across teams in proportion to their usage (included in each team cost).'
+              : 'Idle cluster capacity is shown as Unallocated capacity and is not charged to any team.'}
           </p>
         </>
       )}

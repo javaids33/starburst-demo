@@ -22,7 +22,7 @@ A worker (`worker.py`, watermark consumer `usage_insights`, 500 rows per batch, 
 | `filter` | column | masked predicate, e.g. `status IN (?)`, `orderdate >= CAST(? AS DATE)` | single-table `WHERE` and `ON` conjuncts; qualifiers stripped, literals -> `?`, IN lists collapsed |
 | `column` | - | column name | columns referenced (resolved to the table) |
 | `shape` | - | fingerprint of the masked statement | `example` = masked SQL (<= 800 chars); `example_raw` = original SQL (<= 1000 chars) |
-| `tool` | - | `source` (lowercased) | client/tool; also the record of which tables a user has read |
+| `tool` | - | `source` (lowercased) | client/tool; also the record of which tables a user has read. Written for every physical input and every table named in the SQL, so views (absent from `input_tables`) get them too |
 
 Unparseable SQL still yields `tool` facts. Facts and the watermark commit in one transaction (no double counting after a crash). Rows older than 120 days are pruned hourly. ~3 ms of CPU per query (the 90-day, ~30k-event backfill mines in about 2 minutes).
 

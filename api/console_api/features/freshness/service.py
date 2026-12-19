@@ -41,12 +41,12 @@ def split_fqn(fqn: str) -> tuple[str, str, str] | None:
     return parts[0], parts[1], parts[2]
 
 
-def shape(row: dict[str, Any]) -> dict[str, Any]:
-    """DB row -> API item (adds fqn and age_minutes)."""
+def shape(row: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
+    """DB row -> API item (adds fqn and age_minutes). Pass one `now` per list so equal timestamps get equal ages."""
     ts = row.get("last_data_change_at")
     age = None
     if isinstance(ts, datetime):
-        age = max(0.0, (datetime.now(UTC) - ts).total_seconds() / 60.0)
+        age = max(0.0, ((now or datetime.now(UTC)) - ts).total_seconds() / 60.0)
     return {
         "fqn": f"{row['catalog']}.{row['schema_name']}.{row['table_name']}",
         "catalog": row["catalog"],
@@ -125,7 +125,8 @@ class FreshnessService:
             sql += " ORDER BY last_data_change_at ASC NULLS FIRST, catalog, schema_name, table_name"
         else:
             sql += " ORDER BY catalog, schema_name, table_name"
-        return [shape(r) for r in await self.ctx.db.fetch(sql, *args)]
+        now = datetime.now(UTC)
+        return [shape(r, now) for r in await self.ctx.db.fetch(sql, *args)]
 
     async def contacts_for(self, fqns: list[str]) -> dict[str, dict[str, str]]:
         """Effective {owner, team} per fqn (gov_tags inheritance), in one query. Empty when gov_tags is absent."""

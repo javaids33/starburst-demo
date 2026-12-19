@@ -26,7 +26,7 @@ export type ReportTotals = { allocated: number; idle: number; cluster: number };
 
 export type HiddenInternal = { teams: string[]; cost_usd: number; queries: number };
 
-export type Report = { rows: ReportRow[]; totals: ReportTotals; hide_internal?: boolean; hidden?: HiddenInternal };
+export type Report = { rows: ReportRow[]; totals: ReportTotals; allocate_idle?: boolean; hide_internal?: boolean; hidden?: HiddenInternal };
 
 export type DrillQuery = {
   query_id: string;
@@ -135,9 +135,11 @@ export function budgetWidth(pct: number): number {
 /**
  * Rows for the team table: API rows minus any idle row the API may have emitted,
  * followed by exactly one 'Unallocated capacity' row built from totals.idle.
+ * With allocate_idle the idle cost is already inside each team's cost, so no idle row is added.
  */
 export function displayRows(report: Report): ReportRow[] {
   const data = report.rows.filter((r) => !/^unallocated/i.test(r.key));
+  if (report.allocate_idle) return data;
   const { idle, cluster } = report.totals;
   const idleRow: ReportRow = {
     key: UNALLOCATED_LABEL,

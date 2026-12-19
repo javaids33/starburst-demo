@@ -89,3 +89,29 @@ def test_rename_column_then_use_new_name():
     )
     assert not errors(a)
     assert "amount" in errors(b)[0]
+
+
+async def test_lint_syntax_error_stays_an_error_after_an_earlier_step_changed_the_object():
+    from types import SimpleNamespace
+
+    from console_api.features.releases.planner import validate
+
+    class Lint:
+        async def check(self, sqls, catalog=None, user=None):
+            return {"diagnostics": [
+                {"idx": 1, "severity": "error", "message": "line 1:30: Column 'c' cannot be resolved"},
+                {"idx": 2, "severity": "error", "message": "line 1:41: mismatched input 'COLUMNN'. Expecting: 'ADD'"},
+            ]}
+
+    ctx = SimpleNamespace(registry=SimpleNamespace(service=lambda name: Lint()), trino=object(),
+                          log=SimpleNamespace(warning=lambda *a, **k: None))
+    sqls = ["ALTER TABLE iceberg.sales.orders ADD COLUMN c varchar",
+            "SELECT c FROM iceberg.sales.orders",
+            "ALTER TABLE iceberg.sales.orders ADD COLUMNN typo int"]
+    fqn = "iceberg.sales.orders"
+    steps = [{"sql": sqls[0], "kind": "add_column", "object_fqn": fqn, "findings": []},
+             {"sql": sqls[1], "kind": "select", "object_fqn": fqn, "findings": []},
+             {"sql": sqls[2], "kind": "alter_table", "object_fqn": fqn, "findings": []}]
+    assert await validate(ctx, steps, "iceberg", "admin") == "sql_lint"
+    assert steps[1]["findings"][0]["severity"] == "warning"  # schema-dependent: earlier step adds c
+    assert steps[2]["findings"][0]["severity"] == "error"  # a parse error never depends on schema state

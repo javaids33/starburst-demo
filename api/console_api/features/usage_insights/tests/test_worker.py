@@ -70,3 +70,11 @@ async def test_ingest_with_no_rows_writes_nothing():
     ctx = make_ctx(db=db)
     assert await worker.ingest_once(ctx) == 0
     assert not db.calls(r"INSERT INTO usage_insights_facts")
+
+
+def test_a_view_named_in_sql_gets_tool_facts_like_its_physical_inputs():
+    """Views never appear in input_tables; without tool facts their summary and 'tables I read' stay empty."""
+    r = row(sql="SELECT status, count(*) FROM iceberg.m.orders_v GROUP BY status")
+    r["input_tables"] = ["iceberg.m.orders"]
+    tools = {k[1] for k in worker.aggregate([r]) if k[0] == "tool"}
+    assert tools == {"iceberg.m.orders", "iceberg.m.orders_v"}

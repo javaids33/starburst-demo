@@ -112,6 +112,11 @@ describe('chargeback model', () => {
     expect(idle[0].share_pct).toBeCloseTo(20);
     expect(rows).toHaveLength(report.rows.length + 1);
   });
+  it('adds no idle row when idle is already spread across teams (allocate_idle)', () => {
+    const rows = displayRows({ ...report, allocate_idle: true });
+    expect(rows.some((r) => r.key === 'Unallocated capacity')).toBe(false);
+    expect(rows).toHaveLength(report.rows.length);
+  });
 });
 
 describe('chargeback ui', () => {

@@ -32,6 +32,12 @@ def test_trustworthy_summary_matches_the_ui_sentence() -> None:
     assert t["serving_version"] == 3 and t["age_s"] == 240
 
 
+def test_trustworthy_when_refresh_just_due_never_prints_none() -> None:
+    t = d(next_at=NOW - timedelta(seconds=20), sla=None)
+    assert t["verdict"] == "trustworthy"
+    assert t["summary"] == "Fresh, refreshed 4m ago, next refresh due now"
+
+
 def test_manual_when_no_schedule() -> None:
     t = d(next_at=None, sla=None)
     assert t["verdict"] == "manual" and "manual only" in t["summary"]

@@ -117,7 +117,8 @@ def decide(
             verdict = "trustworthy"
             if sources_changed is None:
                 reasons.append("source snapshots not checked")
-            summary = f"Fresh, {refreshed_txt}, {nxt_txt}"
+            # nxt_txt is None inside the overdue grace window (the fire time just passed): the refresh is due now.
+            summary = f"Fresh, {refreshed_txt}, {nxt_txt or 'next refresh due now'}"
             if sla_txt:
                 summary += f", {sla_txt}"
     return {
