@@ -1,0 +1,21 @@
+/* import_sql wizard. Theme variables only (see shell/theme.css). */
+.isql-page { display: flex; flex-direction: column; gap: 12px; }
+.isql-steps { display: flex; gap: 8px; flex-wrap: wrap; color: var(--text-muted); font-size: 12px; }
+.isql-steps [aria-current='step'] { color: var(--text); font-weight: 600; }
+.isql-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+.isql-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+.isql-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; min-width: 0; }
+.isql-warnings { margin: 0; padding-left: 18px; color: var(--warn, var(--text)); font-size: 12px; }
+.isql-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.isql-table th, .isql-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.isql-table input { width: 100%; min-width: 140px; }
+.isql-actions { display: flex; gap: 8px; justify-content: flex-end; }
