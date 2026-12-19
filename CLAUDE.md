@@ -49,7 +49,7 @@ A feature owns **only** its own directories. Do not edit another feature's files
 - TypeScript: strict mode, function components, no `any` unless unavoidable. Charts use `recharts`; the SQL editor uses `@monaco-editor/react`.
 - Visual style: a dense, professional data-tool UI in the spirit of the Starburst/Trino consoles, not a marketing page. Use the CSS variables in `ui/src/shell/theme.css`.
 - Keep secrets out of git. Dev credentials (`admin/password` for MinIO, `console/console` for Postgres) are local-only defaults.
-- Commit on your branch with a clear message. Do not push. Do not edit `docs/PLAN.md` status unless your task says to.
+- Commit on your branch with a clear message. Feature and fix agents do not push; the orchestrator or integrator pushes `main` after a green `scripts/verify.sh` (the owner approved pushing after each green wave). Do not edit `docs/PLAN.md` status unless your task says to.
 
 ## Ports (host)
 
