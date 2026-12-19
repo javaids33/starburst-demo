@@ -1,0 +1,98 @@
+{
+ "metadata": {
+  "queryId": "20261219_004655_00557_wrena",
+  "transactionId": "df8c7a2f-88b8-4882-925e-da8b425067f3",
+  "query": "insert into iceberg.scratch_api_events.t2 select nosuchcol from iceberg.scratch_api_events.t",
+  "queryState": "FAILED",
+  "tables": [],
+  "routines": [],
+  "uri": "http://172.26.0.5:8080/v1/query/20261219_004655_00557_wrena"
+ },
+ "statistics": {
+  "cpuTime": 0.0,
+  "failedCpuTime": 0.0,
+  "wallTime": 0.0102431,
+  "queuedTime": 0.0002832,
+  "resourceWaitingTime": 0.0099599,
+  "analysisTime": 0.0099865,
+  "planningTime": 0.0,
+  "executionTime": 0.0,
+  "peakUserMemoryBytes": 0,
+  "peakTaskUserMemory": 0,
+  "peakTaskTotalMemory": 0,
+  "physicalInputBytes": 0,
+  "physicalInputRows": 0,
+  "processedInputBytes": 0,
+  "processedInputRows": 0,
+  "internalNetworkBytes": 0,
+  "internalNetworkRows": 0,
+  "outputBytes": 0,
+  "outputRows": 0,
+  "writtenBytes": 0,
+  "writtenRows": 0,
+  "spilledBytes": 0,
+  "cumulativeMemory": 0.0,
+  "failedCumulativeMemory": 0.0,
+  "stageGcStatistics": [],
+  "completedSplits": 0,
+  "complete": true,
+  "cpuTimeDistribution": [],
+  "outputBufferUtilization": [],
+  "outputBufferMetrics": [],
+  "taskStatistics": [],
+  "dynamicFilterDomainStatistics": [],
+  "operatorSummaries": [],
+  "optimizerRulesSummaries": [],
+  "catalogMetadataMetrics": {},
+  "exchangeMetrics": {}
+ },
+ "context": {
+  "user": "cap",
+  "originalUser": "cap",
+  "originalRoles": [],
+  "principal": "cap",
+  "enabledRoles": [],
+  "groups": [],
+  "remoteClientAddress": "[0:0:0:0:0:0:0:1]",
+  "userAgent": "trino-cli/484 os=Linux os/version=6.18.58.1-microsoft-standard-WSL2 arch=amd64 lang/java=25.0.5.1+2-LTS java/vm=OpenJDK_64-Bit_Server_VM java/vendor=Amazon.com_Inc. locale=en",
+  "clientTags": [],
+  "clientCapabilities": [
+   "VARIANT",
+   "SESSION_AUTHORIZATION",
+   "NUMBER",
+   "PARAMETRIC_DATETIME",
+   "PARAMETRIC_INTERVAL",
+   "PATH"
+  ],
+  "source": "cap-src",
+  "timezone": "UTC",
+  "resourceGroupId": [
+   "global"
+  ],
+  "sessionProperties": {},
+  "resourceEstimates": {},
+  "serverAddress": "172.26.0.5",
+  "serverVersion": "484",
+  "environment": "starkey_dev",
+  "queryType": "INSERT",
+  "retryPolicy": "NONE"
+ },
+ "ioMetadata": {
+  "inputs": []
+ },
+ "failureInfo": {
+  "errorCode": {
+   "code": 47,
+   "name": "COLUMN_NOT_FOUND",
+   "type": "USER_ERROR",
+   "fatal": true
+  },
+  "failureType": "io.trino.spi.TrinoException",
+  "failureMessage": "line 1:50: Column 'nosuchcol' cannot be resolved",
+  "failuresJson": "{\"type\":\"io.trino.spi.TrinoException\",\"message\":\"line 1:50: Column 'nosuchcol' cannot be resolved\",\"suppressed\":[],\"stack\":[\"io.trino.sql.analyzer.SemanticExceptions.semanticException(SemanticExceptions.java:65)\",\"io.trino.sql.analyzer.SemanticExceptions.semanticException(SemanticExceptions.java:59)\",\"io.trino.sql.analyzer.SemanticExceptions.missingAttributeException(SemanticExceptions.java:42)\",\"io.trino.sql.analyzer.Scope.lambda$resolveField$0(Scope.java:235)\",\"java.base/java.util.Optional.orE"
+ },
+ "warnings": [],
+ "createTime": "2026-12-19T00:50:57.100376822Z",
+ "executionStartTime": "2026-12-19T00:50:57.110619922Z",
+ "endTime": "2026-12-19T00:50:57.110619922Z"
+}
