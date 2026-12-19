@@ -1,0 +1,188 @@
+"""Pure rendering of pod tenant configs: sidecar YAML, docker compose and Helm values. No I/O.
+
+The YAML keys follow sidecar/examples/iceberg-sidecar/config/team-alpha.yaml exactly:
+tenant, catalog.uri, s3.{endpoint,region,use_ssl,url_style}, refresh_interval_seconds,
+tables[{namespace, table, as, filter?}], plus starkey.api_url. `columns` is emitted only when
+the user selected a subset (team-alpha has no such key).
+
+Environment (feature-local, read at call time):
+  STARKEY_POD_MEMORY_BUDGET  per-pod memory budget, default 2GB (bytes or 512MB / 2GB style)
+  STARKEY_POD_IMAGE          sidecar image, default duck-sidecar:local
+  STARKEY_API_URL            starkey.api_url written into the config, default http://api:8700
+  STARKEY_POD_S3_REGION      s3.region, default us-east-1
+Credentials are never rendered: compose and Helm output reference host env / secrets by name only.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+import os
+import re
+from dataclasses import dataclass
+from typing import Any
+from urllib.parse import urlsplit
+
+import yaml
+
+from starkey_api.core.settings import Settings
+
+log = logging.getLogger("starkey.pod_config_builder")
+
+DEFAULT_BUDGET = "2GB"
+DEFAULT_IMAGE = "duck-sidecar:local"
+DEFAULT_API_URL = "http://api:8700"
+DEFAULT_REGION = "us-east-1"
+CONFIG_FILE_TEMPLATE = "{tenant}.yaml"
+
+_SIZE_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*([KMGT]?)I?B?\s*$", re.IGNORECASE)
+_UNIT = {"": 1, "K": 1024, "M": 1024**2, "G": 1024**3, "T": 1024**4}
+
+
+def parse_size(text: str) -> int:
+    """'2GB' -> 2147483648, '512mb' -> 536870912, '1024' -> 1024. Raises ValueError."""
+    m = _SIZE_RE.match(text or "")
+    if not m:
+        raise ValueError(f"invalid size {text!r}; expected e.g. 2GB or 1073741824")
+    return int(float(m.group(1)) * _UNIT[m.group(2).upper()])
+
+
+def memory_budget_bytes() -> int:
+    raw = os.environ.get("STARKEY_POD_MEMORY_BUDGET") or DEFAULT_BUDGET
+    try:
+        return parse_size(raw)
+    except ValueError:
+        log.warning("STARKEY_POD_MEMORY_BUDGET=%r is invalid; using %s", raw, DEFAULT_BUDGET)
+        return parse_size(DEFAULT_BUDGET)
+
+
+def format_bytes(n: int | float) -> str:
+    for unit, div in (("GB", 1024**3), ("MB", 1024**2), ("KB", 1024)):
+        if n >= div:
+            return f"{n / div:.1f} {unit}"
+    return f"{int(n)} B"
+
+
+@dataclass(frozen=True)
+class TableSpec:
+    """A validated table entry: lowercase identifiers, columns and filter already checked."""
+
+    schema: str
+    table: str
+    alias: str
+    columns: tuple[str, ...] | None = None
+    filter: str | None = None
+
+
+def sidecar_config(tenant: str, tables: list[TableSpec], refresh_seconds: int, settings: Settings) -> dict[str, Any]:
+    """The per-tenant sidecar config as a plain dict (key order = team-alpha.yaml order)."""
+    raw = settings.s3_endpoint
+    if "://" in raw:
+        parts = urlsplit(raw)
+        endpoint, use_ssl = parts.netloc, parts.scheme == "https"
+    else:
+        endpoint, use_ssl = raw, False
+    entries: list[dict[str, Any]] = []
+    for t in tables:
+        entry: dict[str, Any] = {"namespace": t.schema, "table": t.table, "as": t.alias}
+        if t.columns:
+            entry["columns"] = list(t.columns)
+        if t.filter:
+            entry["filter"] = t.filter
+        entries.append(entry)
+    return {
+        "tenant": tenant,
+        "catalog": {"uri": settings.iceberg_rest_uri},
+        "s3": {
+            "endpoint": endpoint,
+            "region": os.environ.get("STARKEY_POD_S3_REGION") or DEFAULT_REGION,
+            "use_ssl": use_ssl,
+            "url_style": "path",
+        },
+        "refresh_interval_seconds": refresh_seconds,
+        "tables": entries,
+        "starkey": {"api_url": os.environ.get("STARKEY_API_URL") or DEFAULT_API_URL},
+    }
+
+
+class _Dumper(yaml.SafeDumper):
+    """Multi-line strings as literal blocks so embedded YAML stays readable in compose/Helm output."""
+
+
+def _str_representer(dumper: yaml.SafeDumper, data: str) -> yaml.ScalarNode:
+    style = "|" if "\n" in data else None
+    return dumper.represent_scalar("tag:yaml.org,2002:str", data, style=style)
+
+
+_Dumper.add_representer(str, _str_representer)
+
+
+def dump_yaml(obj: Any) -> str:
+    return yaml.dump(obj, Dumper=_Dumper, sort_keys=False, default_flow_style=False, allow_unicode=True, width=100)
+
+
+def _split_image(image: str) -> tuple[str, str]:
+    repo, sep, tag = image.rpartition(":")
+    if sep and "/" not in tag:
+        return repo, tag
+    return image, "latest"
+
+
+def _compose_mem(b: int) -> str:
+    return f"{b // 1024**3}g" if b % 1024**3 == 0 else f"{math.ceil(b / 1024**2)}m"
+
+
+def _helm_mem(b: int) -> str:
+    return f"{b // 1024**3}Gi" if b % 1024**3 == 0 else f"{math.ceil(b / 1024**2)}Mi"
+
+
+def render(fmt: str, tenant: str, cfg: dict[str, Any], budget: int) -> str:
+    """Render the sidecar config for the requested format. fmt: yaml | compose | helm."""
+    config_yaml = dump_yaml(cfg)
+    config_file = CONFIG_FILE_TEMPLATE.format(tenant=tenant)
+    image = os.environ.get("STARKEY_POD_IMAGE") or DEFAULT_IMAGE
+    if fmt == "yaml":
+        return config_yaml
+    if fmt == "compose":
+        doc = {
+            "configs": {"sidecar-config": {"content": config_yaml}},
+            "services": {
+                f"{tenant}-sidecar": {
+                    "image": image,
+                    "environment": {
+                        "SIDECAR_CONFIG": f"/config/{config_file}",
+                        # host/CI environment or a secret store supplies these; never written here
+                        "AWS_ACCESS_KEY_ID": "${AWS_ACCESS_KEY_ID}",
+                        "AWS_SECRET_ACCESS_KEY": "${AWS_SECRET_ACCESS_KEY}",
+                    },
+                    "configs": [{"source": "sidecar-config", "target": f"/config/{config_file}"}],
+                    "deploy": {"resources": {"limits": {"memory": _compose_mem(budget)}}},
+                }
+            },
+        }
+        return dump_yaml(doc)
+    if fmt == "helm":
+        repo, tag = _split_image(image)
+        values = {
+            "tenant": tenant,
+            "image": {"repository": repo, "tag": tag, "pullPolicy": "IfNotPresent"},
+            "sidecar": {
+                "env": {"SIDECAR_CONFIG": f"/config/{config_file}"},
+                "config": {"fileName": config_file, "content": config_yaml},
+            },
+            "resources": {"limits": {"memory": _helm_mem(budget)}},
+        }
+        return dump_yaml(values)
+    raise ValueError(f"unknown format {fmt!r}")
+
+
+def budget_warnings(total_bytes: int, budget: int, has_filters: bool) -> list[str]:
+    out: list[str] = []
+    if total_bytes > budget:
+        out.append(
+            f"estimated pod data {format_bytes(total_bytes)} exceeds the pod memory budget "
+            f"{format_bytes(budget)} (STARKEY_POD_MEMORY_BUDGET); narrow the tables, columns or filters"
+        )
+    if has_filters:
+        out.append("size estimate is the unfiltered table size; row filters are applied at load time and may reduce it")
+    return out
