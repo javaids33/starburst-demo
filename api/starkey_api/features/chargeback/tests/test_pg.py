@@ -65,7 +65,9 @@ async def test_report_totals_attribution_budget_snapshot(pg_db):
     assert await pg_db.fetchval("SELECT sum(cost_usd) FROM chargeback_team_daily") == pytest.approx(0.1)
 
     snap = await R.create_snapshot(R.SnapshotBody(period=PERIOD), ctx)
-    await pg_db.execute("INSERT INTO cost_model_pricing (effective_from, vcpu_hour_usd) VALUES (now() - interval '1 hour', 1.0)")
+    await pg_db.execute(
+        "INSERT INTO cost_model_pricing (effective_from, vcpu_hour_usd) VALUES (now() - interval '1 hour', 1.0)"
+    )
     await R.reresolve("30d", ctx, "admin")
     from starkey_api.features.cost_model.router import recompute
 
