@@ -30,6 +30,22 @@ def test_topo_cycle_members_failed_others_ordered():
     assert st["c"].status == "pending"
 
 
+def test_topo_optional_cycle_is_dropped_not_failed():
+    # schedules lists its targets as optional; targets list schedules as optional (wave 2: dags, quality_checks)
+    st = _states(
+        schedules=([], ["dags", "quality_checks", "jobs"]),
+        dags=(["jobs"], ["schedules"]),
+        quality_checks=([], ["schedules"]),
+        jobs=([], []),
+        mixed=(["schedules"], []),
+    )
+    order = topo_order(st)
+    assert all(s.status == "pending" for s in st.values())
+    assert sorted(order) == sorted(st)
+    assert order.index("jobs") < order.index("dags")
+    assert order.index("jobs") < order.index("schedules") < order.index("mixed")
+
+
 def test_discover_import_error_isolated(feature_pkg, simple_feature):
     pkg = feature_pkg(
         {

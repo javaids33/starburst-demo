@@ -93,7 +93,7 @@ id == directory name, ^[a-z][a-z0-9_]*$. workers/on_startup are `async fn(ctx)`.
 
 ## core/loader.py
 1. Discover `starkey_api.features.*` with pkgutil, import, read FEATURE; skip STARKEY_DISABLED_FEATURES.
-2. Topologically sort by requires+optional (stable, alphabetical tiebreak). Cycles: every member failed.
+2. Topologically sort by requires+optional (stable, alphabetical tiebreak). `requires` cycles: every member failed; `optional` edges that would close a cycle are dropped.
    A feature whose `requires` entry is missing/failed/disabled is failed with error `missing dependency: <id>`.
 3. In order: migrations, `include_router(prefix=/api/v1/<id>)`, on_startup(ctx), start workers as supervised tasks
    (restart with backoff 1s..60s, log traceback). Any exception in import/migration/startup marks that feature failed;

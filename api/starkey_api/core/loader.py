@@ -1,7 +1,8 @@
 """Feature loader: discover -> topo sort -> per feature: migrations, router, on_startup, workers.
 
 1. Discover `starkey_api.features.*` (pkgutil), import, read FEATURE; skip STARKEY_DISABLED_FEATURES.
-2. Topologically sort by requires+optional (stable, alphabetical tiebreak). Cycle members are failed.
+2. Topologically sort by requires+optional (stable, alphabetical tiebreak). Members of a `requires` cycle are failed;
+   `optional` edges that would close a cycle are dropped (they are only ordering hints).
    A feature whose `requires` entry is missing/failed/disabled is failed with `missing dependency: <id>`.
 3. In order: migrations, include_router(prefix=/api/v1/<id>), on_startup(ctx), workers (supervised, restart with
    backoff 1s..60s). Any exception marks that feature failed; the app never crashes because of one feature.
@@ -163,20 +164,24 @@ def topo_order(states: dict[str, FeatureState]) -> list[str]:
     """Load order of loadable (pending) features. Marks cycle members failed in place.
 
     Dependencies (`d` before `f`) come from f.requires + f.optional restricted to loadable features;
-    ties break alphabetically so the order is stable.
+    ties break alphabetically so the order is stable. Only cycles made of `requires` edges fail their members;
+    `optional` edges inside a cycle of the combined graph are dropped, since they are soft ordering hints.
     """
     nodes = sorted(i for i, s in states.items() if s.status == "pending")
     node_set = set(nodes)
-    # deps[f] = features f must come after
-    deps = {f: {d for d in (*states[f].requires, *states[f].optional) if d in node_set and d != f} for f in nodes}
-    self_loops = {f for f in nodes if f in states[f].requires or f in states[f].optional}
-    for comp in _sccs(nodes, deps):
+    req = {f: {d for d in states[f].requires if d in node_set and d != f} for f in nodes}
+    self_loops = {f for f in nodes if f in states[f].requires}
+    for comp in _sccs(nodes, req):
         if len(comp) > 1 or comp[0] in self_loops:
             cyc = " -> ".join([*comp, comp[0]])
             for f in comp:
                 states[f].fail(f"dependency cycle: {cyc}")
     remaining = [f for f in nodes if states[f].status == "pending"]
     rem_set = set(remaining)
+    full = {f: {d for d in (*states[f].requires, *states[f].optional) if d in rem_set and d != f} for f in remaining}
+    comp_of = {f: i for i, comp in enumerate(_sccs(remaining, full)) for f in comp}
+    # deps[f] = features f must come after (requires always; optional only when it does not close a cycle)
+    deps = {f: {d for d in full[f] if d in req[f] or comp_of[d] != comp_of[f]} for f in remaining}
     indeg = {f: 0 for f in remaining}
     dependents: dict[str, list[str]] = {f: [] for f in remaining}
     for f in remaining:
