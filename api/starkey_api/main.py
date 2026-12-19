@@ -208,6 +208,10 @@ def create_app(
     app.include_router(core_api.router)
     for modname in OPTIONAL_CORE_ROUTERS:
         mod = _import_optional(modname)
+        mount = getattr(mod, "mount", None) if mod is not None else None
+        if callable(mount):  # module mounts its own routers (events: /events + /query_events)
+            mount(app)
+            continue
         router = getattr(mod, "router", None) if mod is not None else None
         if router is None:
             continue

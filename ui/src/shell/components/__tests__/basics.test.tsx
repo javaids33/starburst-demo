@@ -1,6 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { useState } from 'react';
 import { ConfirmDialog, Drawer, EmptyState, ErrorState, FilterBar, JsonViewer, KeyValueList, Modal, PageHeader, Spinner, StatTile, StatusBadge, Tabs, ToastHost, pushToast, statusTone, useUrlFilters, _resetToasts } from '../index';
 
 describe('basics', () => {

@@ -7,9 +7,9 @@ Rows come from query_events_completed ordered by completed_seq. Consumers must s
 """
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
-from collections.abc import AsyncIterator
 
 
 async def get(ctx: Any, consumer: str) -> int:

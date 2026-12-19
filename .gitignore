@@ -9,3 +9,4 @@ ui/dist/
 *.log
 .claude/worktrees/
 .worktrees/
+*.egg-info/

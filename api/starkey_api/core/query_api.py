@@ -56,16 +56,16 @@ def _current_env() -> str:
         return "dev"
 
 
-async def get_client(env: str | None = None):
-    """Trino client for the default env, or the one the environments service resolves."""
+def _registry(request: Request | None) -> Any | None:
+    ctx = getattr(request.app.state, "ctx", None) if request is not None else None
+    return getattr(ctx, "registry", None)
+
+
+async def get_client(env: str | None = None, registry: Any | None = None):
+    """Trino client for the default env, or the one the environments service resolves (ctx.registry)."""
     if not env or env == _current_env():
         return get_trino()
-    try:
-        from starkey_api.core import registry
-
-        svc = registry.get("service", "environments")
-    except ImportError:
-        svc = None
+    svc = registry.get("service", "environments") if registry is not None else None
     url = None
     if svc is not None:
         url = svc.trino_url(env)
@@ -76,9 +76,9 @@ async def get_client(env: str | None = None):
     return get_trino(url)
 
 
-async def client_dep(env: str | None = Query(default=None)):
+async def client_dep(request: Request, env: str | None = Query(default=None)):
     """Overridable dependency (tests replace it with FakeTrino)."""
-    return await get_client(env)
+    return await get_client(env, _registry(request))
 
 
 def _payload(res: QueryResult) -> dict[str, Any]:
@@ -107,7 +107,7 @@ def _payload(res: QueryResult) -> dict[str, Any]:
 @router.post("/query")
 async def run_query(body: QueryRequest, request: Request, user: str = Depends(get_user)):
     override = request.app.dependency_overrides.get(client_dep)
-    client = (override() if override else await get_client(body.env))
+    client = (override() if override else await get_client(body.env, _registry(request)))
     if inspect.isawaitable(client):
         client = await client
     res = await client.start(

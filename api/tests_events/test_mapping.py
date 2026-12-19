@@ -2,9 +2,9 @@ import json
 
 import pytest
 
-from conftest import make_settings
 from starkey_api.core.event_mapping import map_event, parse_output_table
 from starkey_api.testing.events import FIXTURE_NAMES, load_fixture, make_trino_event
+from tests_events.evhelpers import make_settings
 
 S = make_settings()
 

@@ -131,7 +131,7 @@ FEATURE = Feature(id="tick", title="Tick", router=router, workers=[ticker])
         mod = importlib.import_module(f"{pkg}.tick")
         await asyncio.sleep(0.05)
         assert mod.STATE["ticks"] > 0
-        assert [h.name for h in client.app.state.worker_handles] == ["tick.ticker"]
+        assert [h.name for h in client.app.state.worker_handles if not h.name.startswith("core.")] == ["tick.ticker"]
     assert mod.STATE["cancelled"] is True
 
 

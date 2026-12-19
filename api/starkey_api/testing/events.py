@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, UTC
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from collections.abc import Sequence
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 FIXTURE_NAMES = (

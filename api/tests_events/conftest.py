@@ -25,6 +25,8 @@ API_DIR = Path(__file__).resolve().parents[1]
 if str(API_DIR) not in sys.path:
     sys.path.insert(0, str(API_DIR))
 
+from tests_events.evhelpers import make_settings  # noqa: E402
+
 if sys.platform == "win32":  # psycopg async cannot use the Proactor loop
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
@@ -88,16 +90,6 @@ class RecordingBus:
 
     def publish(self, topic: str, payload: dict[str, Any]) -> None:
         self.published.append((topic, payload))
-
-
-def make_settings(**kw: Any) -> SimpleNamespace:
-    base = dict(
-        env="dev", env_map="starkey_dev=dev,starkey_prod=prod", ingest_drop_sources="starkey-healthcheck",
-        internal_sources="starkey-internal,starkey-healthcheck", store_plans=True,
-        store_plans_min_wall_s=0.0, event_retention_days=30,
-    )
-    base.update(kw)
-    return SimpleNamespace(**base)
 
 
 @pytest_asyncio.fixture
