@@ -600,7 +600,17 @@ def test_calendar_dst_and_cap(api, evidence):
         r = api.get("/api/v1/calendar/occurrences", params={
             "from": far.isoformat(), "to": (far + timedelta(days=30)).isoformat(), "owner": CAL_USER})
         ev.step(f"every-minute schedule over 30 days -> HTTP {r.status_code}: {r.text[:140]}")
-        assert r.status_code == 413
+        # a dense schedule is summarised per hour (collapsed items with a count) instead of failing the page
+        assert r.status_code == 200, r.text[:300]
+        mine = [o for o in r.json()["items"] if o["schedule_id"] == minutely["id"]]
+        assert mine and all(o.get("collapsed") for o in mine), mine[:3]
+        assert sum(o["count"] for o in mine) == 30 * 24 * 60, sum(o["count"] for o in mine)
+        ev.step(f"collapsed into {len(mine)} hourly summaries totalling {sum(o['count'] for o in mine)} fires")
+        # the raw-expansion ceiling still protects the API
+        huge = api.get("/api/v1/calendar/occurrences", params={
+            "from": far.isoformat(), "to": (far + timedelta(days=150)).isoformat(), "owner": CAL_USER})
+        ev.step(f"every-minute schedule over 150 days -> HTTP {huge.status_code}: {huge.text[:140]}")
+        assert huge.status_code == 413
         small = api.get("/api/v1/calendar/occurrences", params={
             "from": far.isoformat(), "to": (far + timedelta(hours=1)).isoformat(), "owner": CAL_USER})
         assert small.status_code == 200 and len([o for o in small.json()["items"]

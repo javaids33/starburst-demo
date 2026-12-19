@@ -38,12 +38,21 @@ def _find(api, rule: str, scope: str, status: str | None = None) -> dict[str, An
     return next((f for f in items if f["rule_id"] == rule and f["scope_name"] == scope), None)
 
 
+def _reset_findings(*scopes: str) -> None:
+    """Forget this test's findings from earlier runs: a finding applied or dismissed by a previous run stays closed
+    until its severity worsens (by design), which would hide the fresh finding this run must observe."""
+    from conftest import psql  # noqa: PLC0415
+    names = ", ".join("'" + s.replace("'", "''") + "'" for s in scopes)
+    psql(f"DELETE FROM console.tuning_advisor_findings WHERE scope_name IN ({names})")
+
+
 def _file_count(trino) -> int:
     return int(trino(f'SELECT count(*) FROM iceberg.{SCHEMA}."{TABLE}$files"')["rows"][0][0])
 
 
 def test_small_files_finding_is_specific_and_apply_compacts(api, trino, wait_until, evidence):
     ev = evidence("S6.1")
+    _reset_findings(FQN)
     trino(f"DROP TABLE IF EXISTS {FQN}")
     trino(f"CREATE SCHEMA IF NOT EXISTS iceberg.{SCHEMA}")
     trino(f"CREATE TABLE {FQN} (id bigint, note varchar)")
@@ -99,6 +108,7 @@ def test_small_files_finding_is_specific_and_apply_compacts(api, trino, wait_unt
 
 def test_time_limit_failures_yield_session_property_suggestion(api, wait_until, evidence):
     ev = evidence("S6.1")
+    _reset_findings(f"{TUNER}/query_max_run_time")
     heavy = "SELECT count(*) FROM tpch.sf100.lineitem a JOIN tpch.sf100.orders b ON a.orderkey = b.orderkey"
     failed = []
     for _ in range(3):
