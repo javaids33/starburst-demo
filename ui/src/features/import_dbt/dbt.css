@@ -1,0 +1,17 @@
+/* import_dbt wizard. Theme variables only (see shell/theme.css). */
+.dbt-page { display: flex; flex-direction: column; gap: 12px; }
+.dbt-card {
+  display: flex; flex-direction: column; gap: 10px; padding: 14px;
+  background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); min-width: 0;
+}
+.dbt-card h3 { margin: 0; font-size: 14px; }
+.dbt-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.dbt-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); min-width: 0; }
+.dbt-paste { width: 100%; resize: vertical; }
+.dbt-check { font-size: 13px; display: flex; gap: 6px; align-items: center; }
+.dbt-actions { display: flex; gap: 8px; }
+.dbt-summary { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; }
+.dbt-warnings { margin: 0; padding-left: 18px; font-size: 12px; color: var(--warn); }
+.dbt-scroll { overflow-x: auto; }
+.dbt-table { width: 100%; font-size: 12px; border-collapse: collapse; }
+.dbt-table th, .dbt-table td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
