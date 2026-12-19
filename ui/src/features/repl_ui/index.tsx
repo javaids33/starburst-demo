@@ -7,6 +7,7 @@ const mod: FeatureModule = {
   id: 'repl_ui',
   title: 'Replication',
   section: 'Workflows',
+  parent: 'jobs',
   path: 'workflows/replication',
   icon: '⇅',
   order: 40,
