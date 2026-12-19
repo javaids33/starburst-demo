@@ -1,0 +1,30 @@
+.wh-page, .wh-root { display: flex; flex-direction: column; gap: 12px; }
+.wh-picker { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.wh-picker label, .wh-asof { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.wh-picker input, .wh-picker select, .wh-asof input {
+  background: var(--bg-elev); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 8px;
+  font-family: var(--font-sans);
+}
+.wh-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.wh-banner { margin: 0; }
+.wh-grid { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 16px; align-items: start; }
+@media (max-width: 720px) { .wh-grid { grid-template-columns: 1fr; } }
+.wh-timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.wh-version { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; background: var(--bg-elev); }
+.wh-version.wh-to { border-color: var(--accent); }
+.wh-version.wh-from { border-style: dashed; }
+.wh-version-head { display: flex; gap: 8px; align-items: baseline; }
+.wh-name { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wh-meta { font-size: 12px; }
+.wh-pick { display: flex; gap: 6px; margin-top: 6px; }
+.wh-detail { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.wh-diff-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.wh-added { color: var(--success); }
+.wh-removed { color: var(--danger); }
+.wh-modes { display: flex; gap: 6px; margin-left: auto; }
+.wh-diff { margin: 0; max-height: 420px; overflow: auto; background: var(--bg-sunken); border: 1px solid var(--border); border-radius: var(--radius); font-family: var(--font-mono); font-size: 12px; padding: 8px; }
+.wh-diff-line { white-space: pre; }
+.wh-add { background: color-mix(in srgb, var(--success) 18%, transparent); }
+.wh-del { background: color-mix(in srgb, var(--danger) 18%, transparent); }
+.wh-restore, .wh-notice { margin: 0; }
+button[aria-pressed="true"] { border-color: var(--accent); }
