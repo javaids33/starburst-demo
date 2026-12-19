@@ -1,0 +1,15 @@
+# Seed rules used until the API syncs workload_classifier rules (mirrors the seeded classifier rules).
+---
+name: wc-seed-prod-tag
+description: client tag prod -> dashboards
+priority: 10
+condition: 'request.getHeader("X-Trino-Client-Tags") != null && java.util.regex.Pattern.compile("(^|,)\s*prod\s*(,|$)").matcher(request.getHeader("X-Trino-Client-Tags")).find()'
+actions:
+  - 'result.put("routingGroup", "dashboards")'
+---
+name: wc-seed-bi-sources
+description: BI tool sources -> dashboards
+priority: 20
+condition: 'request.getHeader("X-Trino-Source") != null && java.util.regex.Pattern.compile("^(superset|tableau|metabase|grafana|powerbi|looker)").matcher(request.getHeader("X-Trino-Source")).find()'
+actions:
+  - 'result.put("routingGroup", "dashboards")'
