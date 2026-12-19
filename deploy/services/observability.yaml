@@ -1,0 +1,35 @@
+# Optional observability profile "obs" (OFF by default): Prometheus scrapes the Starkey API every 15s,
+# Grafana shows the provisioned Starkey overview dashboard. Enable with: scripts/sk.sh up --profile obs
+# Paths are relative to deploy/ (compose resolves them against the first -f file).
+# Local-only dev credentials (admin / starkey) for Grafana.
+services:
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    profiles: ["obs"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports: ["9090:9090"]
+    depends_on:
+      api: { condition: service_healthy }
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    profiles: ["obs"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: starkey
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3100:3000"]
+    depends_on:
+      prometheus: { condition: service_started }
+
+volumes:
+  prometheus-data:
