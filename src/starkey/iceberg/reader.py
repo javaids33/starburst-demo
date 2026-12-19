@@ -14,6 +14,7 @@ from typing import Any
 import pyarrow as pa
 
 from starkey.config import TablePolicy, settings
+from starkey.engine.arrow_compat import fetch_arrow
 
 logger = logging.getLogger("starkey.iceberg.reader")
 
@@ -68,7 +69,7 @@ def apply_policy(table: pa.Table, policy: TablePolicy) -> pa.Table:
         sql = f"SELECT {', '.join(projections) if projections else '*'} FROM _raw"
         if where_sql:
             sql += f" WHERE {where_sql}"
-        return con.execute(sql).fetch_arrow_table()
+        return fetch_arrow(con.execute(sql))
     finally:
         con.close()
 
@@ -96,6 +97,10 @@ class IcebergReader:
         elif settings.iceberg_catalog_type == "rest":
             config["uri"] = settings.iceberg_catalog_uri
             config["warehouse"] = settings.iceberg_warehouse
+            if settings.s3_endpoint_url:  # MinIO / on-prem S3 behind a REST catalog
+                config["s3.endpoint"] = settings.s3_endpoint_url
+                config["s3.region"] = settings.s3_region
+                config["s3.force-virtual-addressing"] = str(not settings.s3_path_style).lower()
         elif settings.iceberg_catalog_type == "hive":
             config["uri"] = settings.hms_uri
             config["warehouse"] = settings.iceberg_warehouse

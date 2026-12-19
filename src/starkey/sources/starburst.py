@@ -51,7 +51,7 @@ class TrinoQueryError(RuntimeError):
 
 @dataclass
 class TrinoResult:
-    """Fully materialised Trino result, with a DuckDB-cursor-like surface (fetch_arrow_table/fetchall)."""
+    """Fully materialised Trino result, with a DuckDB-cursor-like surface (to_arrow_table/fetch_arrow_table/fetchall)."""
 
     columns: list[str] = field(default_factory=list)
     types: list[str] = field(default_factory=list)
@@ -71,6 +71,10 @@ class TrinoResult:
             values = [r[i] for r in self.rows]
             arrays.append(_to_arrow(values, ttype))
         return pa.Table.from_arrays(arrays, names=self.columns)
+
+    def to_arrow_table(self) -> pa.Table:
+        """DuckDB 2.x spelling of :meth:`fetch_arrow_table`."""
+        return self.fetch_arrow_table()
 
 
 def _to_arrow(values: list[Any], ttype: str) -> pa.Array:
