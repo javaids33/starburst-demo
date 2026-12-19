@@ -1,0 +1,42 @@
+.sk-snippet-file {
+  margin-bottom: 16px;
+}
+.sk-snippet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.sk-snippet-name {
+  color: var(--text-muted);
+}
+.sk-snippet-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+.sk-snippet-code {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre;
+  overflow: auto;
+  max-height: 360px;
+}
+.sk-snippet-page textarea {
+  width: 100%;
+  min-height: 120px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--bg-sunken);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 8px;
+  box-sizing: border-box;
+}

@@ -1,0 +1,310 @@
+/**
+ * Pure code generators: a Trino query -> copy-paste snippets. No React, no network.
+ * Passwords are never inlined; snippets read them from the environment.
+ */
+
+export interface ConnInfo {
+  host: string;
+  port: number;
+  user: string;
+  catalog: string;
+  schema: string;
+  /** http for local/dev Trino, https when a password is used. */
+  scheme?: 'http' | 'https';
+  /** Starkey API base for the starkey_api_curl snippet. */
+  apiBase?: string;
+}
+
+export interface SnippetFile {
+  filename: string;
+  code: string;
+}
+
+export interface GeneratedSnippet extends SnippetFile {
+  /** Extra files shown under the main one (for example a dbt model or a sidecar query). */
+  companions?: SnippetFile[];
+}
+
+export type GeneratorId =
+  | 'python_trino'
+  | 'pandas_sqlalchemy'
+  | 'jdbc_java'
+  | 'dbt'
+  | 'curl_rest'
+  | 'starkey_api_curl'
+  | 'sidecar';
+
+export interface SnippetGenerator {
+  id: GeneratorId;
+  label: string;
+  gen: (sql: string, conn: ConnInfo) => GeneratedSnippet;
+}
+
+export const DEFAULT_API_BASE = 'http://localhost:8700';
+
+/** Trim, drop trailing semicolons and normalise line endings. */
+export function normalizeSql(sql: string): string {
+  return sql
+    .replace(/\r\n?/g, '\n')
+    .trim()
+    .replace(/(;\s*)+$/, '')
+    .trim();
+}
+
+/**
+ * Escape SQL for a double-quoted triple string literal (Python """ or Java text block).
+ * Backslashes are doubled. A quote is escaped only when it could form a run of three
+ * (followed by another quote) or sits at the very end, so the closing delimiter cannot merge
+ * with the SQL. Readable SQL such as WHERE city = 'CHI' stays untouched.
+ */
+export function escapeTripleQuoted(sql: string, quote: '"' | "'" = '"'): string {
+  const s = normalizeSql(sql).replace(/\\/g, '\\\\');
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === quote && (i === s.length - 1 || s[i + 1] === quote)) out += '\\' + c;
+    else out += c;
+  }
+  return out;
+}
+
+function indentBlock(text: string, indent: string): string {
+  return text
+    .split('\n')
+    .map((line) => (line.length ? indent + line : ''))
+    .join('\n');
+}
+
+const isHttps = (c: ConnInfo) => c.scheme === 'https';
+const baseUrl = (c: ConnInfo) => `${isHttps(c) ? 'https' : 'http'}://${c.host}:${c.port}`;
+const catalogOf = (c: ConnInfo) => c.catalog || 'iceberg';
+const schemaOf = (c: ConnInfo) => c.schema || 'default';
+
+function pyLines(lines: (string | false)[]): string {
+  return lines.filter((l): l is string => l !== false).join('\n');
+}
+
+export function genPythonTrino(sql: string, c: ConnInfo): GeneratedSnippet {
+  const https = isHttps(c);
+  const code = pyLines([
+    '# pip install trino',
+    https && 'import os',
+    '',
+    https && 'from trino.auth import BasicAuthentication',
+    'from trino.dbapi import connect',
+    '',
+    'sql = """',
+    escapeTripleQuoted(sql),
+    '"""',
+    '',
+    'conn = connect(',
+    `    host="${c.host}",`,
+    `    port=${c.port},`,
+    `    user="${c.user}",`,
+    `    catalog="${catalogOf(c)}",`,
+    `    schema="${schemaOf(c)}",`,
+    `    http_scheme="${https ? 'https' : 'http'}",`,
+    https && `    auth=BasicAuthentication("${c.user}", os.environ["TRINO_PASSWORD"]),`,
+    ')',
+    'cur = conn.cursor()',
+    'cur.execute(sql)',
+    'columns = [d[0] for d in cur.description]',
+    'for row in cur.fetchall():',
+    '    print(dict(zip(columns, row)))',
+    '',
+  ]);
+  return { filename: 'trino_query.py', code };
+}
+
+export function genPandasSqlalchemy(sql: string, c: ConnInfo): GeneratedSnippet {
+  const https = isHttps(c);
+  const path = `${c.host}:${c.port}/${catalogOf(c)}/${schemaOf(c)}`;
+  const urlLine = https
+    ? `engine = create_engine(f"trino://${c.user}:{os.environ['TRINO_PASSWORD']}@${path}?protocol=https")`
+    : `engine = create_engine("trino://${c.user}@${path}")`;
+  const code = pyLines([
+    '# pip install "trino[sqlalchemy]" pandas',
+    https && 'import os',
+    'import pandas as pd',
+    'from sqlalchemy import create_engine',
+    '',
+    'sql = """',
+    escapeTripleQuoted(sql),
+    '"""',
+    '',
+    urlLine,
+    'df = pd.read_sql(sql, engine)',
+    'print(df.head())',
+    '',
+  ]);
+  return { filename: 'trino_pandas.py', code };
+}
+
+export function genJdbcJava(sql: string, c: ConnInfo): GeneratedSnippet {
+  const https = isHttps(c);
+  const jdbcUrl = `jdbc:trino://${c.host}:${c.port}/${catalogOf(c)}/${schemaOf(c)}${https ? '?SSL=true' : ''}`;
+  const body = indentBlock(escapeTripleQuoted(sql), ' '.repeat(12));
+  const code = [
+    '// Maven: io.trino:trino-jdbc:484',
+    'import java.sql.Connection;',
+    'import java.sql.DriverManager;',
+    'import java.sql.ResultSet;',
+    'import java.sql.ResultSetMetaData;',
+    'import java.sql.Statement;',
+    'import java.util.Properties;',
+    '',
+    'public class StarkeyQuery {',
+    '    public static void main(String[] args) throws Exception {',
+    `        String url = "${jdbcUrl}";`,
+    '        Properties props = new Properties();',
+    `        props.setProperty("user", "${c.user}");`,
+    https ? '        props.setProperty("password", System.getenv("TRINO_PASSWORD"));' : '        // No password for local Trino. For https, set "password" from the TRINO_PASSWORD env var.',
+    '',
+    '        String sql = """',
+    body,
+    '            """;',
+    '',
+    '        try (Connection conn = DriverManager.getConnection(url, props);',
+    '             Statement stmt = conn.createStatement();',
+    '             ResultSet rs = stmt.executeQuery(sql)) {',
+    '            ResultSetMetaData md = rs.getMetaData();',
+    '            while (rs.next()) {',
+    '                for (int i = 1; i <= md.getColumnCount(); i++) {',
+    '                    System.out.print(md.getColumnLabel(i) + "=" + rs.getObject(i) + " ");',
+    '                }',
+    '                System.out.println();',
+    '            }',
+    '        }',
+    '    }',
+    '}',
+    '',
+  ].join('\n');
+  return { filename: 'StarkeyQuery.java', code };
+}
+
+export function genDbt(sql: string, c: ConnInfo): GeneratedSnippet {
+  const https = isHttps(c);
+  const profile = [
+    '# profiles.yml (dbt-trino). The profile name must match "profile:" in dbt_project.yml.',
+    'starkey:',
+    '  target: dev',
+    '  outputs:',
+    '    dev:',
+    '      type: trino',
+    `      method: ${https ? 'ldap' : 'none'}`,
+    `      host: ${c.host}`,
+    `      port: ${c.port}`,
+    `      user: ${c.user}`,
+    `      database: ${catalogOf(c)}`,
+    `      schema: ${schemaOf(c)}`,
+    `      http_scheme: ${https ? 'https' : 'http'}`,
+    https && `      password: "{{ env_var('TRINO_PASSWORD') }}"`,
+    '      threads: 4',
+    '',
+  ]
+    .filter((l): l is string => l !== false)
+    .join('\n');
+  const model = ["{{ config(materialized='table') }}", '', normalizeSql(sql), ''].join('\n');
+  return { filename: 'profiles.yml', code: profile, companions: [{ filename: 'models/my_model.sql', code: model }] };
+}
+
+export function genCurlRest(sql: string, c: ConnInfo): GeneratedSnippet {
+  const url = baseUrl(c);
+  const https = isHttps(c);
+  const code = [
+    '#!/usr/bin/env bash',
+    '# Trino REST protocol: POST the statement, then follow nextUri until the query finishes.',
+    '# Needs curl and jq.',
+    'set -euo pipefail',
+    '',
+    `TRINO_URL="${url}"`,
+    "read -r -d '' SQL <<'STARKEY_SQL' || true",
+    normalizeSql(sql),
+    'STARKEY_SQL',
+    '',
+    'resp=$(curl -sS -X POST "$TRINO_URL/v1/statement" \\',
+    `  -H "X-Trino-User: ${c.user}" \\`,
+    `  -H "X-Trino-Catalog: ${catalogOf(c)}" \\`,
+    `  -H "X-Trino-Schema: ${schemaOf(c)}" \\`,
+    '  -H "X-Trino-Source: starkey-snippet" \\',
+    ...(https ? [`  -u "${c.user}:$TRINO_PASSWORD" \\`] : []),
+    '  --data-binary "$SQL")',
+    '',
+    'while true; do',
+    "  err=$(echo \"$resp\" | jq -r '.error.message // empty')",
+    '  if [ -n "$err" ]; then echo "Query failed: $err" >&2; exit 1; fi',
+    "  echo \"$resp\" | jq -r '.data[]? | @tsv'",
+    "  next=$(echo \"$resp\" | jq -r '.nextUri // empty')",
+    '  [ -z "$next" ] && break',
+    `  resp=$(curl -sS -H "X-Trino-User: ${c.user}"${https ? ` -u "${c.user}:$TRINO_PASSWORD"` : ''} "$next")`,
+    'done',
+    '',
+  ].join('\n');
+  return { filename: 'trino_query.sh', code };
+}
+
+export function genStarkeyApiCurl(sql: string, c: ConnInfo): GeneratedSnippet {
+  const api = (c.apiBase ?? DEFAULT_API_BASE).replace(/\/+$/, '');
+  const payload = JSON.stringify(
+    { sql: normalizeSql(sql), catalog: catalogOf(c), schema: schemaOf(c), source: 'starkey-snippet' },
+    null,
+    2,
+  );
+  const code = [
+    '# Starkey control plane: runs the query through the API with your identity.',
+    `curl -sS -X POST "${api}/api/v1/query" \\`,
+    '  -H "Content-Type: application/json" \\',
+    `  -H "X-Starkey-User: ${c.user}" \\`,
+    "  --data-binary @- <<'STARKEY_JSON'",
+    payload,
+    'STARKEY_JSON',
+    '',
+  ].join('\n');
+  return { filename: 'starkey_query.sh', code };
+}
+
+/** First table referenced after FROM, as [schema, table] when it can be read from the SQL. */
+export function firstFromTable(sql: string): string | null {
+  const m = /\bfrom\s+((?:"[^"]+"|[\w$]+)(?:\s*\.\s*(?:"[^"]+"|[\w$]+))*)/i.exec(normalizeSql(sql));
+  if (!m) return null;
+  const parts = m[1].split('.').map((p) => p.trim().replace(/^"|"$/g, ''));
+  return parts[parts.length - 1] || null;
+}
+
+export function genSidecar(sql: string, c: ConnInfo): GeneratedSnippet {
+  const table = firstFromTable(sql) ?? 'my_table';
+  const tenantYaml = [
+    '# Add to the tenant config (config/<tenant>.yaml), like sidecar/examples/iceberg-sidecar/config/team-alpha.yaml.',
+    'tables:',
+    `  - namespace: ${schemaOf(c)}`,
+    `    table: ${table}`,
+    `    as: ${table}                  # the name the app queries`,
+    '    # filter: "city <> \'CHI\'"     # optional row filter applied at load time',
+    '',
+  ].join('\n');
+  const query = [
+    '# The app shares the sidecar network namespace in a pod, so the sidecar answers on localhost:8080.',
+    '# Only read-only SQL is accepted (DuckDB dialect) against the table names given by "as:".',
+    "curl -sS -X POST localhost:8080/query -H 'Content-Type: application/json' --data-binary @- <<'STARKEY_JSON'",
+    JSON.stringify({ sql: normalizeSql(sql) }, null, 2),
+    'STARKEY_JSON',
+    '',
+  ].join('\n');
+  return { filename: 'tenant.yaml', code: tenantYaml, companions: [{ filename: 'sidecar_query.sh', code: query }] };
+}
+
+export const GENERATORS: SnippetGenerator[] = [
+  { id: 'python_trino', label: 'Python (trino)', gen: genPythonTrino },
+  { id: 'pandas_sqlalchemy', label: 'pandas + SQLAlchemy', gen: genPandasSqlalchemy },
+  { id: 'jdbc_java', label: 'JDBC (Java)', gen: genJdbcJava },
+  { id: 'dbt', label: 'dbt', gen: genDbt },
+  { id: 'curl_rest', label: 'curl (Trino REST)', gen: genCurlRest },
+  { id: 'starkey_api_curl', label: 'curl (Starkey API)', gen: genStarkeyApiCurl },
+  { id: 'sidecar', label: 'Sidecar (DuckDB)', gen: genSidecar },
+];
+
+export function generate(id: GeneratorId, sql: string, conn: ConnInfo): GeneratedSnippet {
+  const g = GENERATORS.find((x) => x.id === id);
+  if (!g) throw new Error(`unknown generator ${id}`);
+  return g.gen(sql, conn);
+}
