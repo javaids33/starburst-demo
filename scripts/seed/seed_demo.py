@@ -2,7 +2,7 @@
 
 Many feature specs, the e2e smoke (iceberg.demo."t$snapshots") and live integration tests use
 iceberg.demo.t as the canonical small Iceberg table. This creates it on a fresh stack with two
-INSERT batches, so it has at least two snapshots.
+INSERT batches copied from tpch.tiny.nation (25 rows), so it has at least two snapshots.
 
 Idempotent: an existing table is left untouched (tests may have written to it), so a rerun on a
 seeded stack issues no DDL or DML. reset.py does not drop the demo schema.
@@ -25,17 +25,11 @@ TABLE = "t"
 REF = f"{CATALOG}.{SCHEMA}.{TABLE}"
 MIN_SNAPSHOTS = 2
 
-BATCHES = (
-    (
-        "(1, 'alpha', 10.5, TIMESTAMP '2026-01-01 00:00:00'), "
-        "(2, 'bravo', 20.0, TIMESTAMP '2026-01-01 00:05:00'), "
-        "(3, 'charlie', 7.25, TIMESTAMP '2026-01-01 00:10:00')"
-    ),
-    (
-        "(4, 'delta', 99.0, TIMESTAMP '2026-01-02 00:00:00'), "
-        "(5, 'echo', 3.5, TIMESTAMP '2026-01-02 00:05:00')"
-    ),
-)
+# The table is a copy of tpch.tiny.nation (25 rows), the shape the sidecar's live tests
+# (sidecar/tests/test_trino_live.py: regionkey, 25 rows) and the old volumes had. Two batches,
+# so it has at least two snapshots.
+SOURCE = "tpch.tiny.nation"
+BATCHES = ("regionkey < 3", "regionkey >= 3")
 
 
 def plan_demo(schemas: set[str], tables: dict[str, str]) -> list[str]:
@@ -46,9 +40,9 @@ def plan_demo(schemas: set[str], tables: dict[str, str]) -> list[str]:
     if TABLE in tables:
         return steps
     steps.append(
-        f"CREATE TABLE {REF} (id bigint, name varchar, amount double, updated_at timestamp(6))"
+        f"CREATE TABLE {REF} (nationkey bigint, name varchar, regionkey bigint, comment varchar)"
     )
-    steps.extend(f"INSERT INTO {REF} VALUES {rows}" for rows in BATCHES)
+    steps.extend(f"INSERT INTO {REF} SELECT nationkey, name, regionkey, comment FROM {SOURCE} WHERE {w}" for w in BATCHES)
     steps.append(f"COMMENT ON TABLE {REF} IS 'Small demo fixture table used by smoke and integration tests.'")
     return steps
 

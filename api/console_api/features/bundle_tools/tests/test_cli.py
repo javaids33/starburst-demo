@@ -22,7 +22,7 @@ SCRIPT = Path(__file__).resolve().parents[5] / "scripts" / "tcbundle.py"
 
 
 def _load() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("skbundle_under_test", SCRIPT)
+    spec = importlib.util.spec_from_file_location("tcbundle_under_test", SCRIPT)
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = mod
@@ -30,7 +30,7 @@ def _load() -> ModuleType:
     return mod
 
 
-sk = _load()
+tc = _load()
 
 FILES = {
     "ddl/iceberg/demo/v.sql": b"CREATE VIEW iceberg.demo.v AS\nSELECT id FROM iceberg.demo.t\n",
@@ -68,17 +68,17 @@ def signed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_verify_good_then_modified_then_unsigned_env(signed: Path, tmp_path: Path, monkeypatch, no_network, capsys):
-    assert sk.main(["verify", str(signed)]) == 0
+    assert tc.main(["verify", str(signed)]) == 0
     assert "OK" in capsys.readouterr().out
     assert fmt.verify(signed.read_bytes(), KEY) == []  # API agrees
 
     bad = tmp_path / "bad.tcbundle"
     bad.write_bytes(_retouch(signed.read_bytes(), "ddl/iceberg/demo/v.sql", b"-- evil\n"))
-    assert sk.main(["verify", str(bad)]) == 1
+    assert tc.main(["verify", str(bad)]) == 1
     assert "sha256 mismatch for ddl/iceberg/demo/v.sql" in capsys.readouterr().out
 
     monkeypatch.delenv("CONSOLE_BUNDLE_KEY")
-    assert sk.main(["verify", str(signed)]) == 1  # signed bundle, no key: cannot be checked
+    assert tc.main(["verify", str(signed)]) == 1  # signed bundle, no key: cannot be checked
 
 
 def _retouch(zip_bytes: bytes, path: str, new: bytes) -> bytes:
@@ -92,75 +92,75 @@ def _retouch(zip_bytes: bytes, path: str, new: bytes) -> bytes:
 
 
 def test_inspect_and_checklist_list_every_secret(signed: Path, tmp_path: Path, no_network, capsys):
-    assert sk.main(["inspect", str(signed)]) == 0
+    assert tc.main(["inspect", str(signed)]) == 0
     out = capsys.readouterr().out
     assert "source_env:     dev" in out and "signed:         yes" in out and "ddl" in out
-    assert sk.main(["inspect", "--json", str(signed)]) == 0
+    assert tc.main(["inspect", "--json", str(signed)]) == 0
     assert b'"format_version": 1' in capsys.readouterr().out.encode()
     checklist = tmp_path / "list.md"
-    assert sk.main(["checklist", str(signed), "--out", str(checklist)]) == 0
+    assert tc.main(["checklist", str(signed), "--out", str(checklist)]) == 0
     text = checklist.read_text(encoding="utf-8")
     assert "- [ ] svc.token" in text and "- [ ] ddl: 1 file(s)" in text
 
 
 def test_unpack_pack_round_trip_is_byte_identical_and_double_unpack_is_stable(signed, tmp_path, no_network, capsys):
     tree_a = tmp_path / "tree"
-    assert sk.main(["unpack", str(signed), str(tree_a)]) == 0
+    assert tc.main(["unpack", str(signed), str(tree_a)]) == 0
     assert (tree_a / "manifest.json").exists() and (tree_a / "ddl" / "iceberg" / "demo" / "v.sql").exists()
     tree_b = tmp_path / "tree_b"
-    assert sk.main(["unpack", str(signed), str(tree_b)]) == 0
-    assert sk.main(["unpack", str(signed), str(tree_b)]) == 2  # refuses a non-empty dir without --force
-    assert sk.main(["unpack", str(signed), str(tree_b), "--force"]) == 0
-    assert sk.tree_of_dir(tree_a) == sk.tree_of_dir(tree_b)
+    assert tc.main(["unpack", str(signed), str(tree_b)]) == 0
+    assert tc.main(["unpack", str(signed), str(tree_b)]) == 2  # refuses a non-empty dir without --force
+    assert tc.main(["unpack", str(signed), str(tree_b), "--force"]) == 0
+    assert tc.tree_of_dir(tree_a) == tc.tree_of_dir(tree_b)
 
     repacked = tmp_path / "repacked.tcbundle"
-    assert sk.main(["pack", str(tree_a), str(repacked)]) == 0
+    assert tc.main(["pack", str(tree_a), str(repacked)]) == 0
     assert repacked.read_bytes() == signed.read_bytes()  # deterministic: same key, same manifest, same zip
     assert fmt.verify(repacked.read_bytes(), KEY) == []
 
 
 def test_pack_after_edit_resigns_and_api_verifies(signed, tmp_path, no_network):
     tree = tmp_path / "t"
-    sk.main(["unpack", str(signed), str(tree)])
+    tc.main(["unpack", str(signed), str(tree)])
     (tree / "ddl" / "iceberg" / "demo" / "v.sql").write_bytes(b"CREATE VIEW iceberg.demo.v AS SELECT 1\n")
     out = tmp_path / "edited.tcbundle"
-    assert sk.main(["pack", str(tree), str(out)]) == 0
+    assert tc.main(["pack", str(tree), str(out)]) == 0
     assert fmt.verify(out.read_bytes(), KEY) == []
-    assert sk.verify_bundle(out.read_bytes(), KEY) == []
+    assert tc.verify_bundle(out.read_bytes(), KEY) == []
 
 
 def test_pack_without_key_drops_signature_with_warning(signed, tmp_path, monkeypatch, no_network, capsys):
     tree = tmp_path / "t"
-    sk.main(["unpack", str(signed), str(tree)])
+    tc.main(["unpack", str(signed), str(tree)])
     monkeypatch.delenv("CONSOLE_BUNDLE_KEY")
     out = tmp_path / "unsigned.tcbundle"
-    assert sk.main(["pack", str(tree), str(out)]) == 0
+    assert tc.main(["pack", str(tree), str(out)]) == 0
     assert "unsigned" in capsys.readouterr().err
     assert fmt.read(out.read_bytes())[0]["signature"] is None
 
 
 def test_diff_identical_and_changed(signed, tmp_path, no_network, capsys):
-    assert sk.main(["diff", str(signed), str(signed)]) == 0
+    assert tc.main(["diff", str(signed), str(signed)]) == 0
     assert "identical" in capsys.readouterr().out
     tree = tmp_path / "t"
-    sk.main(["unpack", str(signed), str(tree)])
+    tc.main(["unpack", str(signed), str(tree)])
     (tree / "ddl" / "iceberg" / "demo" / "v.sql").write_bytes(
         b"CREATE VIEW iceberg.demo.v AS\nSELECT id, name FROM iceberg.demo.t\n"
     )
-    assert sk.main(["diff", str(signed), str(tree)]) == 1
+    assert tc.main(["diff", str(signed), str(tree)]) == 1
     out = capsys.readouterr().out
     assert "M ddl/iceberg/demo/v.sql" in out
     assert "+SELECT id, name FROM iceberg.demo.t" in out and "-SELECT id FROM iceberg.demo.t" in out
-    assert sk.main(["diff", "--stat", str(signed), str(tree)]) == 1
+    assert tc.main(["diff", "--stat", str(signed), str(tree)]) == 1
     assert "-" not in capsys.readouterr().out.split("\n")[0]
 
 
 def test_bad_input_exit_codes(tmp_path, no_network, capsys):
     junk = tmp_path / "junk.tcbundle"
     junk.write_bytes(b"not a zip")
-    assert sk.main(["inspect", str(junk)]) == 2
-    assert sk.main(["verify", str(tmp_path / "missing.tcbundle")]) == 2
-    assert sk.main(["diff", str(junk), str(junk)]) == 2
+    assert tc.main(["inspect", str(junk)]) == 2
+    assert tc.main(["verify", str(tmp_path / "missing.tcbundle")]) == 2
+    assert tc.main(["diff", str(junk), str(junk)]) == 2
 
 
 @pytest.fixture
@@ -218,14 +218,14 @@ def test_export_and_import_over_http(fake_api, tmp_path: Path, monkeypatch, caps
     url, seen = fake_api
     monkeypatch.setenv("CONSOLE_TOKEN", "tok-123")
     out = tmp_path / "got.tcbundle"
-    rc = sk.main(["export", "--api", url, "--user", "alice", "--schema", "iceberg.demo", "--out", str(out)])
+    rc = tc.main(["export", "--api", url, "--user", "alice", "--schema", "iceberg.demo", "--out", str(out)])
     assert rc == 0, capsys.readouterr()
     assert out.read_bytes() == (tmp_path / "dev.tcbundle").read_bytes()  # the blob the fake API serves
     assert fmt.verify(out.read_bytes(), KEY) == []
     assert seen["auth"] == "Bearer tok-123"
     assert b'"schemas": [\n    "iceberg.demo"' in seen["export_body"]
 
-    rc = sk.main(["import", str(out), "--api", url, "--user", "alice"])
+    rc = tc.main(["import", str(out), "--api", url, "--user", "alice"])
     assert rc == 0
     assert str(seen["import_ctype"]).startswith("multipart/form-data; boundary=")
     assert b'name="file"; filename="got.tcbundle"' in seen["import_body"]
@@ -234,5 +234,5 @@ def test_export_and_import_over_http(fake_api, tmp_path: Path, monkeypatch, caps
 
 
 def test_http_errors_exit_one(tmp_path: Path, capsys):
-    assert sk.main(["export", "--api", "http://127.0.0.1:9", "--out", str(tmp_path / "x")]) == 1
+    assert tc.main(["export", "--api", "http://127.0.0.1:9", "--out", str(tmp_path / "x")]) == 1
     assert "cannot reach" in capsys.readouterr().err
