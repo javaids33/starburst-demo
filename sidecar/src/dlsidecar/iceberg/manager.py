@@ -12,7 +12,7 @@ from typing import Any
 
 import pyarrow as pa
 
-from dlsidecar.config import settings
+from dlsidecar.config import TablePolicy, parse_table_policies, settings
 from dlsidecar.governance.audit import emit_audit_event
 from dlsidecar.governance.metrics import (
     BYTES_WRITTEN_TOTAL,
@@ -27,6 +27,19 @@ logger = logging.getLogger("dlsidecar.iceberg.manager")
 
 class IcebergSchemaConflictError(Exception):
     """Raised when a write would narrow types or drop columns."""
+
+
+def fetch_compiled_policies(api_url: str, tenant: str, *, token: str | None = None, timeout: float = 10.0) -> list[TablePolicy]:
+    """POST {api_url}/api/v1/pod_policy_compiler/compile {tenant} and return the compiled table policies."""
+    import httpx
+
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    resp = httpx.post(f"{api_url.rstrip('/')}/api/v1/pod_policy_compiler/compile", json={"tenant": tenant},
+                      headers=headers, timeout=timeout)
+    resp.raise_for_status()
+    body = resp.json()
+    version = body.get("policy_version")
+    return [TablePolicy.from_compiled(t, version) for t in body.get("tables", [])]
 
 
 class IcebergManager:
@@ -312,3 +325,42 @@ class IcebergManager:
             )
         except Exception as exc:
             logger.error("Failed to register %s.%s in HMS: %s", database, table_name, exc)
+
+    # ── Policy-governed load ─────────────────────────────────────────────────
+
+    def policy_state(self) -> list[dict[str, Any]]:
+        """State provider for StarkeyReporter: one dict per governed table, including policy_version."""
+        return [dict(v) for v in getattr(self, "_policy_state", {}).values()]
+
+    def load_policy_tables(self, reader, register, policies: list[TablePolicy] | None = None) -> list[dict[str, Any]]:
+        """Load every policy table through reader.load_with_policy and hand the governed arrow table to
+        register(name, arrow_table). Failures are logged per table and do not stop the others."""
+        import datetime as _dt
+
+        if policies is None:
+            api_url = os.environ.get("STARKEY_API_URL", "")
+            policies = list(parse_table_policies(settings.policy_tables, settings.policy_version or None))
+            if api_url and not policies:
+                try:
+                    policies = fetch_compiled_policies(api_url, settings.tenant_id)
+                except Exception as exc:  # noqa: BLE001 - startup fetch is best effort
+                    logger.warning("policy compile fetch failed: %s", exc)
+        state = self.__dict__.setdefault("_policy_state", {})
+        for pol in policies:
+            try:
+                governed, snapshot_id = reader.load_with_policy(pol)
+                register(pol.load_name, governed)
+            except Exception as exc:  # noqa: BLE001
+                logger.error("policy load failed for %s: %s", pol.fqn, exc)
+                continue
+            state[pol.fqn] = {
+                "schema": pol.schema_name,
+                "table": pol.table,
+                "alias": pol.alias,
+                "row_filter": pol.filter,
+                "policy_version": pol.policy_version,
+                "served_snapshot_id": snapshot_id,
+                "loaded_rows": governed.num_rows,
+                "loaded_at": _dt.datetime.now(_dt.UTC),
+            }
+        return self.policy_state()
