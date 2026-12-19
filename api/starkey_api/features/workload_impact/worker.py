@@ -117,6 +117,7 @@ async def rollup_windows(ctx: Any) -> int:
             )
             n += 1
     await db.execute("DELETE FROM workload_impact_windows WHERE window_start < now() - interval '7 days'")
+    await db.execute("DELETE FROM workload_impact_resolved WHERE resolved_at < now() - interval '7 days'")
     return n
 
 
@@ -132,8 +133,10 @@ async def _recent(ctx: Any) -> list[dict[str, Any]]:
         a = agg.setdefault(
             (r["app_name"], r["error_code"]),
             {"app_name": r["app_name"], "error_code": r["error_code"], "failures": 0, "users": set(),
-             "tables": set(), "workload_type": "dashboard", "sample_query_id": None},
+             "tables": set(), "workload_type": "dashboard", "sample_query_id": None, "last_failure_at": None},
         )
+        if r["last_failure_at"] is not None and (a["last_failure_at"] is None or r["last_failure_at"] > a["last_failure_at"]):
+            a["last_failure_at"] = r["last_failure_at"]
         a["failures"] += int(r["failures"])
         a["users"].update(r["users"] or [])
         a["tables"].update(r["tables"] or [])
@@ -150,11 +153,18 @@ async def open_incidents(ctx: Any, svc: Any) -> list[str]:
         (s["app_name"], s["error_code"]): int(s["fired"])
         for s in await ctx.db.fetch("SELECT app_name, error_code, fired FROM workload_impact_state")
     }
+    resolved_at = {
+        (s["app_name"], s["error_code"]): s["resolved_at"]
+        for s in await ctx.db.fetch("SELECT app_name, error_code, resolved_at FROM workload_impact_resolved")
+    }
     for r in await _recent(ctx):
         app, err, total = r["app_name"], r["error_code"], int(r["failures"])
         prod = r["workload_type"] == "prod_app"
         prior = state.get((app, err))
         if prior is None:
+            res = resolved_at.get((app, err))
+            if res is not None and (r["last_failure_at"] is None or r["last_failure_at"] <= res):
+                continue  # only failures already seen before the incident resolved
             threshold = 1 if (prod or err == ANOMALY_CODE) else MIN_FAILURES
             if total < threshold:
                 continue
@@ -182,6 +192,9 @@ async def open_incidents(ctx: Any, svc: Any) -> list[str]:
                 dedup_key=key,
                 source_feature="workload_impact",
             )
+        await ctx.db.execute(
+            "DELETE FROM workload_impact_resolved WHERE app_name = %s AND error_code = %s", app, err
+        )
         await ctx.db.execute(
             "INSERT INTO workload_impact_state (app_name, error_code, fired, workload_type) VALUES (%s, %s, %s, %s) "
             "ON CONFLICT (app_name, error_code) DO UPDATE SET fired = EXCLUDED.fired, "
@@ -224,6 +237,11 @@ async def resolve_quiet(ctx: Any, svc: Any) -> list[str]:
             await svc.resolve(dedup_key=key, resolution=f"{RESOLVE_NOTE}: {reason}")
             await ctx.db.execute(
                 "DELETE FROM workload_impact_state WHERE app_name = %s AND error_code = %s", app, err
+            )
+            await ctx.db.execute(
+                "INSERT INTO workload_impact_resolved (app_name, error_code, resolved_at) VALUES (%s, %s, now()) "
+                "ON CONFLICT (app_name, error_code) DO UPDATE SET resolved_at = now()",
+                app, err,
             )
             resolved.append(key)
     return resolved

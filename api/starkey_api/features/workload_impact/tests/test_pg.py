@@ -93,6 +93,21 @@ async def test_success_of_same_fingerprint_resolves(pg_db):
     assert await pg_db.fetchval("SELECT count(*) FROM workload_impact_state") == 0
 
 
+async def test_resolved_incident_does_not_reopen_on_later_ticks(pg_db):
+    ctx = mkctx(pg_db)
+    await event(pg_db, "f1", "prod_app", app="orders", ago="3 minutes")
+    await worker.tick(ctx)
+    await event(pg_db, "ok1", "prod_app", app="orders", state="FINISHED", code=None, ago="1 minute")
+    assert (await worker.tick(ctx))["resolved"] == ["wi:orders:TABLE_NOT_FOUND"]
+    for _ in range(2):
+        out = await worker.tick(ctx)
+        assert out["opened"] == [] and out["resolved"] == []
+    assert (await incidents(pg_db))[0]["status"] == "resolved"
+    # a genuinely new failure re-opens it
+    await event(pg_db, "f2", "prod_app", app="orders", ago="0 seconds")
+    assert (await worker.tick(ctx))["opened"] == ["wi:orders:TABLE_NOT_FOUND"]
+
+
 async def test_quiet_for_30_minutes_resolves(pg_db):
     ctx = mkctx(pg_db)
     await event(pg_db, "f1", "prod_app", app="orders", ago="2 minutes")
