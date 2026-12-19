@@ -7,6 +7,7 @@ const mod: FeatureModule = {
   id: 'chargeback',
   title: 'Chargeback',
   section: 'Insights',
+  parent: 'cost_model',
   path: 'insights/chargeback',
   icon: '%',
   order: 30,

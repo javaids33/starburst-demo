@@ -21,6 +21,7 @@ const mod: FeatureModule = {
   id: 'storage_growth',
   title: 'Storage growth',
   section: 'Observability',
+  parent: 'obs_dashboard',
   path: 'observability/storage',
   icon: '\u25A4',
   order: 30,

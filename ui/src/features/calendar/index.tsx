@@ -7,6 +7,7 @@ const mod: FeatureModule = {
   id: 'calendar',
   title: 'Calendar',
   section: 'Workflows',
+  parent: 'schedules',
   path: 'workflows/calendar',
   icon: '\uD83D\uDCC5',
   order: 35,

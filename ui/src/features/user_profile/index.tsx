@@ -17,6 +17,7 @@ const mod: FeatureModule = {
   id: 'user_profile',
   title: 'Users',
   section: 'Insights',
+  parent: 'query_history',
   path: 'insights/users/*',
   icon: '☺',
   order: 30,

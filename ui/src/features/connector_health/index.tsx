@@ -8,6 +8,7 @@ const mod: FeatureModule = {
   id: 'connector_health',
   title: 'Connectors',
   section: 'Observability',
+  parent: 'obs_dashboard',
   path: 'observability/connectors',
   icon: '\u25CE',
   order: 30,

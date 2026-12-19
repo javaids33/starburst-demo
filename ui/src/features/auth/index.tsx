@@ -18,6 +18,7 @@ const users: FeatureModule = {
   id: 'auth',
   title: 'Users',
   section: 'Admin',
+  parent: 'teams',
   path: 'admin/users',
   icon: '\u263A',
   order: 20,

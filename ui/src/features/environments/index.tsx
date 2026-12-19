@@ -12,6 +12,7 @@ const mod: FeatureModule = {
   id: 'environments',
   title: 'Environments',
   section: 'Admin',
+  parent: 'cluster_overview',
   path: 'admin/environments',
   icon: '\u2301',
   order: 20,

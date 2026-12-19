@@ -7,6 +7,7 @@ const mod: FeatureModule = {
   id: 'workflow_templates',
   title: 'Templates',
   section: 'Workflows',
+  parent: 'jobs',
   path: 'workflows/templates',
   icon: '\u2726',
   order: 20,

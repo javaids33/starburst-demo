@@ -22,6 +22,7 @@ const mod: FeatureModule = {
   id: 'iceberg_maintenance',
   title: 'Maintenance',
   section: 'Data',
+  parent: 'iceberg_metadata',
   path: 'data/maintenance',
   icon: '♻',
   order: 40,
