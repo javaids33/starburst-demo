@@ -1,0 +1,19 @@
+.env-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-top: 12px; }
+.env-card { background: var(--bg-elev); border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: 6px; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.env-card-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.env-card-name { font-family: var(--font-mono); font-size: 14px; }
+.env-card-meta { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font-size: 12px; color: var(--text-muted); }
+.env-card-meta dd { margin: 0; overflow-wrap: anywhere; font-family: var(--font-mono); color: var(--text); }
+.env-card-meta dt { font-weight: 600; }
+.env-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+.env-card-actions { display: flex; gap: 6px; }
+.env-chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); }
+.env-chip-success { color: var(--success); border-color: var(--success); }
+.env-chip-danger { color: var(--danger); border-color: var(--danger); }
+.env-form { display: flex; flex-direction: column; gap: 10px; }
+.env-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.env-form .env-check { flex-direction: row; align-items: center; }
+.env-hint { font-size: 12px; color: var(--text-muted); }
+.env-errors { margin: 0; padding-left: 18px; color: var(--danger); font-size: 13px; }
+.sk-env-switcher { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); }
+.sk-env-switcher select { font: inherit; background: var(--bg-sunken); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 2px 4px; }
