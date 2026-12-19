@@ -185,6 +185,7 @@ Request body limit for /api/v1/events/trino: 32MB.
 | authn | session | resolver(request) (auth) |
 | schedule_target | job, dag, mv, check, repl | see owners |
 | job_action | managed_mv.refresh | {mv_id} |
+| bundle_provider | <provider id> | plan(files)/apply/export per core/bundles.py; ids and order in core/bundles.PROVIDER_ORDER |
 
 ## Test kit (your part)
 `starkey_api.testing`: `__init__` re-exports (try-import siblings' FakeTrino and make_trino_event);
