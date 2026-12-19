@@ -5,6 +5,7 @@ const Page = lazy(() => import('./Page'));
 
 const mod: FeatureModule = {
   id: 'business_logic',
+  parent: 'catalog_explorer',
   title: 'Business logic',
   section: 'Data',
   path: 'data/logic',

@@ -5,6 +5,7 @@ const Page = lazy(() => import('./Page'));
 
 const mod: FeatureModule = {
   id: 'workflow_dashboard',
+  parent: 'jobs',
   title: 'Overview',
   section: 'Workflows',
   path: 'workflows',

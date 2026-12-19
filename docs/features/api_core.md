@@ -181,6 +181,8 @@ Request body limit for /api/v1/events/trino: 32MB.
 | service | repl_schema_drift | check(job_id) |
 | service | workflow_rbac | check_writes(team, statements) |
 | service | bundle_export | verify(zip_bytes, key) |
+| service | repl_jobs | get(job_id); run(job_id, trigger="manual", run_as=None)->run_id; pause(job_id, reason); resolve_target(target_type, name) |
+| service | gov_ai_fill | generate(fqn, user=None) |
 | authz | workflow_rbac | check(user, action, resource) |
 | authn | session | resolver(request) (auth) |
 | schedule_target | job, dag, mv, check, repl | see owners |

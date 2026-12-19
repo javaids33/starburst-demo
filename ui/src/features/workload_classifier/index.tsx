@@ -5,6 +5,7 @@ const Page = lazy(() => import('./Page'));
 
 const mod: FeatureModule = {
   id: 'workload_classifier',
+  parent: 'query_history',
   title: 'Workload types',
   section: 'Insights',
   path: 'insights/workload-types',
