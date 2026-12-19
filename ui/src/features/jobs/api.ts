@@ -99,17 +99,17 @@ export const ACTIVE_STATES = ['queued', 'running'];
 export const runIdOf = (r: { run_id?: string; id?: string }): string => r.run_id ?? r.id ?? '';
 
 export function useJobs() {
-  return useQuery({ queryKey: ['jobs', 'list'], queryFn: () => api.get<Page<Job>>('/jobs') });
+  return useQuery({ queryKey: ['jobs', 'list'], queryFn: () => api.get<Page<Job>>('/jobs/jobs') });
 }
 
 export function useJob(id: string) {
-  return useQuery({ queryKey: ['jobs', 'job', id], queryFn: () => api.get<Job>(`/jobs/${id}`), enabled: !!id });
+  return useQuery({ queryKey: ['jobs', 'job', id], queryFn: () => api.get<Job>(`/jobs/jobs/${id}`), enabled: !!id });
 }
 
 export function useJobVersion(id: string, version: number | undefined) {
   return useQuery({
     queryKey: ['jobs', 'version', id, version],
-    queryFn: () => api.get<JobVersion>(`/jobs/${id}/versions/${version}`),
+    queryFn: () => api.get<JobVersion>(`/jobs/jobs/${id}/versions/${version}`),
     enabled: !!id && version != null,
   });
 }
@@ -117,7 +117,7 @@ export function useJobVersion(id: string, version: number | undefined) {
 export function useJobVersions(id: string) {
   return useQuery({
     queryKey: ['jobs', 'versions', id],
-    queryFn: () => api.get<Page<JobVersion>>(`/jobs/${id}/versions`),
+    queryFn: () => api.get<Page<JobVersion>>(`/jobs/jobs/${id}/versions`),
     enabled: !!id,
   });
 }
@@ -125,7 +125,7 @@ export function useJobVersions(id: string) {
 export function useRuns(filter: { job_id?: string; state?: string } = {}) {
   return useQuery({
     queryKey: ['jobs', 'runs', filter],
-    queryFn: () => api.get<Page<Run>>('/runs', { job_id: filter.job_id, state: filter.state || undefined }),
+    queryFn: () => api.get<Page<Run>>('/jobs/runs', { job_id: filter.job_id, state: filter.state || undefined }),
     refetchInterval: 5000,
   });
 }
@@ -133,7 +133,7 @@ export function useRuns(filter: { job_id?: string; state?: string } = {}) {
 export function useRun(id: string) {
   return useQuery({
     queryKey: ['jobs', 'run', id],
-    queryFn: () => api.get<RunDetail>(`/runs/${id}`),
+    queryFn: () => api.get<RunDetail>(`/jobs/runs/${id}`),
     enabled: !!id,
     refetchInterval: (q) => (q.state.data && ACTIVE_STATES.includes(q.state.data.state) ? 3000 : false),
   });
@@ -157,21 +157,21 @@ export function useInvalidateJobs() {
 export function useRollback(jobId: string) {
   const invalidate = useInvalidateJobs();
   return useMutation({
-    mutationFn: (version: number) => api.post<Job>(`/jobs/${jobId}/rollback`, { version }),
+    mutationFn: (version: number) => api.post<Job>(`/jobs/jobs/${jobId}/rollback`, { version }),
     onSuccess: () => invalidate(),
   });
 }
 
 export function useRunNow(jobId: string) {
   return useMutation({
-    mutationFn: (params: ParamMap) => api.post<Run>(`/jobs/${jobId}/run`, { params }),
+    mutationFn: (params: ParamMap) => api.post<Run>(`/jobs/jobs/${jobId}/run`, { params }),
   });
 }
 
 export function useCancelRun(runId: string) {
   const invalidate = useInvalidateJobs();
   return useMutation({
-    mutationFn: () => api.post<Run>(`/runs/${runId}/cancel`),
+    mutationFn: () => api.post<Run>(`/jobs/runs/${runId}/cancel`),
     onSuccess: () => invalidate(),
   });
 }

@@ -28,7 +28,12 @@ export default function Page() {
   const [selected, setSelected] = useState<string | null>(null);
   const q = useQuery({
     queryKey: ['anomalies', 'list', filters],
-    queryFn: () => api.get<AnomalyList>('/anomalies', { ...filters, limit: 500 }),
+    // empty filter values must be omitted: the API validates direction/cause as enums and rejects ''
+    queryFn: () =>
+      api.get<AnomalyList>('/anomalies', {
+        ...Object.fromEntries(Object.entries(filters).map(([k, v]) => [k, v === '' ? undefined : v])),
+        limit: 500,
+      }),
     refetchInterval: 30_000,
   });
   return (

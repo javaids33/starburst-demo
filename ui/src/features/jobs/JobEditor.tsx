@@ -117,7 +117,7 @@ export function JobEditor({ job, version }: { job?: Job; version?: JobVersion })
 
   const save = useMutation({
     mutationFn: (spec: JobSpec) =>
-      job ? api.put<SaveResult>(`/jobs/${job.id}`, spec) : api.post<SaveResult>('/jobs', spec),
+      job ? api.put<SaveResult>(`/jobs/jobs/${job.id}`, spec) : api.post<SaveResult>('/jobs/jobs', spec),
     onSuccess: (res) => {
       void qc.invalidateQueries({ queryKey: ['jobs'] });
       const warnings = (res.warnings ?? []).map(warningText);

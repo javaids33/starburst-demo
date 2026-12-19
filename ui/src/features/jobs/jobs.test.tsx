@@ -79,17 +79,17 @@ function json(body: unknown, status = 200) {
 
 const routes: { method: string; re: RegExp; handle: (body: unknown) => Response }[] = [
   { method: 'GET', re: /^\/api\/v1\/features$/, handle: () => json([]) },
-  { method: 'GET', re: /^\/api\/v1\/jobs$/, handle: () => json({ items: [job], total: 1 }) },
-  { method: 'GET', re: /^\/api\/v1\/jobs\/j1$/, handle: () => json(job) },
-  { method: 'GET', re: /^\/api\/v1\/jobs\/j1\/versions$/, handle: () => json({ items: [v1, v2], total: 2 }) },
-  { method: 'GET', re: /^\/api\/v1\/jobs\/j1\/versions\/1$/, handle: () => json(v1) },
-  { method: 'GET', re: /^\/api\/v1\/jobs\/j1\/versions\/2$/, handle: () => json(v2) },
-  { method: 'POST', re: /^\/api\/v1\/jobs$/, handle: () => json({ ...job, id: 'j2', name: 'new_job' }) },
-  { method: 'PUT', re: /^\/api\/v1\/jobs\/j1$/, handle: () => json({ ...job, current_version: 3 }) },
-  { method: 'POST', re: /^\/api\/v1\/jobs\/j1\/rollback$/, handle: () => json({ ...job, current_version: 3 }) },
-  { method: 'POST', re: /^\/api\/v1\/jobs\/j1\/run$/, handle: () => json({ ...run, state: 'queued', run_id: 'r1' }) },
-  { method: 'GET', re: /^\/api\/v1\/runs$/, handle: () => json({ items: [run], total: 1 }) },
-  { method: 'GET', re: /^\/api\/v1\/runs\/r1$/, handle: () => json(run) },
+  { method: 'GET', re: /^\/api\/v1\/jobs\/jobs$/, handle: () => json({ items: [job], total: 1 }) },
+  { method: 'GET', re: /^\/api\/v1\/jobs\/jobs\/j1$/, handle: () => json(job) },
+  { method: 'GET', re: /^\/api\/v1\/jobs\/jobs\/j1\/versions$/, handle: () => json({ items: [v1, v2], total: 2 }) },
+  { method: 'GET', re: /^\/api\/v1\/jobs\/jobs\/j1\/versions\/1$/, handle: () => json(v1) },
+  { method: 'GET', re: /^\/api\/v1\/jobs\/jobs\/j1\/versions\/2$/, handle: () => json(v2) },
+  { method: 'POST', re: /^\/api\/v1\/jobs\/jobs$/, handle: () => json({ ...job, id: 'j2', name: 'new_job' }) },
+  { method: 'PUT', re: /^\/api\/v1\/jobs\/jobs\/j1$/, handle: () => json({ ...job, current_version: 3 }) },
+  { method: 'POST', re: /^\/api\/v1\/jobs\/jobs\/j1\/rollback$/, handle: () => json({ ...job, current_version: 3 }) },
+  { method: 'POST', re: /^\/api\/v1\/jobs\/jobs\/j1\/run$/, handle: () => json({ ...run, state: 'queued', run_id: 'r1' }) },
+  { method: 'GET', re: /^\/api\/v1\/jobs\/runs$/, handle: () => json({ items: [run], total: 1 }) },
+  { method: 'GET', re: /^\/api\/v1\/jobs\/runs\/r1$/, handle: () => json(run) },
 ];
 
 beforeEach(() => {
@@ -153,7 +153,7 @@ describe('jobs feature module', () => {
     fireEvent.change(screen.getByLabelText('sql'), { target: { value: 'create table x as select 1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create job' }));
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/workflows/jobs/j2'));
-    const [post] = posted('/api/v1/jobs');
+    const [post] = posted('/api/v1/jobs/jobs');
     expect(post.body).toMatchObject({ name: 'new_job', statements: [{ kind: 'sql', sql: 'create table x as select 1' }], retries: 1 });
   });
 
@@ -161,7 +161,7 @@ describe('jobs feature module', () => {
     renderAt('/workflows/jobs/new');
     fireEvent.click(screen.getByRole('button', { name: 'Create job' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Name is required');
-    expect(posted('/api/v1/jobs')).toHaveLength(0);
+    expect(posted('/api/v1/jobs/jobs')).toHaveLength(0);
   });
 
   it('edits a job and saves a new version (PUT)', async () => {
@@ -169,8 +169,8 @@ describe('jobs feature module', () => {
     const sql = await screen.findByDisplayValue('select 2');
     fireEvent.change(sql, { target: { value: 'select 42' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save as new version' }));
-    await waitFor(() => expect(posted('/api/v1/jobs/j1')).toHaveLength(1));
-    expect(posted('/api/v1/jobs/j1')[0].body).toMatchObject({ statements: [{ kind: 'sql', sql: 'select 42' }] });
+    await waitFor(() => expect(posted('/api/v1/jobs/jobs/j1')).toHaveLength(1));
+    expect(posted('/api/v1/jobs/jobs/j1')[0].body).toMatchObject({ statements: [{ kind: 'sql', sql: 'select 42' }] });
   });
 
   it('rolls back from the versions drawer after confirmation', async () => {
@@ -182,8 +182,8 @@ describe('jobs feature module', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Roll back to v1' }));
     const dialog = await screen.findByRole('dialog', { name: 'Roll back orders_daily to v1?' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Roll back' }));
-    await waitFor(() => expect(posted('/api/v1/jobs/j1/rollback')).toHaveLength(1));
-    expect(posted('/api/v1/jobs/j1/rollback')[0].body).toEqual({ version: 1 });
+    await waitFor(() => expect(posted('/api/v1/jobs/jobs/j1/rollback')).toHaveLength(1));
+    expect(posted('/api/v1/jobs/jobs/j1/rollback')[0].body).toEqual({ version: 1 });
   });
 
   it('runs a job now and opens the run detail', async () => {
@@ -194,7 +194,7 @@ describe('jobs feature module', () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Run now' }));
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/workflows/jobs/runs/r1'));
-    expect(posted('/api/v1/jobs/j1/run')[0].body).toEqual({ params: {} });
+    expect(posted('/api/v1/jobs/jobs/j1/run')[0].body).toEqual({ params: {} });
   });
 
   it('shows the run detail with statement timeline, query links and errors', async () => {
@@ -211,6 +211,6 @@ describe('jobs feature module', () => {
   it('lists runs across jobs', async () => {
     renderAt('/workflows/jobs/runs');
     expect(await screen.findByText('orders_daily')).toBeInTheDocument();
-    expect(calls.some((c) => c.path.startsWith('/api/v1/runs'))).toBe(true);
+    expect(calls.some((c) => c.path.startsWith('/api/v1/jobs/runs'))).toBe(true);
   });
 });
