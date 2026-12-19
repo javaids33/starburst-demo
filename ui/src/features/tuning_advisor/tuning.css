@@ -1,0 +1,32 @@
+.tuning-sql {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-sunken);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.tuning-evidence {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.tuning-evidence th,
+.tuning-evidence td {
+  text-align: left;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.tuning-section {
+  margin: 14px 0 6px;
+  font-weight: 600;
+}
+.tuning-error {
+  color: var(--danger);
+  margin: 8px 0;
+}
