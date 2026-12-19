@@ -166,7 +166,14 @@ class Api:
         rid = self.rec.next_request_id()
         headers = {"X-Console-User": user or self.user, "X-Request-Id": rid, **kw.pop("headers", {})}
         t0 = time.perf_counter()
-        resp = self.client.request(method, path, headers=headers, **kw)
+        try:
+            resp = self.client.request(method, path, headers=headers, **kw)
+        except httpx.RemoteProtocolError:
+            # uvicorn closes idle keep-alive connections after 5s; a poll every 5s can race that close and reuse a
+            # dead socket. Retry idempotent requests once on a fresh connection.
+            if method.upper() not in ("GET", "HEAD", "PUT", "DELETE"):
+                raise
+            resp = self.client.request(method, path, headers=headers, **kw)
         rid_back = resp.headers.get("x-request-id", rid)
         self.rec.request_ids.append(rid_back)
         self.rec.calls.append({
