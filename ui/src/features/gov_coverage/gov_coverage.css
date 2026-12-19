@@ -1,0 +1,17 @@
+.gov-coverage-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.gov-coverage-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+.gov-coverage-note {
+  color: var(--text-muted);
+  font-size: 12px;
+}
