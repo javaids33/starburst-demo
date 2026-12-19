@@ -1,0 +1,71 @@
+# Optional trino-gateway workload router (profile: gateway, requires profile prod). Paths are relative to deploy/.
+#   scripts/sk.sh up --profile prod --profile gateway
+#   gateway          trinodb/trino-gateway:17 on host ${GATEWAY_PORT:-8090}; own Postgres schema `gateway`
+#   backends         trino (routingGroup adhoc), trino-prod (routingGroup dashboards)
+#   routing rules    generated from workload_classifier_rules: POST /api/v1/gateway_router/sync-rules
+# Clients connect to :8090. Source superset*/tableau*/... or client tag prod -> trino-prod; everything else -> trino.
+# The `api`, `trino` and `trino-prod` overrides below only add a named volume / env var / conf.d fragment
+# (harmless with the profile off, but trino and trino-prod need a restart once to pick up process-forwarded).
+services:
+  trino:
+    volumes:
+      - ./gateway/trino-forwarded.properties:/etc/trino/conf.d/gateway.properties:ro
+
+  trino-prod:
+    volumes:
+      - ./gateway/trino-forwarded.properties:/etc/trino/conf.d/gateway.properties:ro
+
+  api:
+    volumes:
+      - gateway-rules:/gateway-rules
+    environment:
+      STARKEY_GATEWAY_URL: http://gateway:8080
+      STARKEY_GATEWAY_RULES_FILE: /gateway-rules/routing_rules.yml
+
+  gateway-init:
+    profiles: ["gateway"]
+    image: postgres:17
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PGPASSWORD: starkey
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        psql -h postgres -U starkey -d starkey -c 'CREATE SCHEMA IF NOT EXISTS gateway'
+        [ -f /gateway-rules/routing_rules.yml ] || cp /seed/routing_rules.default.yml /gateway-rules/routing_rules.yml
+        chmod -R a+rwX /gateway-rules
+        echo "gateway init done"
+    volumes:
+      - gateway-rules:/gateway-rules
+      - ./gateway/routing_rules.default.yml:/seed/routing_rules.default.yml:ro
+    restart: "no"
+
+  gateway:
+    profiles: ["gateway"]
+    image: trinodb/trino-gateway:17
+    depends_on:
+      gateway-init: { condition: service_completed_successfully }
+    volumes:
+      - ./gateway/config.yaml:/etc/trino-gateway/config.yaml:ro
+      - gateway-rules:/gateway-rules
+    ports: ["${GATEWAY_PORT:-8090}:8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "/usr/lib/trino-gateway/bin/health-check || exit 1"]
+      interval: 5s
+      retries: 40
+      start_period: 20s
+
+  gateway-register:
+    profiles: ["gateway"]
+    image: curlimages/curl:8.10.1
+    depends_on:
+      gateway: { condition: service_healthy }
+    entrypoint: ["/bin/sh", "/gateway/register.sh"]
+    volumes:
+      - ./gateway/register.sh:/gateway/register.sh:ro
+    restart: "no"
+
+volumes:
+  gateway-rules:
