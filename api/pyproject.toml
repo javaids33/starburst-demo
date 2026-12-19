@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "starkey-api"
+version = "0.1.0"
+description = "Starkey control plane (FastAPI)"
+requires-python = ">=3.12"
+# Dependency SUPERSET: features never edit this file. Extra per-feature deps go in
+# starkey_api/features/<id>/requirements.txt (installed by the Dockerfile).
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "httpx>=0.27",
+    "psycopg[binary,pool]>=3.2",
+    "pydantic-settings>=2.4",
+    "sqlglot>=25",
+    "croniter>=2.0",
+    "cryptography>=42",
+    "pyyaml>=6.0",
+    "aiosmtplib>=3.0",
+    "boto3>=1.34",
+    "python-multipart>=0.0.9",
+    "tzdata>=2024.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.6",
+]
+
+# Auto-loads the Starkey pytest plugin (markers, pg_db fixture, integration auto-skip).
+[project.entry-points.pytest11]
+starkey = "starkey_api.testing.pytest_plugin"
+
+[tool.setuptools.packages.find]
+include = ["starkey_api*"]
+
+[tool.setuptools.package-data]
+"*" = ["*.sql", "migrations/*.sql", "*.json", "fixtures/*", "fixtures/**/*", "*.yaml", "*.txt"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests", "tests_trino", "tests_events", "starkey_api/features"]
+addopts = "--import-mode=importlib"
+markers = [
+    "integration: needs the running stack (auto-skipped when the API on :8700 is down)",
+    "pg_features(*ids): feature ids whose migrations the pg_db fixture applies",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "ASYNC"]
+ignore = ["B008", "ASYNC109"]  # B008: FastAPI Depends defaults; ASYNC109: timeout params are part of the contract
