@@ -1,0 +1,19 @@
+/* Workflow workbench styles. Theme variables only. */
+.wf-page { display: flex; flex-direction: column; gap: 8px; }
+.wf-muted { color: var(--text-muted); font-size: 12px; }
+.wf-meta { display: flex; gap: 12px; flex-wrap: wrap; }
+.wf-meta label, .wf-inspector label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-muted); }
+.wf-editor { display: grid; grid-template-columns: 200px 1fr 240px; gap: 8px; align-items: start; }
+.wf-editor.wf-run { grid-template-columns: 1fr 300px; }
+.wf-palette, .wf-inspector { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elev); padding: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; min-height: 120px; }
+.wf-palette h3, .wf-inspector h3, .wf-inspector h4, .wf-suggest h3 { margin: 0; font-size: 13px; color: var(--text); }
+.wf-palette ul, .wf-inspector ul, .wf-suggest ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.wf-palette li, .wf-inspector li, .wf-suggest li { display: flex; align-items: center; justify-content: space-between; gap: 6px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-sunken); padding: 3px 6px; }
+.wf-palette li[draggable="true"] { cursor: grab; }
+.wf-canvas { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-sunken); min-height: 460px; }
+.wf-drop-hint { display: flex; align-items: center; justify-content: center; height: 460px; color: var(--text-muted); }
+.wf-check { flex-direction: row !important; align-items: center; gap: 6px !important; color: var(--text) !important; }
+.wf-note { background: var(--bg-sunken); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 10px; color: var(--text-muted); font-size: 12px; }
+.wf-error { background: var(--bg-sunken); border: 1px solid var(--danger); color: var(--danger); border-radius: var(--radius); padding: 6px 10px; font-size: 12px; white-space: pre-wrap; margin: 0; }
+.wf-suggest { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+@media (max-width: 900px) { .wf-editor, .wf-editor.wf-run { grid-template-columns: 1fr; } }
