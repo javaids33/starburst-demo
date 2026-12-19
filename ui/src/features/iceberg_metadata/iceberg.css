@@ -1,0 +1,15 @@
+.sk-iceberg-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.sk-iceberg-diff {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.sk-iceberg-diff h4 {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
