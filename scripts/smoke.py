@@ -109,7 +109,7 @@ def check_iceberg_snapshots(api: httpx.Client, state: dict) -> str:
         raise Skip("skipped: query step failed")
     r = api.post(
         "/api/v1/query",
-        json={"sql": "SELECT * FROM iceberg.demo.t$snapshots", "client_tags": [state["tag"]], "max_rows": 10},
+        json={"sql": 'SELECT * FROM iceberg.demo."t$snapshots"', "client_tags": [state["tag"]], "max_rows": 10},
     )
     expect(r.status_code == 200, f"POST /query HTTP {r.status_code}: {_short(r.text)}")
     body = r.json()

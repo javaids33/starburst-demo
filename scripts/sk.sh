@@ -22,7 +22,7 @@ lint_services() {
 wait_http() { # url, label, tries
   local i
   for ((i = 0; i < ${3:-60}; i++)); do
-    curl -fsS -o /dev/null "$1" 2>/dev/null && return 0
+    curl -fsS "$1" >/dev/null 2>&1 && return 0
     sleep 2
   done
   echo "timeout waiting for $2 ($1)" >&2
@@ -64,9 +64,13 @@ case "$cmd" in
     wait_http "$TRINO/v1/info" trino 90
     wait_http "$API/api/v1/health" api 90
     py="${PYTHON:-python}"
-    for s in scripts/seed/*.py; do
+    # warehouse before graph (graph views read the raw tables); helpers (common, reset) and demo_config are not seeders
+    seeders=(scripts/seed/seed_warehouse.py scripts/seed/seed_graph.py)
+    for s in scripts/seed/seed_*.py; do
+      case " ${seeders[*]} " in *" $s "*) ;; *) [ -e "$s" ] && seeders+=("$s") ;; esac
+    done
+    for s in "${seeders[@]}"; do
       [ -e "$s" ] || continue
-      [ "$(basename "$s")" = "demo_config.py" ] && continue
       echo "== seed: $s"; "$py" "$s"
     done
     if [ "$demo" = 1 ] && [ -f scripts/seed/demo_config.py ]; then

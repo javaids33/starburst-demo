@@ -8,7 +8,7 @@ API="${SK_API_URL:-http://localhost:8700}"
 TRINO_CONTAINER="${SK_TRINO_CONTAINER:-starkey-trino-1}"
 PW="${TRINO_READER_PASSWORD:-trino_reader}"
 for i in $(seq 1 60); do
-  curl -fsS -o /dev/null "$API/api/v1/health" 2>/dev/null && break
+  curl -fsS "$API/api/v1/health" >/dev/null 2>&1 && break
   [ "$i" = 60 ] && { echo "api not healthy" >&2; exit 1; }
   sleep 2
 done
