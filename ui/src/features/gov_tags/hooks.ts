@@ -69,6 +69,7 @@ export function useEffective(fqn: string) {
   return useQuery({
     queryKey: keys.effective(fqn),
     queryFn: () => api.get<Effective>(objectPath(fqn, 'effective')),
+    enabled: !!fqn,
     staleTime: 30_000,
     retry: false,
   });

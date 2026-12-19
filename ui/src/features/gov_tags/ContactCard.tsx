@@ -6,7 +6,8 @@ const LABEL: Record<string, string> = { owner: 'Owner', team: 'Team', oncall: 'O
 
 /** Compact contact card for the table sidebar slot. */
 export function ContactCard(props: Record<string, unknown>) {
-  const table = (props.table ?? props) as Partial<TableRef>;
+  // table.sidebar passes {catalog, schema, table: <name>, connector}; table.tab-style callers pass {table: TableRef}
+  const table = (props.table && typeof props.table === 'object' ? props.table : props) as Partial<TableRef>;
   const ok = !!(table.catalog && table.schema && table.table);
   const fqn = ok ? tableFqn(table as TableRef) : '';
   const { data } = useEffective(fqn);

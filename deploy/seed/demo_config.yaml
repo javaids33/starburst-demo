@@ -27,26 +27,26 @@ contacts:
     oncall: finance-oncall@example.com
     support_channel: "#finance"
 
-# PII tags on customer columns (gov_tags object tags, 4-part column fqns, key pii, value true).
+# PII tags on customer columns (gov_tags object tags, 4-part column fqns, key sensitivity, value pii: the key gov_tags_sensitive_columns reads).
 tags:
   - fqn: iceberg.tpch_raw.customer.name
-    key: pii
-    value: "true"
+    key: sensitivity
+    value: pii
   - fqn: iceberg.tpch_raw.customer.phone
-    key: pii
-    value: "true"
+    key: sensitivity
+    value: pii
   - fqn: iceberg.tpch_raw.customer.address
-    key: pii
-    value: "true"
+    key: sensitivity
+    value: pii
   - fqn: iceberg.tpcds_raw.customer.c_first_name
-    key: pii
-    value: "true"
+    key: sensitivity
+    value: pii
   - fqn: iceberg.tpcds_raw.customer.c_last_name
-    key: pii
-    value: "true"
+    key: sensitivity
+    value: pii
   - fqn: iceberg.tpcds_raw.customer.c_email_address
-    key: pii
-    value: "true"
+    key: sensitivity
+    value: pii
 
 # Notification channels (notify). One webhook and one email channel per team.
 # The webhook host must be in STARKEY_WEBHOOK_ALLOWLIST for delivery (see report).
