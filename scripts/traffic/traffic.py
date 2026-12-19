@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ruff: noqa: E402
-"""Starkey synthetic traffic: live Trino load, mart refreshes, scenarios and 30-day event backfill.
+"""Trino Console synthetic traffic: live Trino load, mart refreshes, scenarios and 30-day event backfill.
 
 Usage (from the repo root; needs httpx + pyyaml):
     python scripts/traffic/traffic.py --duration 60 --qps 2 --seed 7        # live traffic
@@ -41,7 +41,7 @@ from trafficcfg import (
     write_teams_json,
 )
 
-INTERNAL = Identity("seed", "platform", "starkey-internal", "starkey", "setup")
+INTERNAL = Identity("seed", "platform", "console-internal", "console", "setup")
 DBT = Identity("dan.pipe", "data-eng", "dbt", "dbt", "marts_refresh")
 
 

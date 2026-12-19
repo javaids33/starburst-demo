@@ -1,7 +1,7 @@
 """Unit tests (no Trino needed) and integration tests (shared stack) for the demo seeders.
 
 Run unit tests:        python -m pytest -q -m "not integration"   (from scripts/seed/tests or with this path)
-Run integration tests: python -m pytest -q -m integration         (needs starkey-trino-1 up)
+Run integration tests: python -m pytest -q -m integration         (needs trino-console-trino-1 up)
 """
 
 from __future__ import annotations
@@ -91,7 +91,7 @@ def test_trino_client_follows_nexturi_and_sends_seed_identity():
     assert res.columns == ["n"]
     assert res.rows == [[1], [2], [3]]
     assert seen_headers[0]["x-trino-user"] == "seed"
-    assert seen_headers[0]["x-trino-source"] == "starkey-internal"
+    assert seen_headers[0]["x-trino-source"] == "console-internal"
 
 
 def test_trino_client_raises_on_query_error():

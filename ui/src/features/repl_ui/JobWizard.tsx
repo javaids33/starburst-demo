@@ -18,7 +18,7 @@ function useColumns(table: string): string[] {
     let live = true;
     runSql(
       `SELECT column_name FROM "${c}".information_schema.columns WHERE table_schema = ${lit(s)} AND table_name = ${lit(t)} ORDER BY ordinal_position`,
-      { source: 'starkey-ui', maxRows: 1000 },
+      { source: 'console-ui', maxRows: 1000 },
     )
       .then((r) => live && setCols(r.rows.map((x) => String(x[0]).toLowerCase())))
       .catch(() => live && setCols([]));

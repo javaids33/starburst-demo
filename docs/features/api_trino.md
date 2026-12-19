@@ -14,13 +14,13 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/core/trino.py`
-- `api/starkey_api/core/sqlsafe.py`
-- `api/starkey_api/core/tags.py`
-- `api/starkey_api/core/timeparse.py`
-- `api/starkey_api/core/comments.py`
-- `api/starkey_api/core/query_api.py`
-- `api/starkey_api/testing/trino.py`
+- `api/console_api/core/trino.py`
+- `api/console_api/core/sqlsafe.py`
+- `api/console_api/core/tags.py`
+- `api/console_api/core/timeparse.py`
+- `api/console_api/core/comments.py`
+- `api/console_api/core/query_api.py`
+- `api/console_api/testing/trino.py`
 - `api/tests_trino/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
@@ -28,7 +28,7 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 [api_core.md](api_core.md), [api_trino.md](api_trino.md), [api_events.md](api_events.md), [ui_shell.md](ui_shell.md) and [ui_components.md](ui_components.md).
 
 ## Goal
-The only path from Starkey to Trino, the interactive query API, and the pure SQL helpers every feature uses.
+The only path from Trino Console to Trino, the interactive query API, and the pure SQL helpers every feature uses.
 Runs in parallel with api_core/api_events against the frozen contracts in docs/features/api_core.md.
 Put tests in api/tests_trino/ (api_core owns api/tests/); pytest collects both.
 
@@ -36,9 +36,9 @@ Put tests in api/tests_trino/ (api_core owns api/tests/); pytest collects both.
 Dataclasses Column(name, type); TrinoError(message, error_name, error_type, error_code, line, column);
 QueryResult(query_id, state, columns, rows, error, stats, next_token, update_type, set_session: dict, reset_session: list).
 `TrinoClient(base_url)`; `get_trino(base_url=None)` cached factory (default http://{trino_host}:{trino_port}).
-`execute(sql, *, user=None, source='starkey', catalog=None, schema=None, client_tags=None, session=None, max_rows=None, timeout_s=None)`:
+`execute(sql, *, user=None, source='console', catalog=None, schema=None, client_tags=None, session=None, max_rows=None, timeout_s=None)`:
 POST /v1/statement with X-Trino-User/Source/Catalog/Schema/Client-Tags (comma-joined)/Session; follow nextUri;
-cancel remainder at max_rows; on timeout cancel and return error_name STARKEY_TIMEOUT. SQL errors are returned in
+cancel remainder at max_rows; on timeout cancel and return error_name CONSOLE_TIMEOUT. SQL errors are returned in
 .error, never raised; `execute_checked()` raises TrinoQueryError. Response headers X-Trino-Set-Session /
 X-Trino-Clear-Session are surfaced in set_session/reset_session so multi-statement callers (jobs) can carry SET SESSION.
 `start(sql, ...)` waits up to 2s and returns first page + opaque next_token (server map query_id -> nextUri, 10 min TTL);
@@ -55,21 +55,21 @@ manifests, all_manifests, refs, properties, entries, metadata_log_entries.
 compares fqns produced by these helpers only.
 
 ## core/tags.py
-source conventions: 'starkey-<feature_id>' for work on behalf of users/jobs; 'starkey-internal' for crawls and probes.
-`starkey_tags(feature_id, **kv)` -> ['starkey', 'feature:<id>', 'k:v', ...] (job:<id>, run:<id>, dag:<id>, check:<id>, mv:<id>);
+source conventions: 'console-<feature_id>' for work on behalf of users/jobs; 'console-internal' for crawls and probes.
+`console_tags(feature_id, **kv)` -> ['console', 'feature:<id>', 'k:v', ...] (job:<id>, run:<id>, dag:<id>, check:<id>, mv:<id>);
 `parse_tags(list)` -> dict. Recognised external tags: team:<name>, app:<name>, job:<name>, prod.
 
 ## core/timeparse.py
 parse_since('1h'|'24h'|'7d'|'30d'|ISO) -> aware datetime.
 
 ## core/comments.py (single COMMENT tail format, FROZEN)
-Tail = ` [starkey:{json}]` at the end of a comment, JSON with sorted keys. `split_tail(comment)` -> (human_text, dict);
+Tail = ` [console:{json}]` at the end of a comment, JSON with sorted keys. `split_tail(comment)` -> (human_text, dict);
 `merge_tail(comment, patch: dict, remove=())` -> new comment (human text preserved; None-valued keys removed);
 `strip_tail(comment)`. Used by managed_mv (keys mv, last_refreshed), freshness (last_refreshed), gov_comment_sync
 (owner, team, sensitivity, ...), bundle providers (strip).
 
 ## core/query_api.py (router mounted at /api/v1)
-POST /query {sql, catalog?, schema?, source? (default starkey-ui), client_tags?, session?, max_rows? (1000, max 10000), env?}
+POST /query {sql, catalog?, schema?, source? (default console-ui), client_tags?, session?, max_rows? (1000, max 10000), env?}
 -> {query_id, state, columns:[{name,type}], rows, next_token, stats:{elapsed_ms, rows}, error: null|{message, error_name, error_type, line, column}}.
 Runs as current_user. SQL error = HTTP 200 with error. env other than settings.env resolves its URL via registry
 service environments.trino_url(env) -> 400 if unavailable.
@@ -80,10 +80,10 @@ FakeTrino.when(regex, columns, rows | error) records `.calls` (sql, user, source
 
 ## Acceptance
 - [ ] POST /query 'SELECT 1 a' -> rows [[1]]; tpch.sf1.orders max_rows=100 pages via next_token; cancel on tpch.sf100.lineitem works.
-- [ ] A syntax error returns error.line/column; timeout returns STARKEY_TIMEOUT and the query is cancelled in Trino.
+- [ ] A syntax error returns error.line/column; timeout returns CONSOLE_TIMEOUT and the query is cancelled in Trino.
 - [ ] SET SESSION in one execute surfaces set_session.
 - [ ] fqn('Iceberg','Demo','T') == 'iceberg.demo.t'; strip_meta_suffix('t$snapshots') == ('t','snapshots').
-- [ ] merge_tail('Orders [starkey:{"mv":true}]', {'owner':'a'}) keeps text and both keys; round trip is stable.
+- [ ] merge_tail('Orders [console:{"mv":true}]', {'owner':'a'}) keeps text and both keys; round trip is stable.
 - [ ] sql_literal escapes o'brien; validate_ident rejects `a;b` and `a"b`.
 
 ## Tests

@@ -2,7 +2,7 @@
 """Idempotent demo configuration seeder.
 
 Reads deploy/seed/demo_config.yaml and applies it over the control-plane HTTP API
-(X-Starkey-User: admin). Every item is matched on its natural key; missing items are
+(X-Console-User: admin). Every item is matched on its natural key; missing items are
 created, drifted items are updated, and everything else is left untouched, so a second
 run makes no changes.
 
@@ -60,7 +60,7 @@ class Api:
             headers={
                 "Content-Type": "application/json",
                 "Accept": "application/json",
-                "X-Starkey-User": self.user,
+                "X-Console-User": self.user,
             },
         )
         try:
@@ -521,7 +521,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     p.add_argument("--api", help="API base url (default from config)")
-    p.add_argument("--user", help="X-Starkey-User value (default from config, admin)")
+    p.add_argument("--user", help="X-Console-User value (default from config, admin)")
     p.add_argument(
         "--dry-run",
         action="store_true",

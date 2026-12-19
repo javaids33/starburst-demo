@@ -1,6 +1,6 @@
 import pytest
 
-from starkey_api.core.sqlsafe import (
+from console_api.core.sqlsafe import (
     fqn,
     meta_table,
     parse_fqn,

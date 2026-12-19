@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/catalog_rollout/`
+- `api/console_api/features/catalog_rollout/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
 canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feature detection, tests, worktrees). Shared contracts are frozen in

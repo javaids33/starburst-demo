@@ -58,7 +58,7 @@ export function MonacoSql({ value, onChange, onRun, markers, height = 240, readO
     const sev = { error: monaco.MarkerSeverity.Error, warning: monaco.MarkerSeverity.Warning, info: monaco.MarkerSeverity.Info };
     monaco.editor.setModelMarkers(
       model,
-      'starkey',
+      'console',
       (markers ?? []).map((m) => ({
         startLineNumber: m.startLine,
         startColumn: m.startColumn,

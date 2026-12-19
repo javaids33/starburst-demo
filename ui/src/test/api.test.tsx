@@ -20,12 +20,12 @@ describe('api', () => {
   });
 
   it('sends base path, params, user header and JSON body', async () => {
-    localStorage.setItem('starkey.user', 'alice');
+    localStorage.setItem('console.user', 'alice');
     const f = mockFetch({ '/api/v1/x': { ok: true } });
     await api.post('/x', { a: 1 }, { q: 'z', skip: undefined });
     const [u, init] = f.mock.calls[0];
     expect(u).toBe('/api/v1/x?q=z');
-    expect((init!.headers as Record<string, string>)['X-Starkey-User']).toBe('alice');
+    expect((init!.headers as Record<string, string>)['X-Console-User']).toBe('alice');
     expect(init!.body).toBe('{"a":1}');
   });
 
@@ -58,7 +58,7 @@ describe('trino', () => {
   it('pages through results until maxRows and merges session providers', async () => {
     resetExtensions();
     registerSessionProvider('p', () => ({ a: '1', b: '1' }));
-    localStorage.setItem('starkey.env', 'dev');
+    localStorage.setItem('console.env', 'dev');
     const pages = [
       { query_id: 'q1', state: 'RUNNING', columns: [{ name: 'n', type: 'integer' }], rows: [[1], [2]], next_token: 't1', error: null },
       { query_id: 'q1', state: 'FINISHED', columns: [], rows: [[3], [4]], next_token: 't2', error: null },
@@ -67,12 +67,12 @@ describe('trino', () => {
       '/api/v1/query/q1/results': () => pages[1],
       '/api/v1/query': () => pages[0],
     });
-    const r = await runSql('select n', { maxRows: 3, session: { b: '2' }, source: 'starkey-x', clientTags: ['t'] });
+    const r = await runSql('select n', { maxRows: 3, session: { b: '2' }, source: 'console-x', clientTags: ['t'] });
     expect(r.rows).toEqual([[1], [2], [3]]);
     expect(r.columns).toEqual([{ name: 'n', type: 'integer' }]);
     expect(r.queryId).toBe('q1');
     const body = JSON.parse(f.mock.calls[0][1]!.body as string);
-    expect(body).toMatchObject({ sql: 'select n', max_rows: 3, env: 'dev', session: { a: '1', b: '2' }, source: 'starkey-x', client_tags: ['t'] });
+    expect(body).toMatchObject({ sql: 'select n', max_rows: 3, env: 'dev', session: { a: '1', b: '2' }, source: 'console-x', client_tags: ['t'] });
     expect(String(f.mock.calls[1][0])).toContain('token=t1');
     resetExtensions();
   });

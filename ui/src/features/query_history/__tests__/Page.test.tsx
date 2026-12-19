@@ -11,7 +11,7 @@ const events = {
       end_time: '2026-12-18T10:00:00Z',
       state: 'FAILED',
       user_name: 'alice',
-      source: 'starkey-ui',
+      source: 'console-ui',
       query_type: 'SELECT',
       wall_s: 1.5,
       cpu_s: 0.5,
@@ -27,7 +27,7 @@ const summary = {
   counts_by_state: { FINISHED: 3, FAILED: 1 },
   by_source: [],
   by_user: [],
-  top_slowest: [{ query_id: 'q1', user_name: 'alice', source: 'starkey-ui', state: 'FAILED', wall_s: 1.5, end_time: null, sql: 'select 1' }],
+  top_slowest: [{ query_id: 'q1', user_name: 'alice', source: 'console-ui', state: 'FAILED', wall_s: 1.5, end_time: null, sql: 'select 1' }],
   top_errors: [],
 };
 const errors = {

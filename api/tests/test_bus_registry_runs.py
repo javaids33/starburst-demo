@@ -8,10 +8,10 @@ from datetime import UTC, datetime
 
 import pytest
 
-from starkey_api.core import runs
-from starkey_api.core.bus import EventBus
-from starkey_api.core.registry import Registry
-from starkey_api.testing import assert_run_finished_once, make_ctx
+from console_api.core import runs
+from console_api.core.bus import EventBus
+from console_api.core.registry import Registry
+from console_api.testing import assert_run_finished_once, make_ctx
 
 # ---------------------------------------------------------------- bus
 
@@ -45,7 +45,7 @@ async def test_full_queue_drops_instead_of_blocking(caplog):
     bus = EventBus(queue_size=3)
     slow = bus.subscribe("query.completed")
     fast = bus.subscribe("query.completed", maxsize=100)
-    caplog.set_level(logging.WARNING, logger="starkey.bus")
+    caplog.set_level(logging.WARNING, logger="console.bus")
     loop = asyncio.get_running_loop()
     t0 = loop.time()
     for i in range(10):
@@ -73,7 +73,7 @@ async def test_on_decorator_handlers_and_errors(caplog):
         seen.append(evt["n"] * 100)
 
     await bus.start()
-    caplog.set_level(logging.ERROR, logger="starkey.bus")
+    caplog.set_level(logging.ERROR, logger="console.bus")
     for n in (1, 2):
         bus.publish("schedule.fired", {"n": n})
     for _ in range(50):

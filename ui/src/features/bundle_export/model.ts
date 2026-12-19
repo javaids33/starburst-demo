@@ -88,12 +88,12 @@ export function useFilePreview(id: string | null, path: string | null) {
 export async function downloadBundle(id: string): Promise<void> {
   const headers: Record<string, string> = {};
   const user = getUser();
-  if (user) headers['X-Starkey-User'] = user;
+  if (user) headers['X-Console-User'] = user;
   const res = await fetch(`${BASE}/bundle_export/exports/${encodeURIComponent(id)}/download`, { headers });
   if (!res.ok) throw new Error(`download failed: ${res.status}`);
   const blob = await res.blob();
   const cd = res.headers.get('Content-Disposition') ?? '';
-  const name = /filename="([^"]+)"/.exec(cd)?.[1] ?? `${id}.skbundle`;
+  const name = /filename="([^"]+)"/.exec(cd)?.[1] ?? `${id}.tcbundle`;
   const href = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = href;

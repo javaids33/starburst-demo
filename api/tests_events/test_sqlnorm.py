@@ -1,6 +1,6 @@
 import pytest
 
-from starkey_api.core.sqlnorm import fingerprint, normalize_sql, plan_hash
+from console_api.core.sqlnorm import fingerprint, normalize_sql, plan_hash
 
 
 @pytest.mark.parametrize(

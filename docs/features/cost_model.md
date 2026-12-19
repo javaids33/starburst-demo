@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/cost_model/`
+- `api/console_api/features/cost_model/`
 - `ui/src/features/cost_model/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,

@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/subscriptions/`
+- `api/console_api/features/subscriptions/`
 - `ui/src/features/subscriptions/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,

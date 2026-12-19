@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/bundle_export/`
+- `api/console_api/features/bundle_export/`
 - `ui/src/features/bundle_export/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
@@ -22,9 +22,9 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 [api_core.md](api_core.md), [api_trino.md](api_trino.md), [api_events.md](api_events.md), [ui_shell.md](ui_shell.md) and [ui_components.md](ui_components.md).
 
 ## Format (producer contract for bundle_import and bundle_tools)
-.skbundle zip: manifest.json {format_version: 1, source_env, created_at, trino_version, selection, providers:[{id, order}],
+.tcbundle zip: manifest.json {format_version: 1, source_env, created_at, trino_version, selection, providers:[{id, order}],
 files:[{path, sha256, size}], required_secrets:[ref], signature (hmac-sha256 hex over the canonical manifest without signature, or null)} + files under '<provider>/'.
-Deterministic (sorted paths, LF, sorted-key JSON indent 2). Key env STARKEY_BUNDLE_KEY.
+Deterministic (sorted paths, LF, sorted-key JSON indent 2). Key env CONSOLE_BUNDLE_KEY.
 ## Built-in providers (registered here)
 'schemas' (20) CREATE SCHEMA IF NOT EXISTS; 'ddl' (30) ddl/<c>/<s>/<obj>.sql from SHOW CREATE TABLE/VIEW, location stripped, excluding
 objects in managed_mv.managed_fqns() and stripping comment tails; never data; 'comments' (35) COMMENT ON from table_comments/columns with

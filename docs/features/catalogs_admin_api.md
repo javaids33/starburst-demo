@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/catalogs_admin/`
+- `api/console_api/features/catalogs_admin/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
 canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feature detection, tests, worktrees). Shared contracts are frozen in
@@ -22,10 +22,10 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 
 ## Facts (Trino 484)
 No ALTER CATALOG SET PROPERTIES / CREATE OR REPLACE CATALOG / SHOW CREATE CATALOG: an edit is DROP + CREATE (brief outage).
-${ENV:X} fails unless X is set in the Trino container, and Starkey cannot change a running container's env.
+${ENV:X} fails unless X is set in the Trino container, and Trino Console cannot change a running container's env.
 
 ## Secrets policy (FROZEN)
-Starkey-managed catalogs are created with LITERAL values; secrets are decrypted at apply time. The dynamic catalog store
+Trino Console-managed catalogs are created with LITERAL values; secrets are decrypted at apply time. The dynamic catalog store
 (trino-catalog volume) therefore holds plaintext credentials -- documented in the UI and docs. ${ENV:} values are only kept for
 pre-existing static catalogs. Bundles never carry secrets: export emits {"$secret_ref": "catalogs.<name>.<key>"} and lists
 them; bundle_import asks the operator for values and stores them with service store_secret(ref, value).

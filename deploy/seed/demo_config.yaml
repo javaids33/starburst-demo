@@ -5,7 +5,7 @@
 # Each section runs only when its feature is installed (GET /api/v1/features reports status ok).
 
 api_url: http://localhost:8700
-user: admin                      # sent as X-Starkey-User; must be an admin (STARKEY_ADMINS)
+user: admin                      # sent as X-Console-User; must be an admin (CONSOLE_ADMINS)
 
 teams_file: deploy/seed/teams.json   # teams (budgets, oncall), members and client_info_group mappings
 
@@ -49,7 +49,7 @@ tags:
     value: pii
 
 # Notification channels (notify). One webhook and one email channel per team.
-# The webhook host must be in STARKEY_WEBHOOK_ALLOWLIST for delivery (see report).
+# The webhook host must be in CONSOLE_WEBHOOK_ALLOWLIST for delivery (see report).
 notify:
   webhook_base: http://webhook-sink:8099/hook   # channel url = <webhook_base>/<team>
   email_recipients_from: oncall                 # email channel recipients = [team oncall]

@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/quality_checks/`
+- `api/console_api/features/quality_checks/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
 canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feature detection, tests, worktrees). Shared contracts are frozen in
@@ -28,8 +28,8 @@ View quality_checks_summary(fqn, checks, last_status, pass_rate_30d, failing).
 
 ## Execution
 Templates compile to SQL returning one number (null_pct_max 100.0*count_if(col IS NULL)/count(*); unique count(*)-count(DISTINCT col); ...);
-custom_sql passes on zero rows or first cell true/0; optional TABLESAMPLE BERNOULLI(p). Source 'starkey-quality_checks',
-tags starkey_tags('quality_checks', check=id, run=run_id), timeout 300s, concurrency 3.
+custom_sql passes on zero rows or first cell true/0; optional TABLESAMPLE BERNOULLI(p). Source 'console-quality_checks',
+tags console_tags('quality_checks', check=id, run=run_id), timeout 300s, concurrency 3.
 schedule_target 'check' returns run_id and ALWAYS calls core.runs.finish(target_type='check', state succeeded on pass,
 failed on fail/error, outputs=[]). Watermark consumer 'quality_checks' on writes: output_table == fqn triggers trigger_on_write checks.
 Fail -> incidents.open(kind='quality_fail', fqn, dedup 'check:<id>'); pass resolves. Service 'quality_checks': create(spec).

@@ -26,7 +26,7 @@ The default landing page (section Query, path 'query'). Uses the query_editor_ap
 ## Layout
 - Left: lazy tree catalogs > schemas > tables > columns (runSql on system.metadata.catalogs / information_schema, 60s cache);
   double-click inserts the fqn.
-- Centre: MonacoSql, multiple tabs persisted to localStorage 'starkey.editor.tabs'; catalog/schema pickers.
+- Centre: MonacoSql, multiple tabs persisted to localStorage 'console.editor.tabs'; catalog/schema pickers.
   Toolbar: Run (Ctrl+Enter: selection or the statement under the cursor; split on ';' outside quotes/comments), Run all,
   Cancel, Format (sql-formatter), Explain, Explain analyze, then getEditorActions() buttons with
   ctx {sql, selection, catalog, schema, setMarkers, openPanel, insertText} (sql_lint 'Validate', code_snippets 'Get code',
@@ -34,7 +34,7 @@ The default landing page (section Query, path 'query'). Uses the query_editor_ap
 - Bottom tabs: Results (DataTable, Load more via results?token, row count, elapsed, CSV), Stats (/query/{id}/info + link
   /insights/queries/{id}), Messages (error with Monaco marker at line:col), Plan (EXPLAIN output), plus panels opened by actions.
 - Right drawer: History (/api/v1/query_editor/history), Saved (search, open, star, share toggle, save current tab).
-All queries: source 'starkey-editor', clientTags ['starkey','feature:query_editor'].
+All queries: source 'console-editor', clientTags ['console','feature:query_editor'].
 
 ## Autocomplete
 Monaco CompletionItemProvider, debounce 150ms. If useFeatureInstalled('autocomplete'): GET /api/v1/autocomplete/suggest?prefix&context_sql&cursor&catalog&schema.

@@ -11,7 +11,7 @@ export interface ConnInfo {
   schema: string;
   /** http for local/dev Trino, https when a password is used. */
   scheme?: 'http' | 'https';
-  /** Starkey API base for the starkey_api_curl snippet. */
+  /** Trino Console API base for the console_api_curl snippet. */
   apiBase?: string;
 }
 
@@ -31,7 +31,7 @@ export type GeneratorId =
   | 'jdbc_java'
   | 'dbt'
   | 'curl_rest'
-  | 'starkey_api_curl'
+  | 'console_api_curl'
   | 'sidecar';
 
 export interface SnippetGenerator {
@@ -153,7 +153,7 @@ export function genJdbcJava(sql: string, c: ConnInfo): GeneratedSnippet {
     'import java.sql.Statement;',
     'import java.util.Properties;',
     '',
-    'public class StarkeyQuery {',
+    'public class ConsoleQuery {',
     '    public static void main(String[] args) throws Exception {',
     `        String url = "${jdbcUrl}";`,
     '        Properties props = new Properties();',
@@ -179,14 +179,14 @@ export function genJdbcJava(sql: string, c: ConnInfo): GeneratedSnippet {
     '}',
     '',
   ].join('\n');
-  return { filename: 'StarkeyQuery.java', code };
+  return { filename: 'ConsoleQuery.java', code };
 }
 
 export function genDbt(sql: string, c: ConnInfo): GeneratedSnippet {
   const https = isHttps(c);
   const profile = [
     '# profiles.yml (dbt-trino). The profile name must match "profile:" in dbt_project.yml.',
-    'starkey:',
+    'console:',
     '  target: dev',
     '  outputs:',
     '    dev:',
@@ -218,15 +218,15 @@ export function genCurlRest(sql: string, c: ConnInfo): GeneratedSnippet {
     'set -euo pipefail',
     '',
     `TRINO_URL="${url}"`,
-    "read -r -d '' SQL <<'STARKEY_SQL' || true",
+    "read -r -d '' SQL <<'CONSOLE_SQL' || true",
     normalizeSql(sql),
-    'STARKEY_SQL',
+    'CONSOLE_SQL',
     '',
     'resp=$(curl -sS -X POST "$TRINO_URL/v1/statement" \\',
     `  -H "X-Trino-User: ${c.user}" \\`,
     `  -H "X-Trino-Catalog: ${catalogOf(c)}" \\`,
     `  -H "X-Trino-Schema: ${schemaOf(c)}" \\`,
-    '  -H "X-Trino-Source: starkey-snippet" \\',
+    '  -H "X-Trino-Source: console-snippet" \\',
     ...(https ? [`  -u "${c.user}:$TRINO_PASSWORD" \\`] : []),
     '  --data-binary "$SQL")',
     '',
@@ -243,24 +243,24 @@ export function genCurlRest(sql: string, c: ConnInfo): GeneratedSnippet {
   return { filename: 'trino_query.sh', code };
 }
 
-export function genStarkeyApiCurl(sql: string, c: ConnInfo): GeneratedSnippet {
+export function genConsoleApiCurl(sql: string, c: ConnInfo): GeneratedSnippet {
   const api = (c.apiBase ?? DEFAULT_API_BASE).replace(/\/+$/, '');
   const payload = JSON.stringify(
-    { sql: normalizeSql(sql), catalog: catalogOf(c), schema: schemaOf(c), source: 'starkey-snippet' },
+    { sql: normalizeSql(sql), catalog: catalogOf(c), schema: schemaOf(c), source: 'console-snippet' },
     null,
     2,
   );
   const code = [
-    '# Starkey control plane: runs the query through the API with your identity.',
+    '# Trino Console control plane: runs the query through the API with your identity.',
     `curl -sS -X POST "${api}/api/v1/query" \\`,
     '  -H "Content-Type: application/json" \\',
-    `  -H "X-Starkey-User: ${c.user}" \\`,
-    "  --data-binary @- <<'STARKEY_JSON'",
+    `  -H "X-Console-User: ${c.user}" \\`,
+    "  --data-binary @- <<'CONSOLE_JSON'",
     payload,
-    'STARKEY_JSON',
+    'CONSOLE_JSON',
     '',
   ].join('\n');
-  return { filename: 'starkey_query.sh', code };
+  return { filename: 'console_query.sh', code };
 }
 
 /** First table referenced after FROM, as [schema, table] when it can be read from the SQL. */
@@ -285,9 +285,9 @@ export function genSidecar(sql: string, c: ConnInfo): GeneratedSnippet {
   const query = [
     '# The app shares the sidecar network namespace in a pod, so the sidecar answers on localhost:8080.',
     '# Only read-only SQL is accepted (DuckDB dialect) against the table names given by "as:".',
-    "curl -sS -X POST localhost:8080/query -H 'Content-Type: application/json' --data-binary @- <<'STARKEY_JSON'",
+    "curl -sS -X POST localhost:8080/query -H 'Content-Type: application/json' --data-binary @- <<'CONSOLE_JSON'",
     JSON.stringify({ sql: normalizeSql(sql) }, null, 2),
-    'STARKEY_JSON',
+    'CONSOLE_JSON',
     '',
   ].join('\n');
   return { filename: 'tenant.yaml', code: tenantYaml, companions: [{ filename: 'sidecar_query.sh', code: query }] };
@@ -299,7 +299,7 @@ export const GENERATORS: SnippetGenerator[] = [
   { id: 'jdbc_java', label: 'JDBC (Java)', gen: genJdbcJava },
   { id: 'dbt', label: 'dbt', gen: genDbt },
   { id: 'curl_rest', label: 'curl (Trino REST)', gen: genCurlRest },
-  { id: 'starkey_api_curl', label: 'curl (Starkey API)', gen: genStarkeyApiCurl },
+  { id: 'console_api_curl', label: 'curl (Trino Console API)', gen: genConsoleApiCurl },
   { id: 'sidecar', label: 'Sidecar (DuckDB)', gen: genSidecar },
 ];
 

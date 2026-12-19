@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Starkey end-to-end smoke test, run by the orchestrator at each wave gate.
+"""Trino Console end-to-end smoke test, run by the orchestrator at each wave gate.
 
 Read-only and re-runnable. It adapts to whatever features are installed: the
 feature list comes from GET /api/v1/features and every installed feature's GET
@@ -12,7 +12,7 @@ Usage:
     python scripts/smoke.py --json     # machine-readable result on stdout
 
 Base URLs default to http://localhost:8700 (API) and http://localhost:3000 (UI),
-overridable with STARKEY_API_URL / STARKEY_UI_URL or --api-url / --ui-url.
+overridable with CONSOLE_API_URL / CONSOLE_UI_URL or --api-url / --ui-url.
 
 Exit status: 0 when every check passed, 1 when any check failed, 2 on usage error.
 """
@@ -135,7 +135,7 @@ def check_failed_query_error_code(api: httpx.Client, state: dict) -> str:
 
 
 def _features(api: httpx.Client) -> list[dict]:
-    r = api.get("/api/v1/features", headers={"X-Starkey-User": SMOKE_USER})
+    r = api.get("/api/v1/features", headers={"X-Console-User": SMOKE_USER})
     expect(r.status_code == 200, f"GET /api/v1/features HTTP {r.status_code}")
     body = r.json()
     return body if isinstance(body, list) else body.get("items", [])
@@ -190,7 +190,7 @@ def check_feature_routes(api: httpx.Client, state: dict) -> list[Check]:
         bad: list[str] = []
         for path in routes:
             try:
-                resp = api.get(path, headers={"X-Starkey-User": SMOKE_USER})
+                resp = api.get(path, headers={"X-Console-User": SMOKE_USER})
                 if resp.status_code >= 500:
                     bad.append(f"{path} -> {resp.status_code}")
             except httpx.HTTPError as exc:
@@ -213,7 +213,7 @@ def check_ui_root(ui: httpx.Client) -> str:
 
 
 def check_ui_features_json(ui: httpx.Client) -> str:
-    r = ui.get("/api/v1/features/", headers={"X-Starkey-User": SMOKE_USER})
+    r = ui.get("/api/v1/features/", headers={"X-Console-User": SMOKE_USER})
     expect(not (300 <= r.status_code < 400), f"GET /api/v1/features/ redirected ({r.status_code} -> {r.headers.get('location')})")
     expect(r.status_code == 200, f"GET /api/v1/features/ HTTP {r.status_code}")
     expect("application/json" in r.headers.get("content-type", ""), "GET /api/v1/features/ is not JSON")
@@ -278,12 +278,12 @@ def _print_table(checks: list[Check]) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Starkey end-to-end smoke test")
+    parser = argparse.ArgumentParser(description="Trino Console end-to-end smoke test")
     parser.add_argument("--api", action="store_true", help="run API checks only (default: API and UI)")
     parser.add_argument("--ui", action="store_true", help="run UI checks only (default: API and UI)")
     parser.add_argument("--json", action="store_true", help="print the result as JSON")
-    parser.add_argument("--api-url", default=os.environ.get("STARKEY_API_URL", DEFAULT_API_URL))
-    parser.add_argument("--ui-url", default=os.environ.get("STARKEY_UI_URL", DEFAULT_UI_URL))
+    parser.add_argument("--api-url", default=os.environ.get("CONSOLE_API_URL", DEFAULT_API_URL))
+    parser.add_argument("--ui-url", default=os.environ.get("CONSOLE_UI_URL", DEFAULT_UI_URL))
     return parser
 
 

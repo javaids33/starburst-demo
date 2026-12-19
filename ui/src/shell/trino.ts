@@ -39,7 +39,7 @@ interface QueryResponse {
   error?: SqlError | null;
 }
 
-export const ENV_KEY = 'starkey.env';
+export const ENV_KEY = 'console.env';
 export function getEnv(): string | undefined {
   try {
     return localStorage.getItem(ENV_KEY) ?? undefined;

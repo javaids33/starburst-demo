@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/workload_classifier/`
+- `api/console_api/features/workload_classifier/`
 - `ui/src/features/workload_classifier/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
@@ -29,8 +29,8 @@ workload_classifier_query_class(query_id pk, workload_type, rule_id, app_name, c
 View workload_classifier_v(query_id, workload_type, app_name, criticality, rule_id).
 Seed rules (priority ascending = first match wins):
 10 tag 'prod' -> prod_app (critical); 20 source prefix superset|tableau|metabase|grafana|powerbi|looker -> dashboard;
-30 source/tag airflow|dbt|dagster -> workflow; 31 source prefix starkey-jobs|starkey-dags|starkey-managed_mv|starkey-quality_checks|starkey-repl -> workflow;
-40 tag prefix 'app:' -> prod_app; 50 source trino-cli|starkey-editor|starkey-ui|jupyter|dbeaver -> adhoc; else unknown.
+30 source/tag airflow|dbt|dagster -> workflow; 31 source prefix console-jobs|console-dags|console-managed_mv|console-quality_checks|console-repl -> workflow;
+40 tag prefix 'app:' -> prod_app; 50 source trino-cli|console-editor|console-ui|jupyter|dbeaver -> adhoc; else unknown.
 (So superset + app:x -> dashboard; superset + prod -> prod_app.) Internal rows are never classified (watermark excludes).
 app_name: tag app:<x>, else clientInfo JSON 'app', else source.
 
@@ -46,7 +46,7 @@ GET /sources; GET /affected?table=fqn -> dashboard/prod_app apps reading it in 7
 Stacked bars by type over time; app table; rules drawer with test box; source discovery.
 
 ## Acceptance
-- [ ] superset -> dashboard, trino-cli -> adhoc, tag airflow -> workflow, starkey-jobs -> workflow, superset+prod -> prod_app.
+- [ ] superset -> dashboard, trino-cli -> adhoc, tag airflow -> workflow, console-jobs -> workflow, superset+prod -> prod_app.
 - [ ] Priority and disabled rules honoured; /test writes nothing; breakdown counts correct; unit tests regex/prefix/JSON/no-match.
 
 ## Definition of done

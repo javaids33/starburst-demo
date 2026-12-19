@@ -26,7 +26,7 @@ export default function ImportPage() {
     <div className="bi-page">
       <PageHeader
         title="Import promotion bundle"
-        subtitle="Verify a .skbundle, review the plan, supply secrets, apply selected items, then optionally push to another environment."
+        subtitle="Verify a .tcbundle, review the plan, supply secrets, apply selected items, then optionally push to another environment."
         actions={
           planId ? (
             <button

@@ -7,7 +7,7 @@ export default function AlertsPage() {
   return (
     <NotifyGate>
       <div>
-        <PageHeader title="Alerts" subtitle="Your inbox and the delivery outbox for alerts sent by Starkey" />
+        <PageHeader title="Alerts" subtitle="Your inbox and the delivery outbox for alerts sent by Trino Console" />
         <Tabs
           urlParam="tab"
           tabs={[

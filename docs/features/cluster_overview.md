@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/cluster_overview/`
+- `api/console_api/features/cluster_overview/`
 - `ui/src/features/cluster_overview/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
@@ -36,7 +36,7 @@ Service 'cluster_overview': latest_sample().
 ## API (/api/v1/cluster_overview)
 GET /summary {version, uptime, environment, coordinator, active_nodes, running, queued, heap_used_bytes, heap_max_bytes, nodes:[...]};
 GET /history?minutes=60; GET /queries/live (system.runtime.queries in RUNNING|QUEUED|PLANNING|STARTING|FINISHING);
-POST /queries/{id}/kill (require_admin; id ^[A-Za-z0-9_]+$; CALL system.runtime.kill_query(query_id=>..., message=>'killed from Starkey')).
+POST /queries/{id}/kill (require_admin; id ^[A-Za-z0-9_]+$; CALL system.runtime.kill_query(query_id=>..., message=>'killed from Trino Console')).
 
 ## UI (section Admin, path 'cluster')
 Stat tiles; running/queued + heap charts (15m/1h/6h/24h); nodes table; live queries (5s refresh, kill confirm, link

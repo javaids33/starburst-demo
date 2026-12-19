@@ -6,7 +6,7 @@ Every GEN_INTERVAL seconds (default 5) each target gets one transaction that:
   * every GEN_DELETE_EVERY ticks, deletes one generated order (id above the seed range).
 
 Pause with GEN_PAUSE=1 at start, or at runtime create the file GEN_PAUSE_FILE
-(default /tmp/gen.pause): `docker exec starkey-src-gen-1 touch /tmp/gen.pause`.
+(default /tmp/gen.pause): `docker exec trino-console-src-gen-1 touch /tmp/gen.pause`.
 """
 
 from __future__ import annotations
@@ -102,7 +102,7 @@ def _connect(target: str):
         import psycopg
 
         dsn = os.environ.get(
-            "GEN_PG_DSN", "host=src-postgres port=5432 dbname=shop user=starkey password=starkey"
+            "GEN_PG_DSN", "host=src-postgres port=5432 dbname=shop user=console password=console"
         )
         return psycopg.connect(dsn, autocommit=False)
     if target == "mysql":
@@ -111,8 +111,8 @@ def _connect(target: str):
         return pymysql.connect(
             host=os.environ.get("GEN_MYSQL_HOST", "src-mysql"),
             port=int(os.environ.get("GEN_MYSQL_PORT", "3306")),
-            user=os.environ.get("GEN_MYSQL_USER", "starkey"),
-            password=os.environ.get("GEN_MYSQL_PASSWORD", "starkey"),
+            user=os.environ.get("GEN_MYSQL_USER", "console"),
+            password=os.environ.get("GEN_MYSQL_PASSWORD", "console"),
             database=os.environ.get("GEN_MYSQL_DB", "shop"),
             autocommit=False,
         )

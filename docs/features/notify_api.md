@@ -14,13 +14,13 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/notify/`
+- `api/console_api/features/notify/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
 canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feature detection, tests, worktrees). Shared contracts are frozen in
 [api_core.md](api_core.md), [api_trino.md](api_trino.md), [api_events.md](api_events.md), [ui_shell.md](ui_shell.md) and [ui_components.md](ui_components.md).
 
-## Data (producer contract; notify_channels is the ONLY delivery configuration in Starkey)
+## Data (producer contract; notify_channels is the ONLY delivery configuration in Trino Console)
 notify_channels(id, name unique, team null, type ('webhook'|'slack'|'email'|'inapp'), config jsonb {url_env | url (host must match webhook_allowlist), recipients[]}, enabled, auto bool).
 notify_routes(id, priority, match jsonb {kinds[], severity_min, fqn_prefix, tag_key, tag_value, team}, target ('owner'|'oncall'|'support_channel'|'team'|'channel'),
 channel_id, throttle_minutes default 30, enabled).
@@ -40,7 +40,7 @@ Dedupe: same dedup_key within throttle -> suppressed.
 bundle_provider 'notify' (order 80): routes and channels by name; url values exported as {"$secret_ref": "notify.<channel>.url"}.
 
 ## Delivery worker
-webhook httpx POST {kind, title, body, severity, fqn, link} + HMAC X-Starkey-Signature (secret_key); slack {text, blocks};
+webhook httpx POST {kind, title, body, severity, fqn, link} + HMAC X-Console-Signature (secret_key); slack {text, blocks};
 email aiosmtplib to smtp_host:smtp_port (mailpit); inapp inbox rows. Exponential backoff, 5 attempts, then dead. Never raises to callers.
 Bus: incident.opened -> send(kind=incident.kind, fqn, dedup 'incident:<id>'); incident.resolved -> resolved notice.
 

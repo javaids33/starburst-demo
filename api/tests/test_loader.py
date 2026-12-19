@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from starkey_api.core.loader import FeatureState, discover, topo_order
-from starkey_api.testing import FakeDb, app_client, make_ctx
+from console_api.core.loader import FeatureState, discover, topo_order
+from console_api.testing import FakeDb, app_client, make_ctx
 
 
 def _states(**deps: tuple[list[str], list[str]]) -> dict[str, FeatureState]:
@@ -86,7 +86,7 @@ async def test_load_order_isolation_missing_dependency(feature_pkg, simple_featu
         }
     )
     ctx = make_ctx(db=FakeDb(), disabled_features="off")
-    from starkey_api.main import create_app
+    from console_api.main import create_app
 
     app = create_app(ctx=ctx, package=pkg, start_workers=False)
     startup_order.clear()

@@ -66,19 +66,19 @@ routes.ts exports `findCollisions(modules)`: a static path that is matched by an
 
 ## Layout
 44px top bar: logo; topbar slot items; env badge (/api/v1/settings/public); theme toggle; 'Trino UI' link to
-public_trino_url + '/ui'; user menu (localStorage 'starkey.user' in header mode; shows 'identity unverified' note;
+public_trino_url + '/ui'; user menu (localStorage 'console.user' in header mode; shows 'identity unverified' note;
 in session mode shows user + logout). Collapsible sidebar, sections in fixed order, only top-level modules (no parent),
 children listed under their parent; a test warns when top-level entries > 25. Ctrl+K command palette over all modules.
 
 ## api.ts
-api.get<T>(path, params?), post, put, patch, del. Base '/api/v1'; header X-Starkey-User from localStorage.
+api.get<T>(path, params?), post, put, patch, del. Base '/api/v1'; header X-Console-User from localStorage.
 Errors throw ApiError {status, message, body}. 401 in session mode -> navigate('/login').
 `useFeatureInstalled(id)` (react-query over /api/v1/features, true only for status ok) is THE way to feature-detect.
 `isNotInstalled(e)` (404) is only a fallback for missing routes.
 
 ## trino.ts
 `runSql(sql, {catalog, schema, maxRows, source, clientTags, env, session})` -> {queryId, columns, rows, error, state};
-loops POST /query then results?token until maxRows. env defaults to localStorage 'starkey.env'; session merges every
+loops POST /query then results?token until maxRows. env defaults to localStorage 'console.env'; session merges every
 registered session provider (later explicit opts win). `cancelQuery(id)`, `useSql(sql, opts)`,
 `openInEditor(navigate, sql, {catalog, schema})` -> /query?sql=<enc>&catalog=&schema=.
 

@@ -48,7 +48,7 @@ function renderPage() {
   );
 }
 
-async function uploadFile(name = 'promo.skbundle') {
+async function uploadFile(name = 'promo.tcbundle') {
   const input = (await screen.findByLabelText('Bundle file')) as HTMLInputElement;
   const file = new File(['zip-bytes'], name, { type: 'application/zip' });
   fireEvent.change(input, { target: { files: [file] } });
@@ -218,7 +218,7 @@ describe('bundle_import page', () => {
       '/api/v1/bundle_import/plans': () => new Response(JSON.stringify({ detail: 'sha256 mismatch: bundle was modified' }), { status: 400 }),
     });
     renderPage();
-    await uploadFile('tampered.skbundle');
+    await uploadFile('tampered.tcbundle');
     expect(await screen.findByText('sha256 mismatch: bundle was modified')).toBeInTheDocument();
     expect(screen.queryByLabelText('Apply log')).not.toBeInTheDocument();
   });

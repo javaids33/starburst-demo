@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Starkey verify: one command for the orchestrator. Usage: scripts/verify.sh [--integration] [--json] [--skip-ui] [--skip-api]
+# Trino Console verify: one command for the orchestrator. Usage: scripts/verify.sh [--integration] [--json] [--skip-ui] [--skip-api]
 # Exit non-zero on any failure. Set VERIFY_STEPS="1 2 6" to run only some steps.
 set -e
 export MSYS_NO_PATHCONV=1
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-API="${SK_API_URL:-http://localhost:8700}"
-TRINO_CONTAINER="${SK_TRINO_CONTAINER:-starkey-trino-1}"
+API="${TC_API_URL:-http://localhost:8700}"
+TRINO_CONTAINER="${TC_TRINO_CONTAINER:-trino-console-trino-1}"
 PY="${PYTHON:-python}"
 [ -x api/.venv/Scripts/python.exe ] && PY="api/.venv/Scripts/python.exe"
 [ -x api/.venv/bin/python ] && PY="api/.venv/bin/python"
@@ -57,7 +57,7 @@ s4() {
   npm run typecheck && npm run lint && npm test --if-present && npm run build
 }
 s5() {
-  docker exec "$TRINO_CONTAINER" trino --user starkey-health --source starkey-healthcheck --execute "SELECT 1" | grep -q 1
+  docker exec "$TRINO_CONTAINER" trino --user console-health --source console-healthcheck --execute "SELECT 1" | grep -q 1
 }
 s6() { "$PY" - "$(cd "$ROOT" && (pwd -W 2>/dev/null || pwd))" <<'PYEOF'
 #!/usr/bin/env python3
@@ -69,7 +69,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
-API_FEATURES = ROOT / "api" / "starkey_api" / "features"
+API_FEATURES = ROOT / "api" / "console_api" / "features"
 UI_FEATURES = ROOT / "ui" / "src" / "features"
 API_CORE_DOC = ROOT / "docs" / "features" / "api_core.md"
 
@@ -118,14 +118,14 @@ def check_api() -> None:
                     re.I,
                 ):
                     name = m.group(1).replace('"', "").lower()
-                    if name.startswith("starkey_public."):
+                    if name.startswith("console_public."):
                         continue
                     # trino_rg: fixed schema owned by Trino's DB resource-group manager (resource_groups spec)
                     if fid == "resource_groups" and name.startswith("trino_rg."):
                         continue
                     name = name.split(".")[-1]
                     if not (name == fid or name.startswith(fid + "_")):
-                        err(f"api/{fid}: {sql.name}: '{name}' must start with '{fid}_' or live in starkey_public")
+                        err(f"api/{fid}: {sql.name}: '{name}' must start with '{fid}_' or live in console_public")
         for py in d.rglob("*.py"):
             if "tests" in py.parts:
                 continue

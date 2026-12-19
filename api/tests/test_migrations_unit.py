@@ -2,21 +2,21 @@
 
 from __future__ import annotations
 
-from starkey_api.core import migrations
+from console_api.core import migrations
 
 
 def test_rewrite_schemas():
     sql = (
-        "CREATE SCHEMA IF NOT EXISTS starkey;\nCREATE TABLE starkey.x (src text DEFAULT 'starkey-internal');\n"
-        "CREATE VIEW starkey_public.starkey_freshness AS SELECT * FROM starkey . x;\n"
-        "GRANT USAGE ON SCHEMA starkey_public TO r; -- starkey rules"
+        "CREATE SCHEMA IF NOT EXISTS console;\nCREATE TABLE console.x (src text DEFAULT 'console-internal');\n"
+        "CREATE VIEW console_public.console_freshness AS SELECT * FROM console . x;\n"
+        "GRANT USAGE ON SCHEMA console_public TO r; -- console rules"
     )
     out = migrations.rewrite_schemas(sql, "s1", "s1_public")
     assert "CREATE SCHEMA IF NOT EXISTS s1;" in out
-    assert "CREATE TABLE s1.x (src text DEFAULT 'starkey-internal')" in out
-    assert "CREATE VIEW s1_public.starkey_freshness AS SELECT * FROM s1 . x" in out
-    assert "ON SCHEMA s1_public TO r; -- starkey rules" in out
-    assert migrations.rewrite_schemas(sql, "starkey", "starkey_public") == sql
+    assert "CREATE TABLE s1.x (src text DEFAULT 'console-internal')" in out
+    assert "CREATE VIEW s1_public.console_freshness AS SELECT * FROM s1 . x" in out
+    assert "ON SCHEMA s1_public TO r; -- console rules" in out
+    assert migrations.rewrite_schemas(sql, "console", "console_public") == sql
 
 
 def test_checksum_normalises_line_endings_and_list_files(tmp_path):

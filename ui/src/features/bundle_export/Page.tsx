@@ -6,7 +6,7 @@ export default function PromotionPage() {
     <div>
       <PageHeader
         title="Promotion"
-        subtitle="Package catalogs, schemas, DDL, comments and Starkey objects into a signed bundle for another environment."
+        subtitle="Package catalogs, schemas, DDL, comments and Trino Console objects into a signed bundle for another environment."
       />
       <Tabs tabs={[{ id: 'export', label: 'Export', content: <ExportTab /> }]} urlParam="tab" />
     </div>

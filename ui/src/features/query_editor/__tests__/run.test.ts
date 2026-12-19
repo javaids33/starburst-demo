@@ -21,7 +21,7 @@ describe('startRun', () => {
     expect(first.rows).toHaveLength(2);
     expect(first.nextToken).toBe('tok');
     const body = JSON.parse(String(calls[0].init?.body));
-    expect(body).toMatchObject({ source: 'starkey-editor', client_tags: ['starkey', 'feature:query_editor'], catalog: 'tpch', max_rows: 1000 });
+    expect(body).toMatchObject({ source: 'console-editor', client_tags: ['console', 'feature:query_editor'], catalog: 'tpch', max_rows: 1000 });
     await h.loadMore();
     expect(calls[1].url).toContain('/query/q1/results?token=tok');
   });

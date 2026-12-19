@@ -94,7 +94,7 @@ export function EnvForm({ env, onClose }: Props) {
         </label>
         <label>
           API URL (optional)
-          <input aria-label="API URL" value={apiUrl} onChange={(e) => setApiUrl(e.target.value)} placeholder="https://starkey.uat.example.com" />
+          <input aria-label="API URL" value={apiUrl} onChange={(e) => setApiUrl(e.target.value)} placeholder="https://console.uat.example.com" />
         </label>
         <label>
           Token env var (optional)
@@ -102,7 +102,7 @@ export function EnvForm({ env, onClose }: Props) {
             aria-label="Token env var"
             value={tokenEnv}
             onChange={(e) => setTokenEnv(e.target.value)}
-            placeholder="STARKEY_UAT_TOKEN"
+            placeholder="CONSOLE_UAT_TOKEN"
             autoComplete="off"
           />
           <span className="env-hint">The name of an environment variable holding the token. Never paste the token itself.</span>

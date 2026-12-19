@@ -3,12 +3,12 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "starkey-api"
+name = "console-api"
 version = "0.1.0"
-description = "Starkey control plane (FastAPI)"
+description = "Trino Console control plane (FastAPI)"
 requires-python = ">=3.12"
 # Dependency SUPERSET: features never edit this file. Extra per-feature deps go in
-# starkey_api/features/<id>/requirements.txt (installed by the Dockerfile).
+# console_api/features/<id>/requirements.txt (installed by the Dockerfile).
 dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
@@ -32,12 +32,12 @@ dev = [
     "ruff>=0.6",
 ]
 
-# Auto-loads the Starkey pytest plugin (markers, pg_db fixture, integration auto-skip).
+# Auto-loads the Trino Console pytest plugin (markers, pg_db fixture, integration auto-skip).
 [project.entry-points.pytest11]
-starkey = "starkey_api.testing.pytest_plugin"
+console = "console_api.testing.pytest_plugin"
 
 [tool.setuptools.packages.find]
-include = ["starkey_api*"]
+include = ["console_api*"]
 
 [tool.setuptools.package-data]
 "*" = ["*.sql", "migrations/*.sql", "*.json", "fixtures/*", "fixtures/**/*", "*.yaml", "*.txt"]
@@ -45,7 +45,7 @@ include = ["starkey_api*"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-testpaths = ["tests", "tests_trino", "tests_events", "starkey_api/features"]
+testpaths = ["tests", "tests_trino", "tests_events", "console_api/features"]
 addopts = "--import-mode=importlib"
 markers = [
     "integration: needs the running stack (auto-skipped when the API on :8700 is down)",

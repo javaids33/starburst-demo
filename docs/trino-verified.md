@@ -2,7 +2,7 @@
 
 Engine facts that later tasks cite. Every entry records the statement, the SQL or probe that was run, the observed result and the date.
 
-- Engine: `trinodb/trino:484` (container `starkey-trino-1`), coordinator with the `iceberg`, `memory`, `postgres`, `jmx`, `kafka`, `openlineage`, `resource-group-managers` plugins available.
+- Engine: `trinodb/trino:484` (container `trino-console-trino-1`), coordinator with the `iceberg`, `memory`, `postgres`, `jmx`, `kafka`, `openlineage`, `resource-group-managers` plugins available.
 - Iceberg catalog: Iceberg REST fixture (`http://iceberg-rest:8181`).
 - Scratch objects: `iceberg.scratch_trino_verify` and `memory.scratch_trino_verify`. Both were dropped after the checks.
 - Date of the live checks: 2026-12-19 UTC (Trino clock).

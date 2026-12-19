@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/gov_inventory/`
+- `api/console_api/features/gov_inventory/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
 canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feature detection, tests, worktrees). Shared contracts are frozen in
@@ -24,7 +24,7 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 gov_inventory_objects(fqn pk, level ('catalog'|'schema'|'table'|'view'|'column'), catalog, schema_name, table_name, column_name, data_type, trino_comment, last_seen_at, dropped bool).
 View gov_inventory_untagged: objects with no gov_tags_tags and no gov_tags_contacts row for the fqn.
 ## Worker
-Every 5 min and POST /refresh: crawl every catalog except system, jmx (information_schema.tables/columns + system.metadata.table_comments, source starkey-internal).
+Every 5 min and POST /refresh: crawl every catalog except system, jmx (information_schema.tables/columns + system.metadata.table_comments, source console-internal).
 One catalog per transaction; failures logged and skipped; unseen -> dropped=true.
 ## API (/api/v1/gov_inventory)
 GET /objects?level&catalog&q&untagged&limit&offset; POST /refresh.

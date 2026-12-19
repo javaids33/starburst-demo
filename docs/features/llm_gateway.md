@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/llm_gateway/`
+- `api/console_api/features/llm_gateway/`
 - `deploy/services/ollama.yaml`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
@@ -24,7 +24,7 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 ## Service file
 deploy/services/ollama.yaml profile 'ai': ollama/ollama (pinned), 11434, volume, init container pulling OLLAMA_MODEL (default qwen2.5-coder:7b).
 ## Feature
-Env STARKEY_LLM_PROVIDER anthropic|ollama|stub|none (default none), ANTHROPIC_API_KEY, STARKEY_LLM_MODEL, STARKEY_OLLAMA_URL (http://ollama:11434).
+Env CONSOLE_LLM_PROVIDER anthropic|ollama|stub|none (default none), ANTHROPIC_API_KEY, CONSOLE_LLM_MODEL, CONSOLE_OLLAMA_URL (http://ollama:11434).
 Providers complete(system, messages, max_tokens, json_mode) -> {text, input_tokens, output_tokens, latency_ms}: Anthropic Messages API via httpx;
 Ollama OpenAI-compatible /v1/chat/completions; Stub (regex canned text). Service 'llm': complete, status(); raises LLMUnavailable.
 llm_gateway_usage(user_name, day, requests, tokens) rate limit (default 200 req/day).

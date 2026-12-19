@@ -273,8 +273,8 @@ export default function Page() {
     try {
       const result = await runSql(previewSql(a.sql, PREVIEW_ROWS), {
         maxRows: PREVIEW_ROWS,
-        source: 'starkey-nl2sql_ui',
-        clientTags: ['starkey', `feature:${FEATURE_ID}`],
+        source: 'console-nl2sql_ui',
+        clientTags: ['console', `feature:${FEATURE_ID}`],
       });
       setPreview({ id: a.id, result });
     } catch (e) {

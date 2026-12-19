@@ -14,13 +14,13 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/core/events.py`
-- `api/starkey_api/core/event_mapping.py`
-- `api/starkey_api/core/sqlnorm.py`
-- `api/starkey_api/core/watermark.py`
-- `api/starkey_api/core/migrations/010_query_events.sql`
-- `api/starkey_api/testing/events.py`
-- `api/starkey_api/testing/fixtures/`
+- `api/console_api/core/events.py`
+- `api/console_api/core/event_mapping.py`
+- `api/console_api/core/sqlnorm.py`
+- `api/console_api/core/watermark.py`
+- `api/console_api/core/migrations/010_query_events.sql`
+- `api/console_api/testing/events.py`
+- `api/console_api/testing/fixtures/`
 - `api/tests_events/`
 - `scripts/dev/capture_events.sh`
 - `scripts/dev/event_sink.py`
@@ -36,13 +36,13 @@ every downstream feature a safe watermark reader. Parallel with api_core/api_tri
 ## Verified facts (Trino 484, live)
 - Payload top-level keys (completed): context, createTime, endTime, executionStartTime, ioMetadata, metadata,
   selectColumnsLineageInfo, statistics, warnings. Created events lack `statistics`.
-- `context.environment` = node.environment ('starkey_dev'); context.user/principal/source/userAgent/queryType present.
+- `context.environment` = node.environment ('console_dev'); context.user/principal/source/userAgent/queryType present.
 - Analysis failure (bad column) on INSERT: FAILED, `ioMetadata.output` null, `metadata.tables` empty.
   Runtime failure (division by zero) on INSERT: output and inputs present. => output_table needs a sqlglot fallback.
 - Reading `t$snapshots` yields `metadata.tables` 't$snapshots' and an ioMetadata input table 'a2$snapshots'
   with physicalInputRows. Per-input physicalInputRows/physicalInputBytes exist.
 - The compose Trino healthcheck runs `SELECT 1` every 5s as user trino/source trino-cli (infra_ops moves it to
-  source starkey-healthcheck, which ingest drops).
+  source console-healthcheck, which ingest drops).
 - `http-event-listener.connect-http-headers` exists on 484 (optional env override header).
 
 ## query_events (core migration 010)
@@ -66,13 +66,13 @@ Indexes: end_time desc; (user_name, end_time); source; state; (fingerprint, end_
 ## Ingest (core/events.py router + WORKERS)
 POST /api/v1/events/trino: respond 202 immediately, enqueue. Parse with `asyncio.to_thread(map_event, body)`
 (event_mapping.py, pure). Body with 'statistics' = completed, else created.
-- Drop events whose source is in ingest_drop_sources. internal = source in internal_sources or starts with 'starkey-internal'.
-- env = header X-Starkey-Env if present, else env_map[context.environment], else settings.env.
+- Drop events whose source is in ingest_drop_sources. internal = source in internal_sources or starts with 'console-internal'.
+- env = header X-Console-Env if present, else env_map[context.environment], else settings.env.
 - output_table: from ioMetadata.output via sqlsafe.fqn; if null and query_type in (INSERT, MERGE, UPDATE, DELETE,
   DATA_DEFINITION, ALTER_TABLE_EXECUTE) parse the SQL with sqlglot (trino dialect) for the INSERT/CTAS/MERGE/UPDATE/DELETE
   target, qualified with event catalog/schema; output_table_source='parsed'.
 - **Single writer:** one writer coroutine drains the queue. Created: insert on conflict do nothing.
-  Completed: in one transaction take `pg_advisory_xact_lock(hashtext('starkey_completed_seq'))`, upsert the row,
+  Completed: in one transaction take `pg_advisory_xact_lock(hashtext('console_completed_seq'))`, upsert the row,
   assign completed_seq = nextval only if it was null, never regress a terminal state. The lock makes seq order equal
   commit order, so `completed_seq > watermark` readers never skip rows. Replays are idempotent.
 - After commit publish bus query.created/query.completed (row minus plans/io_* fields).
@@ -94,9 +94,9 @@ on exception stores nothing. `await watermark.get/reset(ctx, consumer, value=0)`
 ## Test kit (your part)
 testing/events.py: `make_trino_event(kind, query_id, sql, user, source, client_tags, query_type, state,
 inputs=[(fqn, cols, snapshot_id)], output=(fqn, [(col, [(src_fqn, src_col)])]), failure=(name, type, msg), wall_s, cpu_s,
-end_time, environment='starkey_dev', ...)` producing the real payload shape. JSON fixtures captured live:
+end_time, environment='console_dev', ...)` producing the real payload shape. JSON fixtures captured live:
 created_select, completed_select, completed_insert, completed_failed_analysis, completed_failed_runtime,
-completed_meta_read. scripts/dev/capture_events.sh runs a throwaway python container on network starkey_default with
+completed_meta_read. scripts/dev/capture_events.sh runs a throwaway python container on network trino-console_default with
 alias `api` (event_sink.py appends bodies to a jsonl) when the real api is down; document it.
 
 ## Acceptance
@@ -105,7 +105,7 @@ alias `api` (event_sink.py appends bodies to a jsonl) when the real api is down;
 - [ ] `t$snapshots` read stores tables ['iceberg.x.t'] and meta_tables ['iceberg.x.t$snapshots'].
 - [ ] Completed-before-created arrival -> one FINISHED row; 5MB body accepted; replay does not change completed_seq.
 - [ ] Concurrency test: 200 completed events through 4 parallel ingest calls -> a consumer polling during ingest sees every row exactly once.
-- [ ] env from context.environment 'starkey_prod' maps to 'prod'; header override wins.
+- [ ] env from context.environment 'console_prod' maps to 'prod'; header override wins.
 - [ ] Reaper marks a 7h-old created-only row UNKNOWN.
 
 ## Tests

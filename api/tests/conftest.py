@@ -34,7 +34,7 @@ def feature_pkg(tmp_path: Path) -> Iterator[Callable[..., str]]:
             header = (
                 "from pathlib import Path\n"
                 "from fastapi import APIRouter\n"
-                "from starkey_api.core.feature import Feature\n"
+                "from console_api.core.feature import Feature\n"
                 "MIG = Path(__file__).parent / 'migrations'\n"
             )
             (d / "__init__.py").write_text(header + textwrap.dedent(src), encoding="utf-8")

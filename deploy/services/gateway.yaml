@@ -1,5 +1,5 @@
 # Optional trino-gateway workload router (profile: gateway, requires profile prod). Paths are relative to deploy/.
-#   scripts/sk.sh up --profile prod --profile gateway
+#   scripts/tc.sh up --profile prod --profile gateway
 #   gateway          trinodb/trino-gateway:17 on host ${GATEWAY_PORT:-8090}; own Postgres schema `gateway`
 #   backends         trino (routingGroup adhoc), trino-prod (routingGroup dashboards)
 #   routing rules    generated from workload_classifier_rules: POST /api/v1/gateway_router/sync-rules
@@ -19,8 +19,8 @@ services:
     volumes:
       - gateway-rules:/gateway-rules
     environment:
-      STARKEY_GATEWAY_URL: http://gateway:8080
-      STARKEY_GATEWAY_RULES_FILE: /gateway-rules/routing_rules.yml
+      CONSOLE_GATEWAY_URL: http://gateway:8080
+      CONSOLE_GATEWAY_RULES_FILE: /gateway-rules/routing_rules.yml
 
   gateway-init:
     profiles: ["gateway"]
@@ -28,12 +28,12 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
     environment:
-      PGPASSWORD: starkey
+      PGPASSWORD: console
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         set -e
-        psql -h postgres -U starkey -d starkey -c 'CREATE SCHEMA IF NOT EXISTS gateway'
+        psql -h postgres -U console -d console -c 'CREATE SCHEMA IF NOT EXISTS gateway'
         [ -f /gateway-rules/routing_rules.yml ] || cp /seed/routing_rules.default.yml /gateway-rules/routing_rules.yml
         chmod -R a+rwX /gateway-rules
         echo "gateway init done"

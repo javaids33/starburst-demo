@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/freshness/`
+- `api/console_api/features/freshness/`
 - `ui/src/features/freshness/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
@@ -25,8 +25,8 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 freshness_tables(catalog, schema_name, table_name, kind ('table'|'view'|'mv'), last_data_change_at timestamptz,
 last_snapshot_id bigint, last_writer, last_query_id, source ('event'|'snapshot'), last_checked_at, dropped bool,
 PK(catalog, schema_name, table_name)).
-Trino-facing view `starkey_public.starkey_freshness(catalog_name, schema_name, table_name, kind, last_refreshed_at,
-age_minutes, last_writer, last_query_id)` -> `SELECT * FROM postgres.starkey_public.starkey_freshness` from any Trino client.
+Trino-facing view `console_public.console_freshness(catalog_name, schema_name, table_name, kind, last_refreshed_at,
+age_minutes, last_writer, last_query_id)` -> `SELECT * FROM postgres.console_public.console_freshness` from any Trino client.
 Service 'freshness': get(fqn) -> {last_data_change_at, kind, last_writer, last_query_id, source, last_snapshot_id} | None;
 list(stale_minutes) -> [ {fqn, ...} ]; set_kind(fqn, kind) (managed_mv calls it). Freshness never calls managed_mv.
 
@@ -36,7 +36,7 @@ list(stale_minutes) -> [ {fqn, ...} ]; set_kind(fqn, kind) (managed_mv calls it)
 2. Worker every 5 min: per Iceberg catalog, batches of 20 tables in one UNION ALL:
    `SELECT max(committed_at), max_by(snapshot_id, committed_at) FROM "t$snapshots" WHERE operation IN ('append','overwrite','delete')`.
    Upsert when newer. Views: kind 'view', last_refreshed = max over upstream tables via lineage.upstream when available, else null.
-   Not listed anymore -> dropped=true. One table erroring never stops the scan. Source 'starkey-internal'.
+   Not listed anymore -> dropped=true. One table erroring never stops the scan. Source 'console-internal'.
 3. Optional (setting stamp_comments, default off, per-schema allowlist): after an event update, merge_tail the table
    COMMENT with {last_refreshed} at most once per hour per table.
 
@@ -49,7 +49,7 @@ useFeatureInstalled('freshness_sla') via /api/v1/freshness_sla/status). Page: se
 
 ## Acceptance
 - [ ] INSERT into iceberg.demo.t updates within 10s; `ALTER TABLE .. EXECUTE optimize` does NOT change last_data_change_at.
-- [ ] Worker populates demo tables on startup; trino CLI reads postgres.starkey_public.starkey_freshness; dropped flagged.
+- [ ] Worker populates demo tables on startup; trino CLI reads postgres.console_public.console_freshness; dropped flagged.
 - [ ] Unit tests: event upsert, maintenance exclusion, batched SQL.
 
 ## Definition of done

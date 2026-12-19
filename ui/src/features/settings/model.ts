@@ -37,7 +37,7 @@ export interface FeatureRow {
 }
 
 export interface About {
-  versions: { starkey_api: string; trino: string | null };
+  versions: { console_api: string; trino: string | null };
   environment: string;
   auth_mode: string;
   public_trino_url: string;
@@ -88,8 +88,8 @@ export async function savePrefs(patch: Partial<Prefs>): Promise<Prefs> {
 /** Store the theme choice the same way the shell's theme toggle does, so it takes effect immediately. */
 export function applyThemePref(theme: ThemePref): void {
   try {
-    if (theme === 'system') localStorage.removeItem('starkey.theme');
-    else localStorage.setItem('starkey.theme', theme);
+    if (theme === 'system') localStorage.removeItem('console.theme');
+    else localStorage.setItem('console.theme', theme);
   } catch {
     /* private mode: the page still applies the theme */
   }

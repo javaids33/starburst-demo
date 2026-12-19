@@ -1,4 +1,4 @@
-"""Against the running stack (auto-skipped by the Starkey pytest plugin when :8700 is down)."""
+"""Against the running stack (auto-skipped by the Trino Console pytest plugin when :8700 is down)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import os
 import httpx
 import pytest
 
-API = os.environ.get("STARKEY_API_URL", "http://localhost:8700")
+API = os.environ.get("CONSOLE_API_URL", "http://localhost:8700")
 
 pytestmark = pytest.mark.integration
 

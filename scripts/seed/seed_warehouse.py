@@ -343,7 +343,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--dry-run", action="store_true", help="print the plan without executing it"
     )
-    parser.add_argument("--trino-url", default=None, help="override STARKEY_TRINO_URL")
+    parser.add_argument("--trino-url", default=None, help="override CONSOLE_TRINO_URL")
     args = parser.parse_args(argv)
     with Trino(args.trino_url) if args.trino_url else Trino() as trino:
         return run(trino, args.scale, dry_run=args.dry_run)

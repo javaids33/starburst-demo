@@ -2,7 +2,7 @@
 import httpx
 import pytest
 
-from starkey_api.core.trino import TrinoClient, TrinoQueryError
+from console_api.core.trino import TrinoClient, TrinoQueryError
 
 B = "http://trino:8080"
 
@@ -50,13 +50,13 @@ PAGES = [
 
 async def test_execute_headers_and_paging():
     c, log = make(paged_handler(PAGES))
-    r = await c.execute("SELECT 1", user="bob", source="starkey-x", catalog="tpch", schema="tiny",
+    r = await c.execute("SELECT 1", user="bob", source="console-x", catalog="tpch", schema="tiny",
                         client_tags=["a", "b:c"], session={"query_max_run_time": "1m"})
     assert r.rows == [[1], [2], [3], [4], [5]]
     assert [col.name for col in r.columns] == ["a"]
     assert r.state == "FINISHED" and r.error is None
     h = log[0].headers
-    assert h["x-trino-user"] == "bob" and h["x-trino-source"] == "starkey-x"
+    assert h["x-trino-user"] == "bob" and h["x-trino-source"] == "console-x"
     assert h["x-trino-catalog"] == "tpch" and h["x-trino-schema"] == "tiny"
     assert h["x-trino-client-tags"] == "a,b:c"
     assert h["x-trino-session"] == "query_max_run_time=1m"
@@ -92,7 +92,7 @@ async def test_timeout_cancels():
 
     c, log = make(h)
     r = await c.execute("SELECT slow", timeout_s=0.2)
-    assert r.error.error_name == "STARKEY_TIMEOUT"
+    assert r.error.error_name == "CONSOLE_TIMEOUT"
     assert any(q.method == "DELETE" for q in log)
 
 
@@ -116,7 +116,7 @@ async def test_start_and_fetch_page_and_cancel():
     r2 = await c.fetch_page("q1", r.next_token, max_rows=2)
     assert r2.rows == [[3], [4]] and r2.next_token
     bad = await c.fetch_page("q1", "nope")
-    assert bad.error.error_name == "STARKEY_BAD_TOKEN"
+    assert bad.error.error_name == "CONSOLE_BAD_TOKEN"
     r3 = await c.fetch_page("q1", r2.next_token, max_rows=10)
     assert r3.rows == [[5]] and r3.next_token is None
 

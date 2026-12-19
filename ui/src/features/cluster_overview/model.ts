@@ -120,7 +120,7 @@ export function trinoUiHref(publicTrinoUrl: string | null | undefined): string |
 }
 
 export function killErrorMessage(status: number, message: string): string {
-  if (status === 403) return 'Only Starkey admins can kill queries.';
+  if (status === 403) return 'Only Trino Console admins can kill queries.';
   if (status === 404) return 'That query already finished.';
   return message || 'Kill failed.';
 }

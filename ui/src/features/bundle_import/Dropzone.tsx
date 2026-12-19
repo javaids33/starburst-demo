@@ -35,13 +35,13 @@ export function Dropzone({ onFile, disabled }: { onFile: (file: File) => void; d
           pick(e.dataTransfer.files);
         }}
       >
-        <span className="bi-drop-title">Drop a .skbundle file here</span>
+        <span className="bi-drop-title">Drop a .tcbundle file here</span>
         <span className="bi-hint">or click to choose a file. Nothing is applied until you select items and press Apply.</span>
       </div>
       <input
         ref={input}
         type="file"
-        accept=".skbundle"
+        accept=".tcbundle"
         className="bi-file-input"
         aria-label="Bundle file"
         onChange={(e) => {

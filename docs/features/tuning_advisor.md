@@ -14,16 +14,16 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/tuning_advisor/__init__.py`
-- `api/starkey_api/features/tuning_advisor/router.py`
-- `api/starkey_api/features/tuning_advisor/worker.py`
-- `api/starkey_api/features/tuning_advisor/migrations/`
-- `api/starkey_api/features/tuning_advisor/rules/__init__.py`
-- `api/starkey_api/features/tuning_advisor/rules/r1_queueing.py`
-- `api/starkey_api/features/tuning_advisor/rules/r2_spill.py`
-- `api/starkey_api/features/tuning_advisor/rules/r3_limits.py`
-- `api/starkey_api/features/tuning_advisor/rules/r4_planning.py`
-- `api/starkey_api/features/tuning_advisor/tests/`
+- `api/console_api/features/tuning_advisor/__init__.py`
+- `api/console_api/features/tuning_advisor/router.py`
+- `api/console_api/features/tuning_advisor/worker.py`
+- `api/console_api/features/tuning_advisor/migrations/`
+- `api/console_api/features/tuning_advisor/rules/__init__.py`
+- `api/console_api/features/tuning_advisor/rules/r1_queueing.py`
+- `api/console_api/features/tuning_advisor/rules/r2_spill.py`
+- `api/console_api/features/tuning_advisor/rules/r3_limits.py`
+- `api/console_api/features/tuning_advisor/rules/r4_planning.py`
+- `api/console_api/features/tuning_advisor/tests/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
 canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feature detection, tests, worktrees). Shared contracts are frozen in

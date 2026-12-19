@@ -1,12 +1,12 @@
-# Starkey plan
+# Trino Console plan
 
-Starkey is an open, Starburst-style platform on public **Trino 484** that closes the gaps in [wishlist.md](wishlist.md). This plan is executed by a swarm of Claude agents, one task per agent, wave by wave. Each task's full spec is in `docs/features/<id>.md`.
+Trino Console is an open, Starburst-style platform on public **Trino 484** that closes the gaps in [wishlist.md](wishlist.md). This plan is executed by a swarm of Claude agents, one task per agent, wave by wave. Each task's full spec is in `docs/features/<id>.md`.
 
 **126 tasks in 6 waves** -- models: opus 2, sonnet 75, haiku 49.
 
 ## Ranking rationale
 
-Ranked by impact/effort, gated by dependency depth and by who must freeze a contract first. Wave 0 freezes every shared contract in parallel: the API core is split three ways (framework on opus; Trino layer and event ingest on sonnet) and the UI into shell + component library, so no single serial task blocks the swarm; seed data, infra, a Trino fact scout and the smoke script run alongside. The critic's blockers are fixed in those contracts: a single-writer completed_seq under an advisory lock plus a shared watermark helper, a frozen lowercase fqn helper with $suffix stripping, an `internal` flag, a starkey/starkey_public Postgres split behind a trino_reader role, a dependency superset in pyproject/package.json, run.finished as a hard contract with outputs, parsed output_table for failed writes (verified live), a literal-secrets policy with a bundle secrets step, and one COMMENT tail format. Wave 1 pulls the top-5 engines forward (jobs, schedules, incidents, freshness, cost, workload types, lineage, usage, teams, tags) next to the Starburst-style console (editor, explorer, cluster, history, query detail) and the two risk-retiring spikes (sidecar on OSS Trino, ai-functions/Databricks/OpenLineage). Wave 2 lands DAGs, managed MVs, checks, SLAs, notify, chargeback, anomalies, catalogs, impact and sensitive reads at their earliest feasible depth. Wave 3 completes the top-5 asks (subscriptions, workbench, MV groups, promotion export, replication, rollout, health). Waves 4-5 add depth, UIs over finished APIs, sidecar policy/parity/audit, optional services and CDC. Large full-stack tasks are split into *_api (sonnet) and *_ui (haiku) halves coded against a written contract. Models: opus only for api_core (the framework everyone depends on) and repl_cdc (exactly-once offsets); sonnet for state machines, parsers, hub contracts (gov_tags, usage, freshness) and the larger UIs; haiku for CRUD, read-only aggregations, scripts and pages over defined endpoints.
+Ranked by impact/effort, gated by dependency depth and by who must freeze a contract first. Wave 0 freezes every shared contract in parallel: the API core is split three ways (framework on opus; Trino layer and event ingest on sonnet) and the UI into shell + component library, so no single serial task blocks the swarm; seed data, infra, a Trino fact scout and the smoke script run alongside. The critic's blockers are fixed in those contracts: a single-writer completed_seq under an advisory lock plus a shared watermark helper, a frozen lowercase fqn helper with $suffix stripping, an `internal` flag, a console/console_public Postgres split behind a trino_reader role, a dependency superset in pyproject/package.json, run.finished as a hard contract with outputs, parsed output_table for failed writes (verified live), a literal-secrets policy with a bundle secrets step, and one COMMENT tail format. Wave 1 pulls the top-5 engines forward (jobs, schedules, incidents, freshness, cost, workload types, lineage, usage, teams, tags) next to the Starburst-style console (editor, explorer, cluster, history, query detail) and the two risk-retiring spikes (sidecar on OSS Trino, ai-functions/Databricks/OpenLineage). Wave 2 lands DAGs, managed MVs, checks, SLAs, notify, chargeback, anomalies, catalogs, impact and sensitive reads at their earliest feasible depth. Wave 3 completes the top-5 asks (subscriptions, workbench, MV groups, promotion export, replication, rollout, health). Waves 4-5 add depth, UIs over finished APIs, sidecar policy/parity/audit, optional services and CDC. Large full-stack tasks are split into *_api (sonnet) and *_ui (haiku) halves coded against a written contract. Models: opus only for api_core (the framework everyone depends on) and repl_cdc (exactly-once offsets); sonnet for state machines, parsers, hub contracts (gov_tags, usage, freshness) and the larger UIs; haiku for CRUD, read-only aggregations, scripts and pages over defined endpoints.
 
 ## How the swarm runs
 
@@ -14,16 +14,16 @@ Ranked by impact/effort, gated by dependency depth and by who must freeze a cont
 2. **One agent per task, one git worktree per agent** (`git worktree add ../wt-<id> -b task/<id>`), own `node_modules`, own uvicorn on port 8700+N against the shared Postgres/Trino, test DB schema `test_<id>_*`, Trino scratch schema `iceberg.scratch_<id>` (dropped after). Agents never rebuild or restart shared containers.
 3. **Model tiers.** opus: api_core, repl_cdc. sonnet: contracts, engines, state machines, parsers, larger UIs. haiku: CRUD, read-only aggregations, scripts, pages over defined endpoints. A haiku task that fails its gate twice is re-run on sonnet.
 4. **Split tasks.** `<x>_api` and `<x>_ui` halves run in the same wave against the contract written in the API spec; the gate verifies them together.
-5. **Verification gate per wave (integrator/orchestrator).** Merge branches in dependency order; `scripts/sk.sh up` (rebuild, Trino restart when conf.d/listeners changed); `scripts/sk.sh seed` (+ `--demo` from wave 3); `scripts/verify.sh --integration` (contract lint, ruff, pytest, UI typecheck/lint/test/build/size, Trino, `scripts/smoke.py`); fix or bounce failures to the owning task; push the sidecar subtree once (`scripts/sk.sh sidecar-sync push`); set status to `done` in the tables below. A wave is closed only when verify is green.
+5. **Verification gate per wave (integrator/orchestrator).** Merge branches in dependency order; `scripts/tc.sh up` (rebuild, Trino restart when conf.d/listeners changed); `scripts/tc.sh seed` (+ `--demo` from wave 3); `scripts/verify.sh --integration` (contract lint, ruff, pytest, UI typecheck/lint/test/build/size, Trino, `scripts/smoke.py`); fix or bounce failures to the owning task; push the sidecar subtree once (`scripts/tc.sh sidecar-sync push`); set status to `done` in the tables below. A wave is closed only when verify is green.
 6. **Reports.** Each agent reports: what was built, acceptance evidence, contract deviations, requested shared-file changes, sidecar files touched.
 
 ## Common rules for every task
 
-1. **Ownership.** Edit only your `owns_paths` (and append findings to your own spec). Never edit `api/pyproject.toml`, `ui/package.json` or lock files: both declare a dependency superset (aiosmtplib, boto3, python-multipart, tzdata, sqlglot, croniter, cryptography, pyyaml; sql-formatter, reactflow, dagre, js-yaml, monaco). Extra Python deps go in `api/starkey_api/features/<id>/requirements.txt`; extra npm deps are requested in the report.
-2. **Postgres.** Tables live in schema `starkey` (search_path), prefixed with the feature id; other features read only documented views or services. Views for Trino users go in `starkey_public` (granted to `trino_reader`); nothing else is visible through the Trino `postgres` catalog.
+1. **Ownership.** Edit only your `owns_paths` (and append findings to your own spec). Never edit `api/pyproject.toml`, `ui/package.json` or lock files: both declare a dependency superset (aiosmtplib, boto3, python-multipart, tzdata, sqlglot, croniter, cryptography, pyyaml; sql-formatter, reactflow, dagre, js-yaml, monaco). Extra Python deps go in `api/console_api/features/<id>/requirements.txt`; extra npm deps are requested in the report.
+2. **Postgres.** Tables live in schema `console` (search_path), prefixed with the feature id; other features read only documented views or services. Views for Trino users go in `console_public` (granted to `trino_reader`); nothing else is visible through the Trino `postgres` catalog.
 3. **FQNs** are produced only by `core.sqlsafe.fqn()` (lowercase, unquoted, dot-joined; `$suffix` stripped by ingest).
-4. **query_events consumers** use `core.watermark.batch(ctx, '<feature>')`, which excludes `internal` rows (Starkey crawls/probes) by default, and stay idempotent.
-5. **Trino** only via `core.trino`; source `starkey-<feature>` for user/job work, `starkey-internal` for crawls; tags via `starkey_tags()`.
+4. **query_events consumers** use `core.watermark.batch(ctx, '<feature>')`, which excludes `internal` rows (Trino Console crawls/probes) by default, and stay idempotent.
+5. **Trino** only via `core.trino`; source `console-<feature>` for user/job work, `console-internal` for crawls; tags via `console_tags()`.
 6. **Runs.** Every run engine / schedule_target calls `core.runs.finish()` exactly once per run (with `outputs` = fqns written).
 7. **Registry.** Register in `on_startup` only; resolve other services lazily and handle `None`; declare `requires`/`optional` in `Feature`; every registered name is listed in api_core.md's Registry index.
 8. **Security.** Admin/destructive endpoints use `require_admin`; `run_as` = `effective_run_as()`; secrets never in responses, logs or bundles.
@@ -41,7 +41,7 @@ Verified live on the running container (details and the remaining checks: `docs/
 - EXPLAIN (TYPE VALIDATE) accepts DDL (DROP, CTAS); EXPLAIN (TYPE IO, FORMAT JSON) gives inputs + outputTable for CTAS/INSERT (not DELETE).
 - A failed-analysis INSERT event has no ioMetadata.output (ingest parses the target); runtime failures keep it. `t$snapshots` reads appear as table `t$snapshots`.
 - Every event carries context.environment (node.environment) -> env mapping; `http-event-listener.connect-http-headers` exists.
-- The compose healthcheck currently emits a trino-cli `SELECT 1` every 5s (moved to source starkey-healthcheck and dropped).
+- The compose healthcheck currently emits a trino-cli `SELECT 1` every 5s (moved to source console-healthcheck and dropped).
 - /v1/status has heapUsed/heapAvailable; /v1/node is 404; JMX querymanager exposes `failedqueries.oneminute.count` etc.; heap JMX is a composite string.
 - checksum() returns varbinary; bitwise_xor_agg and bitwise_and(from_big_endian_64(xxhash64(..)), 255) work (reconcile).
 - Plugins present: ai-functions, delta-lake, lakehouse, duckdb, kafka, openlineage, opa, ranger, resource-group-managers, ldap-group-provider.
@@ -129,7 +129,7 @@ Freeze every shared contract in parallel (API framework, Trino layer, event inge
 | [ui_shell](features/ui_shell.md) | UI shell: Vite app, feature registry with lazy pages, nav groups, extension slots, API/Trino clients, nginx | sonnet | M | 5 | - | done |
 | [ui_components](features/ui_components.md) | UI component library: DataTable, charts, Monaco wrappers, DagView, CronInput, dialogs, formatters | sonnet | M | 4 | - | done |
 | [seed_data](features/seed_data.md) | Seed warehouse and a managed-MV-ready view/mart dependency graph | haiku | M | 4 | - | done |
-| [infra_ops](features/infra_ops.md) | Compose hardening, Trino conf.d entrypoint, postgres reader catalog, sk.sh, verify.sh, alert sinks, sidecar sync | sonnet | M | 4 | - | done |
+| [infra_ops](features/infra_ops.md) | Compose hardening, Trino conf.d entrypoint, postgres reader catalog, tc.sh, verify.sh, alert sinks, sidecar sync | sonnet | M | 4 | - | done |
 | [trino_verify](features/trino_verify.md) | Scout: verify remaining Trino 484 behaviours and publish docs/trino-verified.md | haiku | S | 4 | - | done |
 | [e2e_smoke](features/e2e_smoke.md) | End-to-end smoke script used by every wave gate | haiku | S | 3 | - | done |
 
@@ -246,7 +246,7 @@ Upstream-failure subscriptions, visual workbench, coordinated MV refresh, import
 | [catalog_rollout_api](features/catalog_rollout_api.md) | Live connector config rollout via canary catalog with automatic rollback | sonnet | L | 5 | catalogs_admin_api, connector_health, incidents | done |
 | [gov_audience_flagging](features/gov_audience_flagging.md) | Flag sensitive data feeding broader-audience dashboards/apps | sonnet | M | 4 | gov_sensitive_reads, impact_analysis, incidents, teams, ui_shell, ui_components | done |
 | [nl2sql_assistant](features/nl2sql_assistant.md) | NL-to-SQL assistant API with safety guard and validate-repair loop | sonnet | M | 4 | nl2sql_context, llm_gateway | done |
-| [pod_reporter](features/pod_reporter.md) | Sidecar-side Starkey registration and heartbeat reporter | haiku | S | 3 | pod_registry, pod_trino_spike | done |
+| [pod_reporter](features/pod_reporter.md) | Sidecar-side Trino Console registration and heartbeat reporter | haiku | S | 3 | pod_registry, pod_trino_spike | done |
 | [pod_freshness](features/pod_freshness.md) | Pod snapshot lag vs Iceberg head | sonnet | M | 4 | pod_registry | done |
 | [pod_policy_api](features/pod_policy_api.md) | Pod policy compiler API: row filters and column masks compiled to load queries | sonnet | M | 5 | pod_registry, gov_tags | done |
 | [seed_demo_config](features/seed_demo_config.md) | Demo configuration seeder (tags, contacts, channels, routes, SLAs, checks, consumers, budgets, products) | haiku | S | 4 | gov_tags, notify_api, freshness_sla, quality_checks, impact_analysis, teams, usage, chargeback_api, traffic_generator | done |
@@ -300,7 +300,7 @@ Air-gap bundle tooling and log-based CDC replication.
 | 4 | deploy/services/gateway.yaml (gateway, needs prod) | trino-gateway 8090 | 0.3G |
 | 4 | deploy/services/cdc.yaml (cdc) | redpanda, kafka-connect/debezium, Trino kafka mount | 1.5G |
 
-Keep at most two optional profiles on at once on a 16GB laptop (`sk.sh up --profile` warns).
+Keep at most two optional profiles on at once on a 16GB laptop (`tc.sh up --profile` warns).
 
 ## Coverage matrix (wishlist ask -> tasks)
 
@@ -309,17 +309,17 @@ Keep at most two optional profiles on at once on a 16GB laptop (`sk.sh up --prof
 | Use public Trino, latest version (484) | api_core, api_trino, api_events, trino_verify, infra_ops | Stack runs trinodb/trino:484; facts verified live and recorded in docs/trino-verified.md. |
 | Build a Trino UI like the Starburst console | ui_shell, ui_components, query_editor, query_editor_api, catalog_explorer, catalog_explorer_api, iceberg_metadata, cluster_overview, query_history, query_detail, obs_dashboard, catalogs_admin_ui, resource_groups, settings, auth |  |
 | Use Docker for additional services | infra_ops, source_dbs, llm_gateway, metrics_export, resource_groups, marquez_lineage, prod_env, gateway_router, repl_cdc_infra | One deploy/services/<id>.yaml per feature, profile-gated except the always-on alert sinks. |
-| Manage the sidecar (dlsidecar) subtree and its integration with Starkey | infra_ops, pod_trino_spike, pod_registry, pod_reporter, pod_freshness, pod_config_builder, pod_fleet_ui, pod_policy_api, pod_policy_sidecar, pod_parity_check, pod_audit_ingest | sk.sh sidecar-sync pull|push (remote ../starkey or SK_SIDECAR_REMOTE); only the orchestrator pushes, once per wave. |
+| Manage the sidecar (dlsidecar) subtree and its integration with Trino Console | infra_ops, pod_trino_spike, pod_registry, pod_reporter, pod_freshness, pod_config_builder, pod_fleet_ui, pod_policy_api, pod_policy_sidecar, pod_parity_check, pod_audit_ingest | tc.sh sidecar-sync pull|push (remote ../starkey or TC_SIDECAR_REMOTE); only the orchestrator pushes, once per wave. |
 | Demo data and synthetic traffic | seed_data, traffic_generator, source_dbs, seed_demo_config |  |
 | Swarm verification after each wave | infra_ops, e2e_smoke, ci_github_actions |  |
 | Ordered dependencies (a DAG) for SQL jobs | jobs_api, jobs_ui, schedules, dags, workflow_ui, dag_edge_inference, event_triggers |  |
 | Visual workflow workbench | workflow_ui, workflow_dashboard, calendar, jobs_ui |  |
-| Coordinated MV refresh | managed_mv_api, managed_mv_ui, mv_groups, dags, event_triggers | Native MVs are unsupported on Iceberg REST in 484; Starkey MVs are versioned CTAS + CREATE OR REPLACE VIEW (verified). |
+| Coordinated MV refresh | managed_mv_api, managed_mv_ui, mv_groups, dags, event_triggers | Native MVs are unsupported on Iceberg REST in 484; Trino Console MVs are versioned CTAS + CREATE OR REPLACE VIEW (verified). |
 | Better import (Airflow DAGs, SQL files, dbt projects) | import_sql, import_dbt, import_airflow, sql_lint, dag_edge_inference |  |
 | Workflow state that lives with the data, not on one cluster | workflow_state_iceberg, workflow_history_ui, bundle_export |  |
 | Self-service workflows | jobs_api, jobs_ui, workflow_templates, workflow_rbac, iceberg_maintenance, teams, sql_lint, repl_ui |  |
 | Observability for cron-scheduled MVs | refresh_history, managed_mv_api, schedules, incidents |  |
-| Last refreshed on every MV and table (catalog browser, SQL, consumers) | freshness, managed_mv_api, catalog_explorer, freshness_sla, gov_comment_sync | information_schema cannot be extended; exposed as postgres.starkey_public.starkey_freshness, COMMENT tails and badges. |
+| Last refreshed on every MV and table (catalog browser, SQL, consumers) | freshness, managed_mv_api, catalog_explorer, freshness_sla, gov_comment_sync | information_schema cannot be extended; exposed as postgres.console_public.console_freshness, COMMENT tails and badges. |
 | Iceberg metadata UI | iceberg_metadata, catalog_explorer, iceberg_maintenance |  |
 | Storage growth trends (bucket, catalog, schema, table) | storage_growth, storage_bucket_usage |  |
 | Built-in dashboards | obs_dashboard, cluster_overview, query_history, workflow_dashboard, metrics_export |  |
@@ -342,7 +342,7 @@ Keep at most two optional profiles on at once on a 16GB laptop (`sk.sh up --prof
 | Calendar view for schedules | calendar, schedules |  |
 | Config tuning suggestions | tuning_advisor, tuning_advisor_rules2, tuning_advisor_ui, resource_groups, settings |  |
 | Live config rollout with automatic rollback | catalogs_admin_api, catalogs_admin_ui, connector_health, catalog_rollout_api, catalog_rollout_ui | No ALTER CATALOG SET PROPERTIES in 484: canary catalog, then DROP+CREATE with automatic rollback. |
-| Environment promotion (catalog, schema, MV set, job set and permissions; including air-gapped) | environments, bundle_export, bundle_import_api, bundle_import_ui, bundle_tools, prod_env, teams, workflow_rbac, schedules, quality_checks, freshness_sla, notify_api | Permissions = Starkey teams + workflow_rbac grants providers; Trino engine access control is deferred. UAT = second copy of the prod_env profile. |
+| Environment promotion (catalog, schema, MV set, job set and permissions; including air-gapped) | environments, bundle_export, bundle_import_api, bundle_import_ui, bundle_tools, prod_env, teams, workflow_rbac, schedules, quality_checks, freshness_sla, notify_api | Permissions = Trino Console teams + workflow_rbac grants providers; Trino engine access control is deferred. UAT = second copy of the prod_env profile. |
 | Portable business logic | business_logic, bundle_export, bundle_import_api, bundle_tools |  |
 | Producer and contact tags on any object, with AI filling gaps | gov_tags, gov_inventory, gov_owner_inference, gov_ai_fill, gov_metadata_ui, gov_comment_sync, gov_coverage, gov_metadata_import, llm_gateway |  |
 | Contacts that drive alerts | notify_api, gov_tags |  |
@@ -357,7 +357,7 @@ Keep at most two optional profiles on at once on a 16GB laptop (`sk.sh up --prof
 
 - Native Trino materialized views and refresh_schedule on the Iceberg REST catalog (unsupported in 484): replaced by managed_mv (versioned CTAS + CREATE OR REPLACE VIEW) and schedules.
 - In-place catalog edits (ALTER CATALOG SET PROPERTIES, CREATE OR REPLACE CATALOG, SHOW CREATE CATALOG unsupported): DROP+CREATE with rollback and canary rollout instead.
-- Engine-level enforcement of tags, row filters and masks via Trino OPA/Ranger/file access control (plugins present, needs config + restart, not verified): Starkey enforces at API/parse level; pods enforce at load time.
+- Engine-level enforcement of tags, row filters and masks via Trino OPA/Ranger/file access control (plugins present, needs config + restart, not verified): Trino Console enforces at API/parse level; pods enforce at load time.
 - Databricks serverless SQL pushdown connector (Java SPI plugin): scope decided by connector_spikes; at most a replication source type.
 - Literal information_schema.last_refreshed column and custom Iceberg table properties as tags (extra_properties rejects custom keys): Postgres view + COMMENT tails instead.
 - Iceberg branches/tags for workflow state (CREATE BRANCH unsupported in 484): snapshot time travel used instead.
@@ -371,7 +371,7 @@ Keep at most two optional profiles on at once on a 16GB laptop (`sk.sh up --prof
 
 ## Decisions on the wishlist's open questions
 
-- **SEP, Galaxy or both?** Neither: Starkey targets OSS Trino 484 and reproduces SEP (dynamic catalogs, MVs) and Galaxy (SQL jobs, quality checks, lineage, cost) behaviour where the engine allows.
+- **SEP, Galaxy or both?** Neither: Trino Console targets OSS Trino 484 and reproduces SEP (dynamic catalogs, MVs) and Galaxy (SQL jobs, quality checks, lineage, cost) behaviour where the engine allows.
 - **Team cost and chargeback view:** built now (cost_model, chargeback) instead of waiting for Starburst FinOps.
 - **Nitro early access:** out of scope (engine-level).
 - **'Better import' scope:** all three -- SQL files, dbt compiled manifests, Airflow DAGs (static AST).
@@ -385,7 +385,7 @@ Keep at most two optional profiles on at once on a 16GB laptop (`sk.sh up --prof
 | FQN not frozen | sqlsafe.fqn/strip_meta_suffix, ingest emits canonical fqns (api_trino, api_events) |
 | Dependency installation not owned | pyproject/package.json supersets + per-feature requirements.txt (api_core, ui_shell) |
 | run.finished only from jobs/dags | core.runs.finish contract; checks, repl, cdc, mv publish; schedules times out stale fires |
-| Postgres catalog exposes Starkey tables | starkey/starkey_public schemas + trino_reader role (api_core, infra_ops) |
+| Postgres catalog exposes Trino Console tables | console/console_public schemas + trino_reader role (api_core, infra_ops) |
 | seed graph vs --break / adoption | marts seeded as `<name>__v1` + view; kpi_exec_summary reads stg directly (seed_data, managed_mv_api) |
 | Catalog secrets across envs | literal-secrets policy + bundle secrets step (catalogs_admin_api, bundle_import_api) |
 | Failed writes without output_table | sqlglot fallback, run.finished outputs, per-output run_failed incidents (api_events, incidents, subscriptions) |
@@ -408,4 +408,4 @@ Keep at most two optional profiles on at once on a 16GB laptop (`sk.sh up --prof
 | Notify config duplicated | notify_channels sole delivery config; teams auto-get an inapp channel |
 | repl_reconcile SQL bug | bitwise_and bucket + bitwise_xor_agg (verified) |
 | jobs session | jobs_versions.session + SET SESSION carry-over |
-| Sidecar sync | ../starkey or SK_SIDECAR_REMOTE, orchestrator-only push, sequenced reporter ownership |
+| Sidecar sync | ../starkey or TC_SIDECAR_REMOTE, orchestrator-only push, sequenced reporter ownership |

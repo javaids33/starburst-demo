@@ -6,8 +6,8 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from starkey_api.core import events, watermark
-from starkey_api.testing.events import load_fixture, make_trino_event
+from console_api.core import events, watermark
+from console_api.testing.events import load_fixture, make_trino_event
 
 pytestmark = pytest.mark.asyncio
 
@@ -25,7 +25,7 @@ async def test_select_row_with_fingerprint_and_healthcheck_dropped(ctx):
     q = load_fixture("completed_select")["metadata"]["queryId"]
     row = await one(ctx, q)
     assert row["state"] == "FINISHED" and len(row["fingerprint"]) == 16 and row["completed_seq"] >= 1
-    hc = make_trino_event(query_id="hc1", source="starkey-healthcheck", sql="SELECT 1")
+    hc = make_trino_event(query_id="hc1", source="console-healthcheck", sql="SELECT 1")
     assert not await put(ctx, hc)
     assert await one(ctx, "hc1") is None
     assert [t for t, _ in ctx.bus.published] == ["query.completed"]
@@ -74,8 +74,8 @@ async def test_created_then_completed_assigns_seq_once(ctx):
 
 
 async def test_env_mapping_header(ctx):
-    await put(ctx, make_trino_event(query_id="p1", environment="starkey_prod"))
-    await put(ctx, make_trino_event(query_id="p2", environment="starkey_prod"), header="qa")
+    await put(ctx, make_trino_event(query_id="p1", environment="console_prod"))
+    await put(ctx, make_trino_event(query_id="p2", environment="console_prod"), header="qa")
     assert (await one(ctx, "p1"))["env"] == "prod" and (await one(ctx, "p2"))["env"] == "qa"
 
 
@@ -111,7 +111,7 @@ async def test_http_endpoint_accepts_5mb_body_and_reads(ctx):
 
 async def test_list_filters(ctx):
     await put(ctx, make_trino_event(query_id="a", client_tags=["t1"], inputs=[("iceberg.demo.x", ["c"], 1)]))
-    await put(ctx, make_trino_event(query_id="b", source="starkey-internal", failure=("E", "USER_ERROR", "m")))
+    await put(ctx, make_trino_event(query_id="b", source="console-internal", failure=("E", "USER_ERROR", "m")))
     app = FastAPI()
     app.state.ctx = ctx
     events.mount(app)
@@ -157,7 +157,7 @@ async def test_concurrent_ingest_watermark_sees_every_row_once(ctx):
 async def test_watermark_semantics(ctx):
     for i in range(5):
         await put(ctx, make_trino_event(query_id=f"w{i}"))
-    await put(ctx, make_trino_event(query_id="wi", source="starkey-internal-x"))
+    await put(ctx, make_trino_event(query_id="wi", source="console-internal-x"))
     async with watermark.batch(ctx, "wm", limit=3) as rows:
         assert [r["query_id"] for r in rows] == ["w0", "w1", "w2"]
     assert await watermark.get(ctx, "wm") == 3

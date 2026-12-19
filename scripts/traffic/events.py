@@ -1,7 +1,7 @@
-"""Vendored copy of api/starkey_api/testing/events.py::make_trino_event (api_events task).
+"""Vendored copy of api/console_api/testing/events.py::make_trino_event (api_events task).
 
-Host scripts cannot import starkey_api, so the builder is copied here. Source of truth:
-api/starkey_api/testing/events.py. Local extensions: a client_info kwarg (context.clientInfo JSON string); an input tuple may carry a 4th element,
+Host scripts cannot import console_api, so the builder is copied here. Source of truth:
+api/console_api/testing/events.py. Local extensions: a client_info kwarg (context.clientInfo JSON string); an input tuple may carry a 4th element,
 total_records, which becomes connectorInfo.totalRecords (used by the input-growth anomaly).
 """
 from __future__ import annotations
@@ -25,7 +25,7 @@ def make_trino_event(
     query_id: str = "20260101_000000_00001_testx",
     sql: str = "SELECT 1",
     user: str = "alice",
-    source: str | None = "starkey-test",
+    source: str | None = "console-test",
     client_tags: Sequence[str] = (),
     query_type: str | None = "SELECT",
     state: str | None = None,
@@ -35,7 +35,7 @@ def make_trino_event(
     wall_s: float = 0.5,
     cpu_s: float = 0.2,
     end_time: datetime | None = None,
-    environment: str = "starkey_dev",
+    environment: str = "console_dev",
     catalog: str | None = "iceberg",
     schema: str | None = "demo",
     groups: Sequence[str] = (),
@@ -57,7 +57,7 @@ def make_trino_event(
     state = state or ("FAILED" if failure else "FINISHED") if completed else (state or "QUEUED")
     ctx = {
         "user": user, "originalUser": user, "originalRoles": [], "principal": user, "enabledRoles": [],
-        "groups": list(groups), "remoteClientAddress": "127.0.0.1", "userAgent": "starkey-tests",
+        "groups": list(groups), "remoteClientAddress": "127.0.0.1", "userAgent": "console-tests",
         "clientTags": list(client_tags), "clientCapabilities": [], "source": source, "timezone": "UTC",
         "resourceGroupId": ["global"], "sessionProperties": {}, "resourceEstimates": {},
         "serverAddress": "127.0.0.1", "serverVersion": "484", "environment": environment,

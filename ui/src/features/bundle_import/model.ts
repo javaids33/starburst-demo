@@ -114,13 +114,13 @@ function parseBody(text: string): unknown {
   }
 }
 
-/** Multipart upload of a .skbundle; the api.ts JSON helpers cannot send FormData. */
+/** Multipart upload of a .tcbundle; the api.ts JSON helpers cannot send FormData. */
 export async function uploadPlan(file: File): Promise<ImportPlan> {
   const fd = new FormData();
   fd.append('file', file, file.name);
   const headers: Record<string, string> = { Accept: 'application/json' };
   const user = getUser();
-  if (user) headers['X-Starkey-User'] = user;
+  if (user) headers['X-Console-User'] = user;
   const res = await fetch(`${BASE}/bundle_import/plans`, { method: 'POST', headers, body: fd });
   const parsed = parseBody(await res.text());
   if (!res.ok) throw new ApiError(res.status, detailOf(parsed, res.status, res.statusText), parsed);

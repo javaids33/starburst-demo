@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 export type Theme = 'light' | 'dark';
-export const THEME_KEY = 'starkey.theme';
+export const THEME_KEY = 'console.theme';
 
 function stored(): Theme | null {
   try {

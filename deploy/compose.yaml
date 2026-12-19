@@ -1,5 +1,5 @@
-# Starkey core stack. Extra per-feature services live in deploy/services/*.yaml
-# and are added by scripts/sk.sh. Run from the repo root:  scripts/sk.sh up
+# Trino Console core stack. Extra per-feature services live in deploy/services/*.yaml
+# and are added by scripts/tc.sh. Run from the repo root:  scripts/tc.sh up
 #
 # Memory budget (laptop, Docker Desktop):
 #   core: trino 3G heap (+1G), minio 0.3G, iceberg-rest 0.4G, postgres 0.3G,
@@ -8,11 +8,10 @@
 #         marquez +1G, obs +0.5G, gateway +0.3G   (enable at most two at once)
 #
 # Trino config: base files in deploy/trino/etc are mounted at /etc/trino/base and
-# assembled by bin/starkey-entrypoint.sh. Features add files by mounting into
+# assembled by bin/console-entrypoint.sh. Features add files by mounting into
 # /etc/trino/conf.d/*.properties (config) or /etc/trino/listeners/*.properties
 # (event listeners) from their own service file. Changes need a Trino restart.
-name: starkey
-
+name: trino-console
 x-s3-admin: &s3-admin
   AWS_ACCESS_KEY_ID: admin
   AWS_SECRET_ACCESS_KEY: password
@@ -41,7 +40,7 @@ services:
         set -e
         mc alias set local http://minio:9000 admin password
         mc mb --ignore-existing local/warehouse
-        mc mb --ignore-existing local/starkey
+        mc mb --ignore-existing local/console
         mc admin user add local sidecar sidecar-readonly
         mc admin policy attach local readonly --user sidecar || true
         echo "buckets ready"
@@ -69,13 +68,13 @@ services:
   postgres:
     image: postgres:17
     environment:
-      POSTGRES_USER: starkey
-      POSTGRES_PASSWORD: starkey
-      POSTGRES_DB: starkey
+      POSTGRES_USER: console
+      POSTGRES_PASSWORD: console
+      POSTGRES_DB: console
     ports: ["5433:5432"]
     volumes: [pg-data:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U starkey"]
+      test: ["CMD-SHELL", "pg_isready -U console"]
       interval: 3s
       retries: 30
 
@@ -93,15 +92,15 @@ services:
       trino-init: { condition: service_completed_successfully }
       iceberg-rest: { condition: service_healthy }
       postgres: { condition: service_healthy }
-    entrypoint: ["sh", "/etc/trino/bin/starkey-entrypoint.sh"]
+    entrypoint: ["sh", "/etc/trino/bin/console-entrypoint.sh"]
     volumes:
       - ./trino/etc:/etc/trino/base:ro
       - ./trino/bin:/etc/trino/bin:ro
       - trino-catalog:/etc/trino/catalog
     ports: ["8080:8080"]
     healthcheck:
-      # dedicated user/source so telemetry can drop these (api_events ignores starkey-healthcheck)
-      test: ["CMD-SHELL", "trino --server localhost:8080 --user starkey-health --source starkey-healthcheck --execute 'SELECT 1' >/dev/null 2>&1 || exit 1"]
+      # dedicated user/source so telemetry can drop these (api_events ignores console-healthcheck)
+      test: ["CMD-SHELL", "trino --server localhost:8080 --user console-health --source console-healthcheck --execute 'SELECT 1' >/dev/null 2>&1 || exit 1"]
       interval: 5s
       retries: 40
       start_period: 20s
@@ -112,11 +111,11 @@ services:
       postgres: { condition: service_healthy }
     environment:
       <<: *s3-admin
-      STARKEY_DATABASE_URL: postgresql://starkey:starkey@postgres:5432/starkey
-      STARKEY_TRINO_HOST: trino
-      STARKEY_TRINO_PORT: "8080"
-      STARKEY_S3_ENDPOINT: http://minio:9000
-      STARKEY_ICEBERG_REST_URI: http://iceberg-rest:8181
+      CONSOLE_DATABASE_URL: postgresql://console:console@postgres:5432/console
+      CONSOLE_TRINO_HOST: trino
+      CONSOLE_TRINO_PORT: "8080"
+      CONSOLE_S3_ENDPOINT: http://minio:9000
+      CONSOLE_ICEBERG_REST_URI: http://iceberg-rest:8181
     ports: ["8700:8700"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8700/api/v1/health').status==200 else 1)"]

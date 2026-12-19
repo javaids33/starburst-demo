@@ -18,12 +18,12 @@ const OVERVIEW: Overview = {
   ],
   top_error_codes: [{ error_code: 'USER_ERROR', error_type: 'USER_ERROR', count: 2 }],
   top_users: [{ user_name: 'alice', cpu_s: 12.5, queries: 7 }],
-  top_sources: [{ source: 'starkey-ui', queries: 8, failed: 1 }],
+  top_sources: [{ source: 'console-ui', queries: 8, failed: 1 }],
   recent_failures: [
     {
       query_id: 'q1',
       user_name: 'alice',
-      source: 'starkey-ui',
+      source: 'console-ui',
       error_code: 'USER_ERROR',
       failure_message: 'boom',
       end_time: '2026-12-18T11:59:00+00:00',

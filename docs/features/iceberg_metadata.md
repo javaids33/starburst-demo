@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/iceberg_metadata/`
+- `api/console_api/features/iceberg_metadata/`
 - `ui/src/features/iceberg_metadata/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
@@ -28,7 +28,7 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 - GET /{c}/{s}/{t}/summary -> {snapshot_count, last_commit_at, last_data_commit_at (operation in append|overwrite|delete),
   total_files, total_bytes, total_records, avg_file_bytes, small_files (<32MB), partitions}.
 - GET /{c}/{s}/{t}/snapshots/{id}/diff?against= -> compare summary maps.
-Source 'starkey-internal'.
+Source 'console-internal'.
 
 ## UI
 - registerTableTab({id:'iceberg', label:'Iceberg', order:50, when: connector=='iceberg'}): summary card + sub-tab per kind.

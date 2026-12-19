@@ -44,7 +44,7 @@ const DEFAULTS = {
 
 const FIELDS: FilterField[] = [
   { key: 'user', label: 'User', placeholder: 'user name' },
-  { key: 'source', label: 'Source', placeholder: 'starkey-ui' },
+  { key: 'source', label: 'Source', placeholder: 'console-ui' },
   {
     key: 'state',
     label: 'State',

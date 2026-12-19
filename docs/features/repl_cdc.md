@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/repl_cdc/`
+- `api/console_api/features/repl_cdc/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
 canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feature detection, tests, worktrees). Shared contracts are frozen in
@@ -40,18 +40,18 @@ CRUD /jobs; GET /jobs/{id}/lag.
 
 ## Implementation notes (repl_cdc)
 
-- **Code**: `api/starkey_api/features/repl_cdc/` has `sqlgen.py` (pure SQL), `engine.py` (batch, lock, setup, lag, and the
+- **Code**: `api/console_api/features/repl_cdc/` has `sqlgen.py` (pure SQL), `engine.py` (batch, lock, setup, lag, and the
   exactly-once reasoning in its docstring), `connect.py` (Kafka Connect REST and slot cleanup), `service.py`, `router.py`,
   `worker.py` and `config.py` (environment variables).
-- **Topic reading**: the kafka catalog (default name `repl_cdc`, from `STARKEY_CDC_KAFKA_CATALOG`) is created or extended
+- **Topic reading**: the kafka catalog (default name `repl_cdc`, from `CONSOLE_CDC_KAFKA_CATALOG`) is created or extended
   through `catalogs_admin` with `kafka.table-names` set to the jobs' topics and `kafka.hide-internal-columns=false`.
   The batch reads only the internal columns `_partition_id`, `_partition_offset`, `_message` and `_key`, and decodes the
   Debezium JSON in SQL, casting each value to the target column type. Because of this, a topic needs no
   table-description file. The infra mount is still passed as `kafka.table-description-dir`. Verified on Trino 484: a topic
   `a.b.c` without a description file is exposed as `"default"."a.b.c"`, and a topic `a.b` is exposed as `"a"."b"`.
   A missing description directory is accepted.
-- **Connector per job**: the job gets `starkey-cdc-<id>-<created epoch>`, with slot and publication `starkey_cdc_<id>_<created epoch>`. The
-  epoch matters because Connect keeps source offsets per connector name, and a reset Starkey DB reuses job ids. The connector uses
+- **Connector per job**: the job gets `console-cdc-<id>-<created epoch>`, with slot and publication `console_cdc_<id>_<created epoch>`. The
+  epoch matters because Connect keeps source offsets per connector name, and a reset Trino Console DB reuses job ids. The connector uses
   `time.precision.mode=connect` and `decimal.handling.mode=string`. If a connector that already produces the topic
   exists, it is reused instead, for example the infra `shop-pg-cdc` for `shop.public.*`. Deleting a job (admin only)
   deletes the connector this feature created and drops its replication slot and publication, because an orphaned slot

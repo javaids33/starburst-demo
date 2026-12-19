@@ -30,8 +30,8 @@ from tests_events.evhelpers import make_settings  # noqa: E402
 if sys.platform == "win32":  # psycopg async cannot use the Proactor loop
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
-DSN = os.environ.get("STARKEY_TEST_DATABASE_URL", "postgresql://starkey:starkey@localhost:5433/starkey")
-MIGRATION = API_DIR / "starkey_api" / "core" / "migrations" / "010_query_events.sql"
+DSN = os.environ.get("CONSOLE_TEST_DATABASE_URL", "postgresql://console:console@localhost:5433/console")
+MIGRATION = API_DIR / "console_api" / "core" / "migrations" / "010_query_events.sql"
 
 
 class _Conn:

@@ -25,7 +25,7 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 [api_core.md](api_core.md), [api_trino.md](api_trino.md), [api_events.md](api_events.md), [ui_shell.md](ui_shell.md) and [ui_components.md](ui_components.md).
 
 ## Goal
-Idempotent demo data via Trino HTTP at localhost:8080 (X-Trino-User: seed, X-Trino-Source: starkey-internal).
+Idempotent demo data via Trino HTTP at localhost:8080 (X-Trino-User: seed, X-Trino-Source: console-internal).
 Python stdlib + httpx; no API needed.
 
 ## seed_warehouse.py

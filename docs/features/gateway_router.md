@@ -16,7 +16,7 @@
 
 - `deploy/services/gateway.yaml`
 - `deploy/gateway/`
-- `api/starkey_api/features/gateway_router/`
+- `api/console_api/features/gateway_router/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
 canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feature detection, tests, worktrees). Shared contracts are frozen in

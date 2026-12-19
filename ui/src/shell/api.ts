@@ -24,7 +24,7 @@ function lsGet(key: string): string | null {
   }
 }
 
-export const USER_KEY = 'starkey.user';
+export const USER_KEY = 'console.user';
 export const getUser = () => lsGet(USER_KEY);
 
 let authMode: AuthMode = 'header';
@@ -52,7 +52,7 @@ function url(path: string, params?: Params): string {
 async function request<T>(method: string, path: string, opts: { params?: Params; body?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   const user = getUser();
-  if (user) headers['X-Starkey-User'] = user;
+  if (user) headers['X-Console-User'] = user;
   let body: string | undefined;
   if (opts.body !== undefined) {
     headers['Content-Type'] = 'application/json';

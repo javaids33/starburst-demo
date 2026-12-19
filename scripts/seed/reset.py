@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="print the drop statements without running them",
     )
-    parser.add_argument("--trino-url", default=None, help="override STARKEY_TRINO_URL")
+    parser.add_argument("--trino-url", default=None, help="override CONSOLE_TRINO_URL")
     args = parser.parse_args(argv)
 
     with Trino(args.trino_url) if args.trino_url else Trino() as trino:

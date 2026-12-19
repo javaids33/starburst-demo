@@ -4,7 +4,7 @@ import { useFeatureInstalled } from '../../shell/api';
 import { useEnvironments } from './model';
 import { readStoredEnv, writeStoredEnv } from './localEnv';
 
-/** Topbar env switcher. Choosing an env stores it in localStorage 'starkey.env' (sent by shell/trino.ts runSql). */
+/** Topbar env switcher. Choosing an env stores it in localStorage 'console.env' (sent by shell/trino.ts runSql). */
 export function EnvSwitcher() {
   const installed = useFeatureInstalled('environments');
   const envs = useEnvironments(installed);

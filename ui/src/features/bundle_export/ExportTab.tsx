@@ -83,7 +83,7 @@ function Result({ result }: { result: ExportResult }) {
           Download
         </button>
       </div>
-      {!result.signed && <p className="bx-hint">Set STARKEY_BUNDLE_KEY on the API to sign bundles.</p>}
+      {!result.signed && <p className="bx-hint">Set CONSOLE_BUNDLE_KEY on the API to sign bundles.</p>}
       <h3>Required secrets</h3>
       {result.required_secrets.length === 0 ? (
         <p className="bx-hint">None. The importing environment needs no extra secrets.</p>

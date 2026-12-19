@@ -1,4 +1,4 @@
-"""30-day synthetic event backfill: builds Trino event pairs and POSTs them to the Starkey API.
+"""30-day synthetic event backfill: builds Trino event pairs and POSTs them to the Trino Console API.
 
 Pure generation (`generate`) is deterministic for a given (config, registry, seed, anchor), so
 runs are reproducible; posting is idempotent on the API side (query_id is the key).
@@ -394,7 +394,7 @@ def generate(cfg: dict[str, Any], registry: list[dict[str, Any]], seed: int, anc
     return queries
 
 
-def to_events(queries: list[Q], seed: int, environment: str = "starkey_dev") -> list[tuple[dict[str, Any], dict[str, Any]]]:
+def to_events(queries: list[Q], seed: int, environment: str = "console_dev") -> list[tuple[dict[str, Any], dict[str, Any]]]:
     """[(created, completed)] event pairs in chronological order."""
     out = []
     for n, q in enumerate(queries):

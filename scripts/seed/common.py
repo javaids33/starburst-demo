@@ -1,7 +1,7 @@
-"""Shared helpers for the Starkey demo seeders.
+"""Shared helpers for the Trino Console demo seeders.
 
 Python stdlib + httpx only. Talks to Trino over its HTTP protocol (POST /v1/statement,
-then follow nextUri) with the seeder identity: X-Trino-User: seed, X-Trino-Source: starkey-internal,
+then follow nextUri) with the seeder identity: X-Trino-User: seed, X-Trino-Source: console-internal,
 so every seeder query is excluded from the query_events watermark by the core.
 """
 
@@ -16,9 +16,9 @@ from typing import Any, Self
 
 import httpx
 
-TRINO_URL = os.environ.get("STARKEY_TRINO_URL", "http://localhost:8080")
+TRINO_URL = os.environ.get("CONSOLE_TRINO_URL", "http://localhost:8080")
 SEED_USER = "seed"
-SEED_SOURCE = "starkey-internal"
+SEED_SOURCE = "console-internal"
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GRAPH_DIR = REPO_ROOT / "deploy" / "seed" / "graph"

@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/connector_health/`
+- `api/console_api/features/connector_health/`
 - `ui/src/features/connector_health/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
@@ -26,7 +26,7 @@ connector_health_probes(catalog, ts, ok, latency_ms, error); connector_health_st
 p95_wall_s, PK(catalog, bucket_start)) per-minute rollup (watermark consumer 'connector_health'; catalogs from query_events.catalogs; internal excluded;
 USER_ERROR separate from EXTERNAL/INTERNAL_ERROR). connector_health_optout(catalog pk). Retention 7 days.
 ## Worker (30s)
-Probe SELECT 1 FROM <cat>.information_schema.schemata LIMIT 1 per catalog except system/jmx/opt-out (10s timeout, starkey-internal).
+Probe SELECT 1 FROM <cat>.information_schema.schemata LIMIT 1 per catalog except system/jmx/opt-out (10s timeout, console-internal).
 Service 'connector_health': error_rate(catalog, since, until) -> {queries, external_failures, rate, p95_wall_s}; probe(catalog).
 ## API / UI
 GET /catalogs; GET /catalogs/{name}/series?minutes. UI section Observability 'observability/connectors': card grid + sparklines.

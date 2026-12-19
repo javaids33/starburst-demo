@@ -14,12 +14,12 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/tuning_advisor/rules/r5_small_files.py`
-- `api/starkey_api/features/tuning_advisor/rules/r6_jdbc.py`
-- `api/starkey_api/features/tuning_advisor/rules/r7_rw_ratio.py`
-- `api/starkey_api/features/tuning_advisor/rules/r8_snapshots.py`
-- `api/starkey_api/features/tuning_advisor/rules/r9_partitioning.py`
-- `api/starkey_api/features/tuning_advisor/rules/test_rules2.py`
+- `api/console_api/features/tuning_advisor/rules/r5_small_files.py`
+- `api/console_api/features/tuning_advisor/rules/r6_jdbc.py`
+- `api/console_api/features/tuning_advisor/rules/r7_rw_ratio.py`
+- `api/console_api/features/tuning_advisor/rules/r8_snapshots.py`
+- `api/console_api/features/tuning_advisor/rules/r9_partitioning.py`
+- `api/console_api/features/tuning_advisor/rules/test_rules2.py`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
 canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feature detection, tests, worktrees). Shared contracts are frozen in

@@ -24,7 +24,7 @@ const maintenance: Template = {
     { kind: 'sql', sql: 'ALTER TABLE ${table} EXECUTE expire_snapshots(retention_threshold => ${retention})' },
   ],
   version: 1,
-  created_by: 'starkey',
+  created_by: 'console',
   created_at: '2026-12-01T00:00:00Z',
   updated_at: '2026-12-01T00:00:00Z',
 };

@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+from console_api.testing import FakeDb, app_client
+
+NOW = datetime.now(UTC)
+
+
+def row(t, ts, **kw):
+    r = {"catalog": "iceberg", "schema_name": "demo", "table_name": t, "kind": "table", "last_data_change_at": ts,
+         "last_snapshot_id": 1, "last_writer": "alice", "last_query_id": "q", "source": "event",
+         "last_checked_at": NOW, "dropped": False}
+    r.update(kw)
+    return r
+
+
+async def test_list_get_and_settings():
+    db = FakeDb().when(r"FROM freshness_tables", [row("t", NOW - timedelta(hours=3))]).when(
+        r"FROM freshness_settings", [])
+    async with app_client(["freshness"], db=db, user="admin", run_migrations=False) as c:
+        for path in ("/api/v1/freshness", "/api/v1/freshness/"):
+            r = await c.get(path, params={"catalog": "iceberg", "stale_minutes": 60})
+            assert r.status_code == 200, r.text
+            j = r.json()
+            assert j["total"] == 1 and j["items"][0]["fqn"] == "iceberg.demo.t"
+            assert 170 < j["items"][0]["age_minutes"] < 190
+        r = await c.get("/api/v1/freshness/iceberg/demo/t")
+        assert r.json()["last_writer"] == "alice"
+        assert (await c.get("/api/v1/freshness/iceberg/demo/missing")).status_code == 404
+        assert (await c.get("/api/v1/freshness/settings")).json()["stamp_comments"] is False
+        r = await c.put("/api/v1/freshness/settings", json={"stamp_comments": True, "stamp_schemas": [" Demo "]})
+        assert r.status_code == 200
+
+
+async def test_admin_guard():
+    db = FakeDb()
+    async with app_client(["freshness"], db=db, user="bob", run_migrations=False) as c:
+        assert (await c.post("/api/v1/freshness/refresh")).status_code == 403
+        assert (await c.get("/api/v1/freshness/settings")).status_code == 403
+        assert (await c.put("/api/v1/freshness/settings", json={})).status_code == 403
+
+
+async def test_service_registered():
+    async with app_client(["freshness"], db=FakeDb(), run_migrations=False) as c:
+        svc = c.ctx.registry.service("freshness")
+        assert svc is not None
+        assert await svc.get("bad") is None

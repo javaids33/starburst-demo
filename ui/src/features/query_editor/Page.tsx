@@ -234,7 +234,7 @@ export default function Page() {
     const ed = editorRef.current;
     if (!ed) return;
     const sel = ed.getSelection();
-    if (sel) ed.executeEdits('starkey', [{ range: sel, text, forceMoveMarkers: true }]);
+    if (sel) ed.executeEdits('console', [{ range: sel, text, forceMoveMarkers: true }]);
     ed.focus();
   }, []);
 

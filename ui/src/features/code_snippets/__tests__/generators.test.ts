@@ -9,7 +9,7 @@ import {
   genPandasSqlalchemy,
   genPythonTrino,
   genSidecar,
-  genStarkeyApiCurl,
+  genConsoleApiCurl,
   generate,
   normalizeSql,
   type ConnInfo,
@@ -93,7 +93,7 @@ describe('exact output (http, no password)', () => {
 
   it('jdbc_java uses a text block', () => {
     const r = genJdbcJava(SQL, http);
-    expect(r.filename).toBe('StarkeyQuery.java');
+    expect(r.filename).toBe('ConsoleQuery.java');
     expect(r.code).toContain('        String url = "jdbc:trino://localhost:8080/iceberg/demo";');
     expect(r.code).toContain(L('        String sql = """', '            SELECT \'\'\'q\'\'\', "Name"', "            FROM t WHERE c = 'x'", '            """;'));
   });
@@ -103,7 +103,7 @@ describe('exact output (http, no password)', () => {
       filename: 'profiles.yml',
       code: L(
         '# profiles.yml (dbt-trino). The profile name must match "profile:" in dbt_project.yml.',
-        'starkey:',
+        'console:',
         '  target: dev',
         '  outputs:',
         '    dev:',
@@ -131,15 +131,15 @@ describe('exact output (http, no password)', () => {
         'set -euo pipefail',
         '',
         'TRINO_URL="http://localhost:8080"',
-        "read -r -d '' SQL <<'STARKEY_SQL' || true",
+        "read -r -d '' SQL <<'CONSOLE_SQL' || true",
         BODY,
-        'STARKEY_SQL',
+        'CONSOLE_SQL',
         '',
         'resp=$(curl -sS -X POST "$TRINO_URL/v1/statement" \\',
         '  -H "X-Trino-User: analyst" \\',
         '  -H "X-Trino-Catalog: iceberg" \\',
         '  -H "X-Trino-Schema: demo" \\',
-        '  -H "X-Trino-Source: starkey-snippet" \\',
+        '  -H "X-Trino-Source: console-snippet" \\',
         '  --data-binary "$SQL")',
         '',
         'while true; do',
@@ -155,21 +155,21 @@ describe('exact output (http, no password)', () => {
     );
   });
 
-  it('starkey_api_curl posts JSON built with proper escaping', () => {
-    expect(genStarkeyApiCurl(SQL, http).code).toBe(
+  it('console_api_curl posts JSON built with proper escaping', () => {
+    expect(genConsoleApiCurl(SQL, http).code).toBe(
       L(
-        '# Starkey control plane: runs the query through the API with your identity.',
+        '# Trino Console control plane: runs the query through the API with your identity.',
         'curl -sS -X POST "http://localhost:8700/api/v1/query" \\',
         '  -H "Content-Type: application/json" \\',
-        '  -H "X-Starkey-User: analyst" \\',
-        "  --data-binary @- <<'STARKEY_JSON'",
+        '  -H "X-Console-User: analyst" \\',
+        "  --data-binary @- <<'CONSOLE_JSON'",
         '{',
         '  "sql": "SELECT \'\'\'q\'\'\', \\"Name\\"\\nFROM t WHERE c = \'x\'",',
         '  "catalog": "iceberg",',
         '  "schema": "demo",',
-        '  "source": "starkey-snippet"',
+        '  "source": "console-snippet"',
         '}',
-        'STARKEY_JSON',
+        'CONSOLE_JSON',
         '',
       ),
     );
@@ -235,7 +235,7 @@ describe('https and edge cases', () => {
       'jdbc_java',
       'dbt',
       'curl_rest',
-      'starkey_api_curl',
+      'console_api_curl',
       'sidecar',
     ]);
     for (const g of GENERATORS) expect(generate(g.id, 'SELECT 1', http).code.length).toBeGreaterThan(0);

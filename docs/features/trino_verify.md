@@ -22,7 +22,7 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 
 ## Goal
 One place later tasks cite for engine facts. Start the file with the facts already verified by the planner
-(below), then verify the open items live (`docker exec starkey-trino-1 trino --execute ...`), using
+(below), then verify the open items live (`docker exec trino-console-trino-1 trino --execute ...`), using
 iceberg.scratch_trino_verify and dropping it afterwards. Each entry: statement, SQL run, result, date.
 
 ## Already verified (Dec 2026, trinodb/trino:484, Iceberg REST fixture)

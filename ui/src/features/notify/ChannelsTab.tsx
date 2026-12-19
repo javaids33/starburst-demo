@@ -169,7 +169,7 @@ export default function ChannelsTab() {
             </select>
           </label>
           <label>
-            URL env var (preferred; keeps secrets out of Starkey)
+            URL env var (preferred; keeps secrets out of Trino Console)
             <input className="sk-input" aria-label="URL env var" value={form.url_env} onChange={(e) => setForm({ ...form, url_env: e.target.value })} />
           </label>
           <label>

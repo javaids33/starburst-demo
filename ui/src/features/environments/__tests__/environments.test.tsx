@@ -15,8 +15,8 @@ const envs = {
       air_gapped: false, is_local: true, color: null,
     },
     {
-      name: 'uat', kind: 'uat', trino_url: 'https://trino.uat.example.com', api_url: 'https://starkey.uat.example.com',
-      token_env: 'STARKEY_UAT_TOKEN', air_gapped: false, is_local: false, color: '#3b82f6',
+      name: 'uat', kind: 'uat', trino_url: 'https://trino.uat.example.com', api_url: 'https://console.uat.example.com',
+      token_env: 'CONSOLE_UAT_TOKEN', air_gapped: false, is_local: false, color: '#3b82f6',
     },
   ],
   total: 2,
@@ -95,7 +95,7 @@ describe('env switcher', () => {
       ...extra,
     });
 
-  it('stores the chosen env in starkey.env and editor queries carry it', async () => {
+  it('stores the chosen env in console.env and editor queries carry it', async () => {
     const f = withFeature();
     render(
       <QueryClientProvider client={client()}>
@@ -104,7 +104,7 @@ describe('env switcher', () => {
     );
     const select = await screen.findByRole('combobox', { name: 'Environment' });
     fireEvent.change(select, { target: { value: 'uat' } });
-    expect(localStorage.getItem('starkey.env')).toBe('uat');
+    expect(localStorage.getItem('console.env')).toBe('uat');
     await runSql('select 1');
     const queryCall = f.mock.calls.find((c) => String(c[0]).endsWith('/api/v1/query'));
     expect(queryCall).toBeTruthy();
@@ -112,7 +112,7 @@ describe('env switcher', () => {
   });
 
   it('choosing the local env clears the stored choice so queries use the default path', async () => {
-    localStorage.setItem('starkey.env', 'uat');
+    localStorage.setItem('console.env', 'uat');
     withFeature();
     render(
       <QueryClientProvider client={client()}>
@@ -122,7 +122,7 @@ describe('env switcher', () => {
     const select = await screen.findByRole('combobox', { name: 'Environment' });
     expect((select as HTMLSelectElement).value).toBe('uat');
     fireEvent.change(select, { target: { value: 'dev' } });
-    expect(localStorage.getItem('starkey.env')).toBeNull();
+    expect(localStorage.getItem('console.env')).toBeNull();
   });
 
   it('renders nothing when the environments feature is not installed', async () => {
@@ -140,7 +140,7 @@ describe('validateEnv', () => {
   const base = { trino_url: 'https://trino.example.com', api_url: null, token_env: null, color: null };
 
   it('accepts a valid registration', () => {
-    expect(validateEnv({ name: 'uat', ...base, token_env: 'STARKEY_UAT_TOKEN', color: '#3b82f6' })).toEqual([]);
+    expect(validateEnv({ name: 'uat', ...base, token_env: 'CONSOLE_UAT_TOKEN', color: '#3b82f6' })).toEqual([]);
   });
 
   it('rejects bad names, URLs, token values and colors', () => {

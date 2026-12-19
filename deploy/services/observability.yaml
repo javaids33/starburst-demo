@@ -1,7 +1,7 @@
-# Optional observability profile "obs" (OFF by default): Prometheus scrapes the Starkey API every 15s,
-# Grafana shows the provisioned Starkey overview dashboard. Enable with: scripts/sk.sh up --profile obs
+# Optional observability profile "obs" (OFF by default): Prometheus scrapes the Trino Console API every 15s,
+# Grafana shows the provisioned Trino Console overview dashboard. Enable with: scripts/tc.sh up --profile obs
 # Paths are relative to deploy/ (compose resolves them against the first -f file).
-# Local-only dev credentials (admin / starkey) for Grafana.
+# Local-only dev credentials (admin / console) for Grafana.
 services:
   prometheus:
     image: prom/prometheus:v2.55.1
@@ -21,7 +21,7 @@ services:
     profiles: ["obs"]
     environment:
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: starkey
+      GF_SECURITY_ADMIN_PASSWORD: console
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
     volumes:

@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/bundle_import/`
+- `api/console_api/features/bundle_import/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
 canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feature detection, tests, worktrees). Shared contracts are frozen in
@@ -23,7 +23,7 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 ## Data
 bundle_import_plans(id, bundle_sha, source_env, created_at, status, items jsonb, blob bytea); bundle_import_results(plan_id, item_id, status, sql, error, ts).
 ## Flow (require_admin)
-POST /plans (multipart .skbundle): verify sha256 + HMAC when STARKEY_BUNDLE_KEY set (tamper 400, no plan). For each manifest provider in order call
+POST /plans (multipart .tcbundle): verify sha256 + HMAC when CONSOLE_BUNDLE_KEY set (tamper 400, no plan). For each manifest provider in order call
 bundle_provider.plan(files); missing provider -> items action conflict 'provider not installed'. Built-in schemas/ddl/comments planning compares with live
 SHOW CREATE (whitespace/case normalised). Items needing secrets (catalogs, notify urls) are action 'blocked' until supplied:
 POST /plans/{id}/secrets {ref: value} stores each via catalogs_admin.store_secret(ref, value) (never echoed); missing secrets block only their items.

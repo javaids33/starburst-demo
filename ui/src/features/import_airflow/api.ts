@@ -42,7 +42,7 @@ export async function previewFiles(files: File[]): Promise<Preview> {
   files.forEach((f) => fd.append('files', f, f.name));
   const headers: Record<string, string> = { Accept: 'application/json' };
   const user = getUser();
-  if (user) headers['X-Starkey-User'] = user;
+  if (user) headers['X-Console-User'] = user;
   const res = await fetch(`${BASE}/import_airflow/preview`, { method: 'POST', headers, body: fd });
   const text = await res.text();
   let parsed: unknown = null;

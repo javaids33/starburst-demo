@@ -35,7 +35,7 @@ function Select({ level, parts, selected, onPick }: { level: FqnLevel; parts: st
   useEffect(() => {
     let live = true;
     setError(null);
-    runSql(childrenSql(level, parts), { source: 'starkey-ui', maxRows: 1000 })
+    runSql(childrenSql(level, parts), { source: 'console-ui', maxRows: 1000 })
       .then((r) => {
         if (!live) return;
         if (r.error) setError(String(r.error));

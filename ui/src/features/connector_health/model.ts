@@ -1,4 +1,4 @@
-// Types and pure helpers for the connector health page (mirrors api/starkey_api/features/connector_health).
+// Types and pure helpers for the connector health page (mirrors api/console_api/features/connector_health).
 
 export interface ProbeRow {
   ts: string | null;

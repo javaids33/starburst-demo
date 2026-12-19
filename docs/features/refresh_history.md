@@ -14,14 +14,14 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/refresh_history/`
+- `api/console_api/features/refresh_history/`
 - `ui/src/features/refresh_history/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
 canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feature detection, tests, worktrees). Shared contracts are frozen in
 [api_core.md](api_core.md), [api_trino.md](api_trino.md), [api_events.md](api_events.md), [ui_shell.md](ui_shell.md) and [ui_components.md](ui_components.md).
 
-## API (/api/v1/refresh_history; views only, each source optional, detected via information_schema in schema starkey)
+## API (/api/v1/refresh_history; views only, each source optional, detected via information_schema in schema console)
 Unified stream from jobs_runs_v, managed_mv_refreshes_v, dags_runs_v and external scheduled queries inferred from query_events with tag 'job:<name>'
 but no 'feature:jobs' (Airflow-tagged etc).
 GET /runs?target&status&since -> [{kind, name, target_fqn, trigger, status, started_at, ended_at, duration_s, rows_written, error, query_ids}];

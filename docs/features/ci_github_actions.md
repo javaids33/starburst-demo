@@ -22,8 +22,8 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 
 ## Goal
 .github/workflows/ci.yml with jobs: api (Python 3.12, ruff, pytest -m 'not integration', Postgres 17 service with
-STARKEY_TEST_DATABASE_URL); ui (Node 20, npm ci, typecheck, lint, test, build, size); stack (workflow_dispatch or label 'e2e':
-compose up --wait, sk.sh seed, python scripts/smoke.py, upload logs on failure). Cache pip/npm; same commands as verify.sh. Do not push.
+CONSOLE_TEST_DATABASE_URL); ui (Node 20, npm ci, typecheck, lint, test, build, size); stack (workflow_dispatch or label 'e2e':
+compose up --wait, tc.sh seed, python scripts/smoke.py, upload logs on failure). Cache pip/npm; same commands as verify.sh. Do not push.
 
 ## Acceptance
 - [ ] YAML valid (actionlint if available); commands mirror verify.sh; stack job gated.

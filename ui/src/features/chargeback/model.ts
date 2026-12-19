@@ -120,7 +120,7 @@ export function csvUrl(period: string, groupBy: string): string {
 export async function fetchCsv(period: string, groupBy: string): Promise<Blob> {
   const headers: Record<string, string> = { Accept: 'text/csv' };
   const user = getUser();
-  if (user) headers['X-Starkey-User'] = user;
+  if (user) headers['X-Console-User'] = user;
   const res = await fetch(csvUrl(period, groupBy), { headers });
   if (!res.ok) throw new Error(`CSV export failed (${res.status})`);
   return res.blob();

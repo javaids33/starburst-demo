@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/incidents/`
+- `api/console_api/features/incidents/`
 - `ui/src/features/incidents/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
@@ -34,7 +34,7 @@ resolve(dedup_key=None, id=None, resolution=''). bus incident.opened only for ne
 
 ## Built-in rules (watermark consumer 'incidents' + bus)
 - FAILED event with output_table (io or parsed): write_failed (dedup 'write:<fqn>'); USER_ERROR from adhoc sources
-  (workload_classifier_v adhoc when present, else source in trino-cli|starkey-editor|jupyter) ignored (rule params).
+  (workload_classifier_v adhoc when present, else source in trino-cli|console-editor|jupyter) ignored (rule params).
   A later FINISHED write to the fqn resolves it.
 - run.finished failed (target_type job, dag, repl, cdc; 'check' is owned by quality_checks, 'mv' jobs by managed_mv): one incident per output fqn (dedup '<target_type>:<target_id>:<fqn>', fqn null when no outputs),
   detail {run_id, error, outputs}; a later success resolves them.

@@ -52,7 +52,7 @@ describe('teams page', () => {
   it('unmapped tab lists users with a map-user action', async () => {
     mockFetch({
       '/api/v1/teams/unmapped-users': {
-        items: [{ user_name: 'bob', queries: 4, last_seen: null, sources: ['starkey-ui'], groups: ['analysts'], suggested: [] }],
+        items: [{ user_name: 'bob', queries: 4, last_seen: null, sources: ['console-ui'], groups: ['analysts'], suggested: [] }],
         total: 1,
       },
       '/api/v1/teams': teamsPage,

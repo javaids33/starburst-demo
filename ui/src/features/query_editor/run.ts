@@ -3,8 +3,8 @@ import { api } from '../../shell/api';
 import { collectSessionProperties } from '../../shell/extensions';
 import { getEnv, type Column, type SqlError } from '../../shell/trino';
 
-export const SOURCE = 'starkey-editor';
-export const CLIENT_TAGS = ['starkey', 'feature:query_editor'];
+export const SOURCE = 'console-editor';
+export const CLIENT_TAGS = ['console', 'feature:query_editor'];
 export const PAGE = 1000;
 
 interface QueryResponse {

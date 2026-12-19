@@ -80,7 +80,7 @@ export function validateEnv(v: { name?: string; trino_url: string; api_url: stri
   if (v.name !== undefined && !NAME_RE.test(v.name)) errs.push('Name: lowercase letters, digits, - or _ (start with a letter, max 40).');
   if (!/^https?:\/\/[^/\s]+/.test(v.trino_url.trim())) errs.push('Trino URL must start with http:// or https://.');
   if (v.api_url && !/^https?:\/\/[^/\s]+/.test(v.api_url.trim())) errs.push('API URL must start with http:// or https://.');
-  if (v.token_env && !TOKEN_ENV_RE.test(v.token_env)) errs.push('Token env var must be an environment variable name (e.g. STARKEY_UAT_TOKEN), not a value.');
+  if (v.token_env && !TOKEN_ENV_RE.test(v.token_env)) errs.push('Token env var must be an environment variable name (e.g. CONSOLE_UAT_TOKEN), not a value.');
   if (v.color && !COLOR_RE.test(v.color)) errs.push('Color must be a hex value like #3b82f6.');
   return errs;
 }

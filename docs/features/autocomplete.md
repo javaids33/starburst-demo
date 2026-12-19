@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/autocomplete/`
+- `api/console_api/features/autocomplete/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
 canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feature detection, tests, worktrees). Shared contracts are frozen in
@@ -24,7 +24,7 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 GET /api/v1/autocomplete/suggest?prefix&context_sql&cursor&catalog&schema -> [{kind: catalog|schema|table|column|function|keyword, label, insert_text, detail, score, usage_count}].
 ## Design
 Metadata cache (TTL 60s, lazy per catalog/schema) from system.metadata.catalogs and <cat>.information_schema.tables/columns; functions from SHOW FUNCTIONS (1h).
-Crawls source starkey-internal. Tokenizer context: after FROM/JOIN tables or catalog./schema. continuations; after alias. that alias's columns;
+Crawls source console-internal. Tokenizer context: after FROM/JOIN tables or catalog./schema. continuations; after alias. that alias's columns;
 SELECT list columns of FROM tables. Score = log1p(reads_30d from usage_popularity / usage_column_daily)*10 + prefix boost + exact-case bonus
 + 5 if the current user read it in 7 days; alphabetical fallback. POST /refresh clears caches.
 ## Acceptance

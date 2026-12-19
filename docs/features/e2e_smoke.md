@@ -30,7 +30,7 @@ Written in wave 0 against frozen contracts; it adapts to whatever features are i
 3. Query iceberg.demo.t$snapshots via /query; assert rows.
 4. Failing query on iceberg.nope.t; assert the stored error_code.
 5. GET /api/v1/features: no failed. For each installed feature, GET every route without path params from /openapi.json
-   (with X-Starkey-User: admin); none returns 5xx.
+   (with X-Console-User: admin); none returns 5xx.
 6. GET localhost:3000/ returns HTML; GET localhost:3000/api/v1/features/ returns JSON (no redirect).
 Flags: --api, --ui, --json. Exit non-zero on failure with a summary table.
 

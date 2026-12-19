@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/jobs/`
+- `api/console_api/features/jobs/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
 canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feature detection, tests, worktrees). Shared contracts are frozen in
@@ -36,8 +36,8 @@ Feature id `jobs`. The run engine everything else enqueues into (DAG nodes, MVs,
   finished_at, duration_s, error, outputs).
 
 ## Engine (worker)
-Claim queued runs FOR UPDATE SKIP LOCKED. Run statements in order as run_as with source 'starkey-jobs', client_tags
-starkey_tags('jobs', job=id, run=run_id) + extra_tags, session = version.session merged with any set_session returned
+Claim queued runs FOR UPDATE SKIP LOCKED. Run statements in order as run_as with source 'console-jobs', client_tags
+console_tags('jobs', job=id, run=run_id) + extra_tags, session = version.session merged with any set_session returned
 by earlier statements (SET SESSION carries over within a run). ${name} params: identifiers validated, literals via sql_literal.
 Action statements call registry job_action(ctx, args, run). Retry the whole run up to `retries` with backoff; then failed,
 remaining statements skipped. outputs = output_table of each statement (from query_events by trino_query_id, fallback

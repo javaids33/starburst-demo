@@ -25,7 +25,7 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 
 sidecar/ subtree (never push; orchestrator syncs). Extend table config with `select:` (in addition to `filter:`) and `policy_version`, applied at load time
 so denied rows and clear-text columns never enter DuckDB; keep governance/row_filter.py as defense in depth; expose policy_version in the state dict that
-StarkeyReporter heartbeats (no edits to starkey_reporter.py). Optional: fetch POST /api/v1/pod_policy_compiler/compile at startup when starkey.api_url set.
+ConsoleReporter heartbeats (no edits to console_reporter.py). Optional: fetch POST /api/v1/pod_policy_compiler/compile at startup when console.api_url set.
 ## Acceptance
 - [ ] DuckDB test: denied column absent, masked values masked, filtered rows absent; heartbeat shows policy_version; existing tests pass.
 

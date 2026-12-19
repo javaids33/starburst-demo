@@ -1,0 +1,263 @@
+"""Freshness service: storage, queries and the pure helpers used by the feeders."""
+
+from __future__ import annotations
+
+import inspect
+import re
+from datetime import UTC, datetime
+from typing import Any
+
+from console_api.core import comments
+from console_api.core.db import Jsonb
+
+KINDS = ("table", "view", "mv")
+DEFAULT_SETTINGS: dict[str, Any] = {"stamp_comments": False, "stamp_schemas": []}
+STAMP_MIN_INTERVAL_S = 3600
+
+_ALTER_EXEC_RE = re.compile(r"^\s*ALTER\s+TABLE\s+.+?\s+EXECUTE\b", re.I | re.S)
+_COMMENT_RE = re.compile(r"/\*.*?\*/|--[^\n]*", re.S)
+
+
+def is_maintenance(query_type: str | None, sql: str | None) -> bool:
+    """ALTER TABLE .. EXECUTE (optimize, expire_snapshots, ...) rewrites files but changes no data."""
+    if (query_type or "").upper() == "ALTER_TABLE_EXECUTE":
+        return True
+    return bool(sql and _ALTER_EXEC_RE.match(_COMMENT_RE.sub(" ", sql)))
+
+
+def split_fqn(fqn: str) -> tuple[str, str, str] | None:
+    parts = (fqn or "").split(".")
+    if len(parts) != 3 or not all(parts):
+        return None
+    return parts[0], parts[1], parts[2]
+
+
+def shape(row: dict[str, Any]) -> dict[str, Any]:
+    """DB row -> API item (adds fqn and age_minutes)."""
+    ts = row.get("last_data_change_at")
+    age = None
+    if isinstance(ts, datetime):
+        age = max(0.0, (datetime.now(UTC) - ts).total_seconds() / 60.0)
+    return {
+        "fqn": f"{row['catalog']}.{row['schema_name']}.{row['table_name']}",
+        "catalog": row["catalog"],
+        "schema": row["schema_name"],
+        "table": row["table_name"],
+        "kind": row["kind"],
+        "last_data_change_at": ts,
+        "age_minutes": age,
+        "last_writer": row.get("last_writer"),
+        "last_query_id": row.get("last_query_id"),
+        "source": row.get("source"),
+        "last_snapshot_id": row.get("last_snapshot_id"),
+        "last_checked_at": row.get("last_checked_at"),
+        "dropped": bool(row.get("dropped")),
+    }
+
+
+_NEWER = (
+    "freshness_tables.last_data_change_at IS NULL "
+    "OR EXCLUDED.last_data_change_at > freshness_tables.last_data_change_at"
+)
+_KEEP_MV = "CASE WHEN freshness_tables.kind = 'mv' AND EXCLUDED.kind = 'table' THEN 'mv' ELSE EXCLUDED.kind END"
+
+
+class FreshnessService:
+    def __init__(self, ctx: Any):
+        self.ctx = ctx
+
+    # ---- public service contract -------------------------------------------------------------
+    async def get(self, fqn: str) -> dict[str, Any] | None:
+        parts = split_fqn(fqn)
+        if not parts:
+            return None
+        row = await self.ctx.db.fetchrow(
+            "SELECT * FROM freshness_tables WHERE catalog = %s AND schema_name = %s AND table_name = %s", *parts
+        )
+        if row is None:
+            return None
+        s = shape(row)
+        keys = ("last_data_change_at", "kind", "last_writer", "last_query_id", "source", "last_snapshot_id")
+        return {k: s[k] for k in keys}
+
+    async def list(
+        self,
+        stale_minutes: float | None = None,
+        catalog: str | None = None,
+        schema: str | None = None,
+        include_dropped: bool = False,
+    ) -> list[dict[str, Any]]:
+        where, args = [], []
+        if not include_dropped:
+            where.append("NOT dropped")
+        if catalog:
+            where.append("catalog = %s")
+            args.append(catalog.lower())
+        if schema:
+            where.append("schema_name = %s")
+            args.append(schema.lower())
+        if stale_minutes is not None:
+            where.append("(last_data_change_at IS NULL OR last_data_change_at < now() - make_interval(secs => %s))")
+            args.append(float(stale_minutes) * 60.0)
+        sql = "SELECT * FROM freshness_tables"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY catalog, schema_name, table_name"
+        return [shape(r) for r in await self.ctx.db.fetch(sql, *args)]
+
+    async def set_kind(self, fqn: str, kind: str) -> None:
+        if kind not in KINDS:
+            raise ValueError(f"invalid kind {kind!r}")
+        parts = split_fqn(fqn)
+        if not parts:
+            raise ValueError(f"invalid fqn {fqn!r}")
+        await self.ctx.db.execute(
+            "INSERT INTO freshness_tables (catalog, schema_name, table_name, kind) VALUES (%s, %s, %s, %s) "
+            "ON CONFLICT (catalog, schema_name, table_name) DO UPDATE SET kind = EXCLUDED.kind",
+            *parts,
+            kind,
+        )
+
+    # ---- feeders -------------------------------------------------------------------------------
+    async def upsert_event(self, fqn: str, at: datetime, user: str | None, query_id: str | None) -> bool:
+        parts = split_fqn(fqn)
+        if not parts:
+            return False
+        n = await self.ctx.db.execute(
+            "INSERT INTO freshness_tables (catalog, schema_name, table_name, kind, last_data_change_at, last_writer, "
+            "last_query_id, source, last_checked_at) VALUES (%s, %s, %s, 'table', %s, %s, %s, 'event', now()) "
+            "ON CONFLICT (catalog, schema_name, table_name) DO UPDATE SET "
+            "last_data_change_at = EXCLUDED.last_data_change_at, last_writer = EXCLUDED.last_writer, "
+            "last_query_id = EXCLUDED.last_query_id, source = 'event', dropped = false, last_checked_at = now() "
+            f"WHERE {_NEWER}",
+            *parts,
+            at,
+            user,
+            query_id,
+        )
+        return n > 0
+
+    async def upsert_snapshot(
+        self, catalog: str, schema: str, table: str, at: datetime | None, snapshot_id: int | None
+    ) -> None:
+        await self.ctx.db.execute(
+            "INSERT INTO freshness_tables (catalog, schema_name, table_name, kind, last_data_change_at, "
+            "last_snapshot_id, source, last_checked_at) VALUES (%s, %s, %s, 'table', %s, %s, "
+            "CASE WHEN %s::timestamptz IS NULL THEN NULL ELSE 'snapshot' END, now()) "
+            "ON CONFLICT (catalog, schema_name, table_name) DO UPDATE SET "
+            "kind = " + _KEEP_MV + ", dropped = false, last_checked_at = now(), "
+            "last_snapshot_id = CASE WHEN EXCLUDED.last_data_change_at IS NOT NULL AND (" + _NEWER + ") "
+            "THEN EXCLUDED.last_snapshot_id ELSE freshness_tables.last_snapshot_id END, "
+            "source = CASE WHEN EXCLUDED.last_data_change_at IS NOT NULL AND (" + _NEWER + ") "
+            "THEN 'snapshot' ELSE freshness_tables.source END, "
+            "last_data_change_at = CASE WHEN EXCLUDED.last_data_change_at IS NOT NULL AND (" + _NEWER + ") "
+            "THEN EXCLUDED.last_data_change_at ELSE freshness_tables.last_data_change_at END",
+            catalog,
+            schema,
+            table,
+            at,
+            snapshot_id,
+            at,
+        )
+
+    async def upsert_view(self, catalog: str, schema: str, table: str, at: datetime | None) -> None:
+        await self.ctx.db.execute(
+            "INSERT INTO freshness_tables (catalog, schema_name, table_name, kind, last_data_change_at, source, "
+            "last_checked_at) VALUES (%s, %s, %s, 'view', %s, CASE WHEN %s::timestamptz IS NULL THEN NULL "
+            "ELSE 'snapshot' END, now()) ON CONFLICT (catalog, schema_name, table_name) DO UPDATE SET "
+            "kind = 'view', dropped = false, last_checked_at = now(), "
+            "last_data_change_at = EXCLUDED.last_data_change_at, source = EXCLUDED.source",
+            catalog,
+            schema,
+            table,
+            at,
+            at,
+        )
+
+    async def latest_of(self, fqns: list[str]) -> datetime | None:
+        keys = [split_fqn(f) for f in fqns]
+        keys = [k for k in keys if k]
+        if not keys:
+            return None
+        flat = [f"{c}.{s}.{t}" for c, s, t in keys]
+        return await self.ctx.db.fetchval(
+            "SELECT max(last_data_change_at) FROM freshness_tables "
+            "WHERE kind <> 'view' AND NOT dropped AND catalog || '.' || schema_name || '.' || table_name = ANY(%s)",
+            flat,
+        )
+
+    async def mark_dropped(self, catalog: str, present: list[tuple[str, str]]) -> int:
+        """Flag rows of `catalog` that are no longer listed. `present` = [(schema, table)]."""
+        flat = [f"{s}.{t}" for s, t in present]
+        return await self.ctx.db.execute(
+            "UPDATE freshness_tables SET dropped = true, last_checked_at = now() WHERE catalog = %s AND NOT dropped "
+            "AND NOT (schema_name || '.' || table_name = ANY(%s))",
+            catalog,
+            flat,
+        )
+
+    # ---- settings ------------------------------------------------------------------------------
+    async def get_settings(self) -> dict[str, Any]:
+        out = dict(DEFAULT_SETTINGS)
+        for r in await self.ctx.db.fetch("SELECT key, value FROM freshness_settings"):
+            if r["key"] in DEFAULT_SETTINGS:
+                out[r["key"]] = r["value"]
+        return out
+
+    async def put_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
+        for k, v in patch.items():
+            if k not in DEFAULT_SETTINGS:
+                continue
+            await self.ctx.db.execute(
+                "INSERT INTO freshness_settings (key, value) VALUES (%s, %s) "
+                "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+                k,
+                Jsonb(v),
+            )
+        return await self.get_settings()
+
+    # ---- optional COMMENT stamping -------------------------------------------------------------
+    async def maybe_stamp(self, fqn: str, at: datetime, settings: dict[str, Any] | None = None) -> bool:
+        """Merge {last_refreshed} into the table COMMENT (opt-in per schema, at most once per hour per table)."""
+        settings = settings if settings is not None else await self.get_settings()
+        parts = split_fqn(fqn)
+        trino = self.ctx.trino
+        if not (settings.get("stamp_comments") and parts and trino):
+            return False
+        cat, sch, tbl = parts
+        allow = {str(s).lower() for s in settings.get("stamp_schemas") or []}
+        if f"{cat}.{sch}" not in allow and sch not in allow:
+            return False
+        claimed = await self.ctx.db.fetchval(
+            "UPDATE freshness_tables SET last_stamped_at = now() WHERE catalog = %s AND schema_name = %s "
+            "AND table_name = %s AND kind = 'table' AND (last_stamped_at IS NULL OR "
+            "last_stamped_at < now() - make_interval(secs => %s)) RETURNING 1",
+            cat,
+            sch,
+            tbl,
+            float(STAMP_MIN_INTERVAL_S),
+        )
+        if not claimed:
+            return False
+        from console_api.core.sqlsafe import qualified, sql_literal
+
+        try:
+            ref = qualified(cat, sch, tbl)
+            res = await trino.execute_checked(
+                "SELECT comment FROM system.metadata.table_comments WHERE catalog_name = "
+                f"{sql_literal(cat)} AND schema_name = {sql_literal(sch)} AND table_name = {sql_literal(tbl)}",
+                source="console-internal",
+            )
+            current = res.rows[0][0] if res.rows else None
+            new = comments.merge_tail(current, {"last_refreshed": at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")})
+            if new == (current or ""):
+                return False
+            await trino.execute_checked(f"COMMENT ON TABLE {ref} IS {sql_literal(new)}", source="console-freshness")
+            return True
+        except Exception:
+            self.ctx.log.warning("comment stamp failed for %s", fqn, exc_info=True)
+            return False
+
+
+async def maybe_await(v: Any) -> Any:
+    return await v if inspect.isawaitable(v) else v

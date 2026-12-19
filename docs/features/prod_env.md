@@ -22,13 +22,13 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 [api_core.md](api_core.md), [api_trino.md](api_trino.md), [api_events.md](api_events.md), [ui_shell.md](ui_shell.md) and [ui_components.md](ui_components.md).
 
 ## Compose (profile prod; paths relative to deploy/)
-trino-prod trinodb/trino:484 host 8081, 1G heap, node.environment=starkey_prod (ingest maps it to env 'prod' via env_map; verified that
-context.environment is in every event), own dynamic catalog volume, same starkey entrypoint convention with its own deploy/trino-prod/etc
+trino-prod trinodb/trino:484 host 8081, 1G heap, node.environment=console_prod (ingest maps it to env 'prod' via env_map; verified that
+context.environment is in every event), own dynamic catalog volume, same console entrypoint convention with its own deploy/trino-prod/etc
 (HTTP listener to http://api:8700/api/v1/events/trino). iceberg-rest-prod 8182 warehouse s3://warehouse-prod; mc init creates the bucket.
 Seed catalogs iceberg, tpch. Parameterised by PROD_ENV_NAME/PORT so a 'uat' copy can run (documented, not default).
 One-shot init (curl image) POSTs /api/v1/environments/envs {name: prod, kind: prod, trino_url: http://trino-prod:8080}.
 ## Acceptance
-- [ ] /v1/info on 8081 shows 484 + starkey_prod; dev table absent on prod; prod queries land with env='prod'; POST /query env=prod runs on prod; default stack unchanged with profile off.
+- [ ] /v1/info on 8081 shows 484 + console_prod; dev table absent on prod; prod queries land with env='prod'; POST /query env=prod runs on prod; default stack unchanged with profile off.
 
 ## Definition of done
 

@@ -23,7 +23,7 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 
 ## Goal
 Report-only spikes that decide later scope. Use throwaway catalogs (CREATE CATALOG ..., DROP afterwards) and a temporary
-ollama container if needed (docker run --rm on network starkey_default). Never enable anything by default.
+ollama container if needed (docker run --rm on network trino-console_default). Never enable anything by default.
 
 ## 1 ai-functions (plugin present in 484)
 Inspect /usr/lib/trino/plugin/ai-functions (docker cp + python zipfile). Find connector name and properties for an

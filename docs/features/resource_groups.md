@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/resource_groups/`
+- `api/console_api/features/resource_groups/`
 - `ui/src/features/resource_groups/`
 - `deploy/services/resource-groups.yaml`
 - `deploy/trino/resource-groups/`
@@ -27,7 +27,7 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 Starburst-console parity for workload management; gives tuning_advisor R1 and anomaly 'queueing' a concrete fix.
 ## Service file (profile 'rg')
 Mount deploy/trino/resource-groups/resource-groups.properties at /etc/trino/resource-groups.properties
-(resource-groups.configuration-manager=db, resource-groups.config-db-url=jdbc:postgresql://postgres:5432/starkey?currentSchema=trino_rg,
+(resource-groups.configuration-manager=db, resource-groups.config-db-url=jdbc:postgresql://postgres:5432/console?currentSchema=trino_rg,
 user/password for a dedicated role). Verify property names against docs/trino-verified.md. Requires a Trino restart (integrator).
 ## Feature
 Migration creates schema trino_rg + role. Trino's DB manager owns its tables (resource_groups_global_properties, resource_groups, selectors,

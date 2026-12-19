@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from starkey_api.core.event_mapping import map_event, parse_output_table
-from starkey_api.testing.events import FIXTURE_NAMES, load_fixture, make_trino_event
+from console_api.core.event_mapping import map_event, parse_output_table
+from console_api.testing.events import FIXTURE_NAMES, load_fixture, make_trino_event
 from tests_events.evhelpers import make_settings
 
 S = make_settings()
@@ -62,14 +62,14 @@ def test_meta_read_strips_suffix():
 
 
 def test_drop_and_internal_sources():
-    assert map_event(make_trino_event(source="starkey-healthcheck"), S) is None
-    assert map_event(make_trino_event(source="starkey-internal-crawl"), S).row["internal"] is True
-    assert map_event(make_trino_event(source="starkey-jobs"), S).row["internal"] is False
+    assert map_event(make_trino_event(source="console-healthcheck"), S) is None
+    assert map_event(make_trino_event(source="console-internal-crawl"), S).row["internal"] is True
+    assert map_event(make_trino_event(source="console-jobs"), S).row["internal"] is False
     assert map_event(make_trino_event(source=None), S).row["internal"] is False
 
 
 def test_env_mapping_and_header():
-    prod = make_trino_event(environment="starkey_prod")
+    prod = make_trino_event(environment="console_prod")
     assert map_event(prod, S).row["env"] == "prod"
     assert map_event(prod, S, env_header="staging").row["env"] == "staging"
     assert map_event(make_trino_event(environment="mystery"), S).row["env"] == "dev"

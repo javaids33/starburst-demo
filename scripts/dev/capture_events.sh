@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Capture real Trino HTTP-event-listener payloads while the starkey api is down.
+# Capture real Trino HTTP-event-listener payloads while the console api is down.
 #
-# Starts a throwaway python container on the compose network (starkey_default) with the
+# Starts a throwaway python container on the compose network (trino-console_default) with the
 # network alias `api`, so Trino's listener (http://api:8700/api/v1/events/trino) posts to
 # scripts/dev/event_sink.py, which appends each body to a jsonl file.
 #
@@ -9,8 +9,8 @@
 #        scripts/dev/capture_events.sh stop
 # Do not run while the real api container is up (alias clash). Never touches shared containers.
 set -euo pipefail
-NAME=starkey-event-sink
-NET=${STARKEY_NETWORK:-starkey_default}
+NAME=console-event-sink
+NET=${CONSOLE_NETWORK:-trino-console_default}
 winpath() { (cd "$1" && (pwd -W 2>/dev/null || pwd)); }
 HERE="$(winpath "$(dirname "$0")")"
 case "${1:-start}" in

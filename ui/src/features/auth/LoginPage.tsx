@@ -30,7 +30,7 @@ export default function LoginPage() {
 
   return (
     <div style={{ maxWidth: 360 }}>
-      <PageHeader title="Sign in" subtitle="Log in with your Starkey account" />
+      <PageHeader title="Sign in" subtitle="Log in with your Trino Console account" />
       <form onSubmit={submit}>
         <label>
           User

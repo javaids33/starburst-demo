@@ -7,8 +7,8 @@ from typing import Any
 
 def make_settings(**kw: Any) -> SimpleNamespace:
     base = dict(
-        env="dev", env_map="starkey_dev=dev,starkey_prod=prod", ingest_drop_sources="starkey-healthcheck",
-        internal_sources="starkey-internal,starkey-healthcheck", store_plans=True,
+        env="dev", env_map="console_dev=dev,console_prod=prod", ingest_drop_sources="console-healthcheck",
+        internal_sources="console-internal,console-healthcheck", store_plans=True,
         store_plans_min_wall_s=0.0, event_retention_days=30,
     )
     base.update(kw)

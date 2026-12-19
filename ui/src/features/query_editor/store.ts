@@ -1,6 +1,6 @@
-/** Editor tab model persisted to localStorage 'starkey.editor.tabs'. */
+/** Editor tab model persisted to localStorage 'console.editor.tabs'. */
 
-export const TABS_KEY = 'starkey.editor.tabs';
+export const TABS_KEY = 'console.editor.tabs';
 
 export interface EditorTab {
   id: string;

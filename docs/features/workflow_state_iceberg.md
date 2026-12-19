@@ -14,14 +14,14 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/workflow_state_iceberg/`
+- `api/console_api/features/workflow_state_iceberg/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
 canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feature detection, tests, worktrees). Shared contracts are frozen in
 [api_core.md](api_core.md), [api_trino.md](api_trino.md), [api_events.md](api_events.md), [ui_shell.md](ui_shell.md) and [ui_components.md](ui_components.md).
 
 ## Iceberg
-Schema iceberg.starkey_meta: workflow_definitions(workflow_id, workflow_type, version, name, definition_json, author, created_at, content_hash, cluster_id);
+Schema iceberg.console_meta: workflow_definitions(workflow_id, workflow_type, version, name, definition_json, author, created_at, content_hash, cluster_id);
 workflow_runs(run_id, workflow_id, workflow_type, version, state, trigger, started_at, finished_at, node_states_json, cluster_id) partitioned by day(started_at).
 ## Sync worker (30s)
 New rows of jobs_versions, dags_versions, managed_mv_defs, jobs_runs_v, dags_runs_v via watermarks (workflow_state_iceberg_watermarks); MERGE on

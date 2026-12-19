@@ -278,7 +278,7 @@ export default function ClusterOverviewPage() {
             <div>
               <p>
                 <code style={{ fontFamily: 'var(--font-mono)' }}>{target.query_id}</code> by {target.user ?? 'unknown'} will
-                be cancelled in Trino with the message &ldquo;killed from Starkey&rdquo;.
+                be cancelled in Trino with the message &ldquo;killed from Trino Console&rdquo;.
               </p>
               <p style={{ color: 'var(--text-muted)' }}>{sqlPreview(target.query, 200)}</p>
             </div>

@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/storage_bucket_usage/`
+- `api/console_api/features/storage_bucket_usage/`
 - `ui/src/features/storage_bucket_usage/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
@@ -24,7 +24,7 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 ## Data
 storage_bucket_usage_samples(sampled_at, bucket, prefix, fqn null, object_count, total_bytes, truncated).
 ## Worker (daily + POST /sample)
-boto3 to STARKEY_S3_ENDPOINT with AWS env credentials, paginated list_objects_v2 per bucket. Map objects to tables by table LOCATION
+boto3 to CONSOLE_S3_ENDPOINT with AWS env credentials, paginated list_objects_v2 per bucket. Map objects to tables by table LOCATION
 (storage_growth_latest.location; REST tables live under <schema>/<table>-<uuid>, not fixed prefix depth); objects under no known location are
 'unmapped/possible orphan'. Cap 1M objects -> truncated.
 Orphan estimate per table = bytes under location - storage_growth_latest.total_bytes.

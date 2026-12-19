@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/query_editor/`
+- `api/console_api/features/query_editor/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
 canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feature detection, tests, worktrees). Shared contracts are frozen in
@@ -33,7 +33,7 @@ description text, tags text[], shared bool default false, starred_by text[] defa
 - POST /saved {title, sql, catalog?, schema_name?, description?, tags?, shared?} -> row (owner = current_user).
 - GET /saved/{id} (other user's private -> 404); PUT /saved/{id}, DELETE /saved/{id} owner only (403);
   POST /saved/{id}/duplicate; POST /saved/{id}/star (toggle).
-- GET /history?mine=true&q&limit=50 -> query_events rows where source='starkey-editor' and user_name=current_user
+- GET /history?mine=true&q&limit=50 -> query_events rows where source='console-editor' and user_name=current_user
   [{query_id, state, sql, end_time, wall_s, output_rows, error_code}].
 
 ## Acceptance

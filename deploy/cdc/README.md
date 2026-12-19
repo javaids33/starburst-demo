@@ -1,6 +1,6 @@
 # CDC profile
 
-1. `scripts/sk.sh up --profile sources --profile cdc` (src-postgres, Redpanda, Kafka Connect).
+1. `scripts/tc.sh up --profile sources --profile cdc` (src-postgres, Redpanda, Kafka Connect).
 2. Recreate Trino once so it mounts `deploy/cdc/topics/` at `/etc/trino/kafka-topics`
    (property `kafka.table-description-dir`): `docker compose -f deploy/compose.yaml -f deploy/services/cdc.yaml up -d trino`.
    Without the mount the profile still works; only the Trino kafka catalog needs it.

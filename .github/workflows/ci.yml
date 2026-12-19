@@ -1,4 +1,4 @@
-# Starkey CI. Mirrors scripts/verify.sh: api (ruff + unit pytest), ui (typecheck, lint, test, build, size),
+# Trino Console CI. Mirrors scripts/verify.sh: api (ruff + unit pytest), ui (typecheck, lint, test, build, size),
 # and a gated stack job (compose up, seed, smoke) that runs only on workflow_dispatch or the PR label "e2e".
 name: ci
 
@@ -24,17 +24,17 @@ jobs:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_USER: starkey
-          POSTGRES_PASSWORD: starkey
-          POSTGRES_DB: starkey
+          POSTGRES_USER: console
+          POSTGRES_PASSWORD: console
+          POSTGRES_DB: console
         ports: ["5433:5432"]
         options: >-
-          --health-cmd "pg_isready -U starkey -d starkey"
+          --health-cmd "pg_isready -U console -d console"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
     env:
-      STARKEY_TEST_DATABASE_URL: postgresql://starkey:starkey@localhost:5433/starkey
+      CONSOLE_TEST_DATABASE_URL: postgresql://console:console@localhost:5433/console
     defaults:
       run:
         working-directory: api
@@ -118,10 +118,10 @@ jobs:
           python -m pip install httpx
 
       - name: Bring up stack
-        run: scripts/sk.sh up --wait
+        run: scripts/tc.sh up --wait
 
       - name: Seed demo data
-        run: scripts/sk.sh seed
+        run: scripts/tc.sh seed
 
       - name: Smoke
         run: python scripts/smoke.py

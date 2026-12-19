@@ -37,7 +37,7 @@ describe('layout', () => {
     mockFetch(base);
     renderApp([mod({ id: 'q', section: 'Query', path: 'query' })]);
     await userEvent.click(await screen.findByRole('button', { name: 'Toggle theme' }));
-    const t = localStorage.getItem('starkey.theme');
+    const t = localStorage.getItem('console.theme');
     expect(['light', 'dark']).toContain(t);
     expect(document.documentElement.getAttribute('data-theme')).toBe(t);
   });
@@ -58,7 +58,7 @@ describe('layout', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'anonymous' }));
     expect(screen.getByText(/identity unverified/)).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('User name'), 'bob');
-    expect(localStorage.getItem('starkey.user')).toBe('bob');
+    expect(localStorage.getItem('console.user')).toBe('bob');
   });
 
   it('warns when top-level entries exceed 25', async () => {

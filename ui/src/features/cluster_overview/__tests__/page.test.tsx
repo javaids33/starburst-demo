@@ -19,7 +19,7 @@ const summary = {
   version: '484',
   uptime: 639,
   uptime_text: '10.65m',
-  environment: 'starkey_dev',
+  environment: 'console_dev',
   coordinator: true,
   starting: false,
   active_nodes: 1,
@@ -48,7 +48,7 @@ const live = {
       query_id: QID,
       state: 'RUNNING',
       user: 'alice',
-      source: 'starkey-ui',
+      source: 'console-ui',
       query: 'SELECT count(*) FROM tpch.sf100.lineitem',
       resource_group_id: ['global'],
       queued_time_ms: 0,
@@ -117,7 +117,7 @@ describe('cluster overview page', () => {
     const killBtn = await screen.findByRole('button', { name: `Kill query ${QID}` });
     fireEvent.click(killBtn);
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/killed from Starkey/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/killed from Trino Console/)).toBeInTheDocument();
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Kill query' }));
     await waitFor(() =>

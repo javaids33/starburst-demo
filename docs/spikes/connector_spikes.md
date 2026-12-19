@@ -1,6 +1,6 @@
 # Connector spikes (Trino 484)
 
-Verified live on `starkey-trino-1`. Throwaway catalogs and containers were dropped afterwards (`SHOW CATALOGS` = iceberg, jmx, memory, postgres, system, tpcds, tpch; no `spike_*` prefixes left in MinIO; the temporary `spike-ollama` and `spike-trino-ol` containers are stopped).
+Verified live on `trino-console-trino-1`. Throwaway catalogs and containers were dropped afterwards (`SHOW CATALOGS` = iceberg, jmx, memory, postgres, system, tpcds, tpch; no `spike_*` prefixes left in MinIO; the temporary `spike-ollama` and `spike-trino-ol` containers are stopped).
 
 ## 1. ai-functions plugin: WORKS (with caveats)
 
@@ -16,7 +16,7 @@ Properties (read from AiConfig/OpenAiConfig/AnthropicConfig classes):
 | `ai.openai.endpoint`, `ai.openai.api-key` | any OpenAI-compatible server (Ollama works) |
 | `ai.anthropic.endpoint`, `ai.anthropic.api-key` | |
 
-Setup used (Ollama container `docker run --network starkey_default --name spike-ollama ollama/ollama`, `ollama pull qwen2.5:0.5b` and `qwen2.5:3b`):
+Setup used (Ollama container `docker run --network trino-console_default --name spike-ollama ollama/ollama`, `ollama pull qwen2.5:0.5b` and `qwen2.5:3b`):
 
 ```sql
 CREATE CATALOG ai USING ai WITH (
@@ -100,9 +100,9 @@ Sample listener file:
 event-listener.name=openlineage
 openlineage-event-listener.transport.type=HTTP
 openlineage-event-listener.transport.url=http://marquez:5000
-openlineage-event-listener.namespace=starkey
+openlineage-event-listener.namespace=console
 ```
 
-Verified output (CONSOLE): `CREATE TABLE memory.default.x AS SELECT ...` produced a `START` and a `COMPLETE` RunEvent (schema OpenLineage 2-0-2), job `{namespace: "starkey", name: <queryId>}` with `sql` and `jobType` facets, run facets `trino_metadata` (query_id), `trino_query_context` (user, source, environment, query_type) and `processing_engine` (trino 484). HTTP transport to Marquez was not run (no Marquez here); the keys are taken from the plugin config classes.
+Verified output (CONSOLE): `CREATE TABLE memory.default.x AS SELECT ...` produced a `START` and a `COMPLETE` RunEvent (schema OpenLineage 2-0-2), job `{namespace: "console", name: <queryId>}` with `sql` and `jobType` facets, run facets `trino_metadata` (query_id), `trino_query_context` (user, source, environment, query_type) and `processing_engine` (trino 484). HTTP transport to Marquez was not run (no Marquez here); the keys are taken from the plugin config classes.
 
-Integration notes: the Starkey Trino mounts the listener config through the infra_ops conf.d/listeners convention, so marquez_lineage should add a second listener file rather than edit `http-event-listener.properties`. Internal Starkey queries (source `starkey-internal`) would also be emitted; set a sensible namespace and consider filtering on the Marquez side.
+Integration notes: the Trino Console Trino mounts the listener config through the infra_ops conf.d/listeners convention, so marquez_lineage should add a second listener file rather than edit `http-event-listener.properties`. Internal Trino Console queries (source `console-internal`) would also be emitted; set a sensible namespace and consider filtering on the Marquez side.

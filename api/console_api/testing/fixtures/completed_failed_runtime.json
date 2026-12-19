@@ -1,0 +1,1001 @@
+{
+ "metadata": {
+  "queryId": "20261219_004657_00558_wrena",
+  "transactionId": "d20fbeff-6dbf-4012-b114-3013648c95ac",
+  "query": "insert into iceberg.scratch_api_events.t2 select id/0, name from iceberg.scratch_api_events.t",
+  "updateType": "INSERT",
+  "queryState": "FAILED",
+  "tables": [
+   {
+    "catalog": "iceberg",
+    "schema": "scratch_api_events",
+    "table": "t",
+    "authorization": "cap",
+    "filters": [],
+    "columns": [
+     {
+      "column": "name"
+     },
+     {
+      "column": "id"
+     }
+    ],
+    "directlyReferenced": true,
+    "referenceChain": []
+   }
+  ],
+  "routines": [],
+  "uri": "http://172.26.0.5:8080/v1/query/20261219_004657_00558_wrena",
+  "plan": "Trino version: 484\nQueued: 361.00us, Analysis: 30.24ms, Planning: 12.82ms, Execution: 42.02ms, Finishing: 0.00ns\nFragment 0 [COORDINATOR_ONLY]\n    CPU: 377.60us, Scheduled: 464.80us, Blocked 242.12ms (Input: 128.46ms, Output: 0.00ns), Input: 0 rows (0B); per task: avg.: 0.00 std.dev.: 0.00, Output: 0 rows (0B)\n    Peak Memory: 0B, Tasks count: 1; per task: max: 0B\n    Output layout: [rows]\n    Output partitioning: SINGLE []\n    Output[columnNames = [rows]]\n    \u2502   Layout: [rows:bigint]\n    \u2502   Estimates: {rows: ? (?), cpu: 0, memory: 0B, network: 0B}\n    \u2502   CPU: 0.00ns (?%), Scheduled: 0.00ns (?%), Blocked: 0.00ns (0.00%), Output: 0 rows (0B)\n    \u2502   Input avg.: 0.00 rows, Input std.dev.: ?%\n    \u2514\u2500 TableCommit[target = iceberg:scratch_api_events.t2]\n       \u2502   Layout: [rows:bigint]\n       \u2502   CPU: 0.00ns (?%), Scheduled: 0.00ns (?%), Blocked: 0.00ns (0.00%), Output: 0 rows (0B)\n       \u2502   Input avg.: 0.00 rows, Input std.dev.: ?%\n       \u2502   Collected statistics:\n       \u2502   aggregations =>\n       \u2502       $iceberg_theta_stat[id] => [iceberg_theta_stat_id := $iceberg_theta_stat(iceberg_theta_stat)]\n       \u2502       $iceberg_theta_stat[name] => [iceberg_theta_stat_name := $iceberg_theta_stat(iceberg_theta_stat_2)]\n       \u2502       grouped by => []\n       \u2514\u2500 LocalExchange[partitioning = SINGLE]\n          \u2502   Layout: [partialrows:bigint, fragment:varbinary, iceberg_theta_stat:varbinary, iceberg_theta_stat_2:varbinary]\n          \u2502   Estimates: {rows: ? (?), cpu: 0, memory: 0B, network: 0B}\n          \u2502   CPU: 0.00ns (?%), Scheduled: 0.00ns (?%), Blocked: 0.00ns (0.00%), Output: 0 rows (0B)\n          \u2502   Input avg.: 0.00 rows, Input std.dev.: ?%\n          \u2514\u2500 RemoteSource[sourceFragmentIds = [1]]\n                 Layout: [partialrows:bigint, fragment:varbinary, iceberg_theta_stat:varbinary, iceberg_theta_stat_2:varbinary]\n                 CPU: 0.00ns (?%), Scheduled: 0.00ns (?%), Blocked: 128.00ms (61.24%), Output: 0 rows (0B)\n                 Input avg.: 0.00 rows, Input std.dev.: ?%\n\nFragment 1 [ROUND_ROBIN (scale writers)]\n    CPU: 436.20us, Scheduled: 478.00us, Blocked 116.31ms (Input: 71.43ms, Output: 0.00ns), Input: 0 rows (0B); per task: avg.: 0.00 std.dev.: 0.00, Output: 0 rows (0B)\n    Peak Memory: 0B, Tasks count: 1; per task: max: 0B\n    Output layout: [partialrows, fragment, iceberg_theta_stat, iceberg_theta_stat_2]\n    Output partitioning: SINGLE []\n    Input partition count: 100\n    TableWriter[]\n    \u2502   Layout: [partialrows:bigint, fragment:varbinary, iceberg_theta_stat:varbinary, iceberg_theta_stat_2:varbinary]\n    \u2502   CPU: 0.00ns (?%), Scheduled: 0.00ns (?%), Blocked: 0.00ns (0.00%), Output: 0 rows (0B)\n    \u2502   Input avg.: 0.00 rows, Input std.dev.: ?%\n    \u2502   id := id_0\n    \u2502   name := name\n    \u2502   Collected statistics:\n    \u2502   aggregations =>\n    \u2502       $iceberg_theta_stat[id] => [iceberg_theta_stat := $iceberg_theta_stat(id_0)]\n    \u2502       $iceberg_theta_stat[name] => [iceberg_theta_stat_2 := $iceberg_theta_stat(name)]\n    \u2502       grouped by => []\n    \u2514\u2500 LocalExchange[partitioning = ROUND_ROBIN (scale writers)]\n       \u2502   Layout: [id_0:integer, name:varchar]\n       \u2502   Estimates: {rows: ? (?), cpu: ?, memory: 0B, network: 0B}\n       \u2502   CPU: 0.00ns (?%), Scheduled: 0.00ns (?%), Blocked: 10.00ms (4.78%), Output: 0 rows (0B)\n       \u2502   Input avg.: 0.00 rows, Input std.dev.: ?%\n       \u2514\u2500 RemoteSource[sourceFragmentIds = [2]]\n              Layout: [id_0:integer, name:varchar]\n              CPU: 0.00ns (?%), Scheduled: 0.00ns (?%), Blocked: 71.00ms (33.97%), Output: 0 rows (0B)\n              Input avg.: 0.00 rows, Input std.dev.: ?%\n\nFragment 2 [SOURCE]\n    CPU: 1.96ms, Scheduled: 1.97ms, Blocked 0.00ns (Input: 0.00ns, Output: 0.00ns), Input: 0 rows (0B); per task: avg.: 0.00 std.dev.: 0.00, Output: 0 rows (0B)\n    Peak Memory: 1MB, Tasks count: 1; per task: max: 1MB\n    Output layout: [id_0, name]\n    Output partitioning: ROUND_ROBIN (scale writers) []\n    Output partition count: 100\n    ScanProject[table = iceberg:scratch_api_events.t$data@8363876249244161380]\n        Layout: [id_0:integer, name:varchar]\n        Estimates: {rows: ? (?), cpu: ?, memory: 0B, network: 0B}/{rows: ? (?), cpu: ?, memory: 0B, network: 0B}\n        CPU: 0.00ns (?%), Scheduled: 0.00ns (?%), Blocked: 0.00ns (0.00%), Output: 0 rows (0B)\n        Input avg.: 0.00 rows, Input std.dev.: ?%\n        id_0 := $operator$divide(id, integer '0')\n        id := 1:id:integer\n        name := 2:name:varchar\n        Input: 0 rows (0B), Filtered: ?%, Splits: 1, Splits generation wait time: 4.02ms\n\n",
+  "jsonPlan": "{\n  \"0\" : {\n    \"id\" : \"8\",\n    \"name\" : \"Output\",\n    \"descriptor\" : {\n      \"columnNames\" : \"[rows]\"\n    },\n    \"outputs\" : [ {\n      \"type\" : \"bigint\",\n      \"name\" : \"rows\"\n    } ],\n    \"details\" : [ ],\n    \"estimates\" : [ {\n      \"outputRowCount\" : \"NaN\",\n      \"outputSizeInBytes\" : \"NaN\",\n      \"cpuCost\" : 0.0,\n      \"memoryCost\" : 0.0,\n      \"networkCost\" : 0.0\n    } ],\n    \"children\" : [ {\n      \"id\" : \"6\",\n      \"name\" : \"TableCommit\",\n      \"descriptor\" : {\n        \"target\" : \"iceberg:scratch_api_events.t2\"\n      },\n      \"outputs\" : [ {\n        \"type\" : \"bigint\",\n        \"name\" : \"rows\"\n      } ],\n      \"details\" : [ \"Collected statistics:\", \"aggregations =>\", \"    $iceberg_theta_stat[id] => [iceberg_theta_stat_id := $iceberg_theta_stat(iceberg_theta_stat)]\", \"    $iceberg_theta_stat[name] => [iceberg_theta_stat_name := $iceberg_theta_stat(iceberg_theta_stat_2)]\", \"    grouped by => []\" ],\n      \"estimates\" : [ ],\n      \"children\" : [ {\n        \"id\" : \"203\",\n        \"name\" : \"LocalExchange\",\n        \"descriptor\" : {\n          \"partitioning\" : \"SINGLE\",\n          \"isReplicateNullsAndAny\" : \"\",\n          \"arguments\" : \"[]\"\n        },\n        \"outputs\" : [ {\n          \"type\" : \"bigint\",\n          \"name\" : \"partialrows\"\n        }, {\n          \"type\" : \"varbinary\",\n          \"name\" : \"fragment\"\n        }, {\n          \"type\" : \"varbinary\",\n          \"name\" : \"iceberg_theta_stat\"\n        }, {\n          \"type\" : \"varbinary\",\n          \"name\" : \"iceberg_theta_stat_2\"\n        } ],\n        \"details\" : [ ],\n        \"estimates\" : [ {\n          \"outputRowCount\" : \"NaN\",\n          \"outputSizeInBytes\" : \"NaN\",\n          \"cpuCost\" : 0.0,\n          \"memoryCost\" : 0.0,\n          \"networkCost\" : 0.0\n        } ],\n        \"children\" : [ {\n          \"id\" : \"159\",\n          \"name\" : \"RemoteSource\",\n          \"descriptor\" : {\n            \"sourceFragmentIds\" : \"[1]\"\n          },\n          \"outputs\" : [ {\n            \"type\" : \"bigint\",\n            \"name\" : \"partialrows\"\n          }, {\n            \"type\" : \"varbinary\",\n            \"name\" : \"fragment\"\n          }, {\n            \"type\" : \"varbinary\",\n            \"name\" : \"iceberg_theta_stat\"\n          }, {\n            \"type\" : \"varbinary\",\n            \"name\" : \"iceberg_theta_stat_2\"\n          } ],\n          \"details\" : [ ],\n          \"estimates\" : [ ],\n          \"children\" : [ ]\n        } ]\n      } ]\n    } ]\n  },\n  \"1\" : {\n    \"id\" : \"7\",\n    \"name\" : \"TableWriter\",\n    \"descriptor\" : { },\n    \"outputs\" : [ {\n      \"type\" : \"bigint\",\n      \"name\" : \"partialrows\"\n    }, {\n      \"type\" : \"varbinary\",\n      \"name\" : \"fragment\"\n    }, {\n      \"type\" : \"varbinary\",\n      \"name\" : \"iceberg_theta_stat\"\n    }, {\n      \"type\" : \"varbinary\",\n      \"name\" : \"iceberg_theta_stat_2\"\n    } ],\n    \"details\" : [ \"id := id_0\", \"name := name\", \"Collected statistics:\", \"aggregations =>\", \"    $iceberg_theta_stat[id] => [iceberg_theta_stat := $iceberg_theta_stat(id_0)]\", \"    $iceberg_theta_stat[name] => [iceberg_theta_stat_2 := $iceberg_theta_stat(name)]\", \"    grouped by => []\" ],\n    \"estimates\" : [ ],\n    \"children\" : [ {\n      \"id\" : \"202\",\n      \"name\" : \"LocalExchange\",\n      \"descriptor\" : {\n        \"partitioning\" : \"ROUND_ROBIN (scale writers)\",\n        \"isReplicateNullsAndAny\" : \"\",\n        \"arguments\" : \"[]\"\n      },\n      \"outputs\" : [ {\n        \"type\" : \"integer\",\n        \"name\" : \"id_0\"\n      }, {\n        \"type\" : \"varchar\",\n        \"name\" : \"name\"\n      } ],\n      \"details\" : [ ],\n      \"estimates\" : [ {\n        \"outputRowCount\" : \"NaN\",\n        \"outputSizeInBytes\" : \"NaN\",\n        \"cpuCost\" : \"NaN\",\n        \"memoryCost\" : 0.0,\n        \"networkCost\" : 0.0\n      } ],\n      \"children\" : [ {\n        \"id\" : \"158\",\n        \"name\" : \"RemoteSource\",\n        \"descriptor\" : {\n          \"sourceFragmentIds\" : \"[2]\"\n        },\n        \"outputs\" : [ {\n          \"type\" : \"integer\",\n          \"name\" : \"id_0\"\n        }, {\n          \"type\" : \"varchar\",\n          \"name\" : \"name\"\n        } ],\n        \"details\" : [ ],\n        \"estimates\" : [ ],\n        \"children\" : [ ]\n      } ]\n    } ]\n  },\n  \"2\" : {\n    \"id\" : \"5\",\n    \"name\" : \"ScanProject\",\n    \"descriptor\" : {\n      \"table\" : \"iceberg:scratch_api_events.t$data@8363876249244161380\"\n    },\n    \"outputs\" : [ {\n      \"type\" : \"integer\",\n      \"name\" : \"id_0\"\n    }, {\n      \"type\" : \"varchar\",\n      \"name\" : \"name\"\n    } ],\n    \"details\" : [ \"id_0 := $operator$divide(id, integer '0')\", \"id := 1:id:integer\", \"name := 2:name:varchar\" ],\n    \"estimates\" : [ {\n      \"outputRowCount\" : \"NaN\",\n      \"outputSizeInBytes\" : \"NaN\",\n      \"cpuCost\" : \"NaN\",\n      \"memoryCost\" : 0.0,\n      \"networkCost\" : 0.0\n    }, {\n      \"outputRowCount\" : \"NaN\",\n      \"outputSizeInBytes\" : \"NaN\",\n      \"cpuCost\" : \"NaN\",\n      \"memoryCost\" : 0.0,\n      \"networkCost\" : 0.0\n    } ],\n    \"children\" : [ ]\n  }\n}"
+ },
+ "statistics": {
+  "cpuTime": 0.002,
+  "failedCpuTime": 0.002,
+  "wallTime": 0.0727942,
+  "queuedTime": 0.000361,
+  "scheduledTime": 0.002,
+  "failedScheduledTime": 0.002,
+  "resourceWaitingTime": 0.0303544,
+  "analysisTime": 0.030240199,
+  "planningTime": 0.0128233,
+  "planningCpuTime": 0.0127607,
+  "startingTime": 0.0032904,
+  "executionTime": 0.042016999,
+  "inputBlockedTime": 0.19989,
+  "failedInputBlockedTime": 0.0,
+  "outputBlockedTime": 0.0,
+  "failedOutputBlockedTime": 0.0,
+  "physicalInputReadTime": 0.0,
+  "finishingTime": 0.0,
+  "peakUserMemoryBytes": 1048576,
+  "peakTaskUserMemory": 1048576,
+  "peakTaskTotalMemory": 1048576,
+  "physicalInputBytes": 0,
+  "physicalInputRows": 0,
+  "processedInputBytes": 0,
+  "processedInputRows": 0,
+  "internalNetworkBytes": 0,
+  "internalNetworkRows": 0,
+  "outputBytes": 0,
+  "outputRows": 0,
+  "writtenBytes": 0,
+  "writtenRows": 0,
+  "spilledBytes": 0,
+  "cumulativeMemory": 2315255.808,
+  "failedCumulativeMemory": 2315255.808,
+  "stageGcStatistics": [
+   {
+    "stageId": 0,
+    "tasks": 1,
+    "fullGcTasks": 0,
+    "minFullGcSec": 0,
+    "maxFullGcSec": 0,
+    "totalFullGcSec": 0,
+    "averageFullGcSec": 0
+   },
+   {
+    "stageId": 1,
+    "tasks": 1,
+    "fullGcTasks": 0,
+    "minFullGcSec": 0,
+    "maxFullGcSec": 0,
+    "totalFullGcSec": 0,
+    "averageFullGcSec": 0
+   }
+  ],
+  "completedSplits": 21,
+  "complete": true,
+  "cpuTimeDistribution": [
+   {
+    "stageId": 0,
+    "tasks": 1,
+    "p25": 0,
+    "p50": 0,
+    "p75": 0,
+    "p90": 0,
+    "p95": 0,
+    "p99": 0,
+    "min": 0,
+    "max": 0,
+    "total": 0,
+    "average": 0.0
+   },
+   {
+    "stageId": 1,
+    "tasks": 1,
+    "p25": 0,
+    "p50": 0,
+    "p75": 0,
+    "p90": 0,
+    "p95": 0,
+    "p99": 0,
+    "min": 0,
+    "max": 0,
+    "total": 0,
+    "average": 0.0
+   }
+  ],
+  "outputBufferUtilization": [
+   {
+    "stageId": 0,
+    "tasks": 1,
+    "p01": 0.0,
+    "p05": 0.0,
+    "p10": 0.0,
+    "p25": 0.0,
+    "p50": 0.0,
+    "p75": 0.0,
+    "p90": 0.0,
+    "p95": 0.0,
+    "p99": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "duration": 0.0346967
+   },
+   {
+    "stageId": 1,
+    "tasks": 1,
+    "p01": 0.0,
+    "p05": 0.0,
+    "p10": 0.0,
+    "p25": 0.0,
+    "p50": 0.0,
+    "p75": 0.0,
+    "p90": 0.0,
+    "p95": 0.0,
+    "p99": 0.0,
+    "min": 0.0,
+    "max": 0.0,
+    "duration": 0.0140201
+   }
+  ],
+  "outputBufferMetrics": [],
+  "taskStatistics": [
+   {
+    "stageId": 0,
+    "tasks": 1,
+    "cpuTimeDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "scheduledTimeDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "peakMemoryReservationDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "estimatedMemoryReservationDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "rawInputDataSizeDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "rawInputPositionsDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "processedInputDataSizeDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "processedInputPositionsDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "outputDataSizeDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "outputPositionsDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "totalDriversDistribution": {
+     "p25": 9,
+     "p50": 9,
+     "p75": 9,
+     "p90": 9,
+     "p95": 9,
+     "p99": 9,
+     "min": 9,
+     "max": 9,
+     "total": 9,
+     "average": 9.0
+    },
+    "createTimeMillisDistribution": {
+     "p01": 47,
+     "p05": 47,
+     "p10": 47,
+     "p25": 47,
+     "p50": 47,
+     "p75": 47,
+     "p90": 47,
+     "p95": 47,
+     "p99": 47,
+     "min": 47,
+     "max": 47,
+     "total": 47,
+     "average": 47.0
+    },
+    "firstStartTimeMillisDistribution": {
+     "p01": 49,
+     "p05": 49,
+     "p10": 49,
+     "p25": 49,
+     "p50": 49,
+     "p75": 49,
+     "p90": 49,
+     "p95": 49,
+     "p99": 49,
+     "min": 49,
+     "max": 49,
+     "total": 49,
+     "average": 49.0
+    },
+    "lastStartTimeMillisDistribution": {
+     "p01": 49,
+     "p05": 49,
+     "p10": 49,
+     "p25": 49,
+     "p50": 49,
+     "p75": 49,
+     "p90": 49,
+     "p95": 49,
+     "p99": 49,
+     "min": 49,
+     "max": 49,
+     "total": 49,
+     "average": 49.0
+    },
+    "terminatingStartTimeMillisDistribution": {
+     "p01": 76,
+     "p05": 76,
+     "p10": 76,
+     "p25": 76,
+     "p50": 76,
+     "p75": 76,
+     "p90": 76,
+     "p95": 76,
+     "p99": 76,
+     "min": 76,
+     "max": 76,
+     "total": 76,
+     "average": 76.0
+    },
+    "lastEndTimeMillisDistribution": {
+     "p01": 77,
+     "p05": 77,
+     "p10": 77,
+     "p25": 77,
+     "p50": 77,
+     "p75": 77,
+     "p90": 77,
+     "p95": 77,
+     "p99": 77,
+     "min": 77,
+     "max": 77,
+     "total": 77,
+     "average": 77.0
+    },
+    "endTimeMillisDistribution": {
+     "p01": 77,
+     "p05": 77,
+     "p10": 77,
+     "p25": 77,
+     "p50": 77,
+     "p75": 77,
+     "p90": 77,
+     "p95": 77,
+     "p99": 77,
+     "min": 77,
+     "max": 77,
+     "total": 77,
+     "average": 77.0
+    },
+    "createTimeScaledDistribution": {
+     "p01": 0.6438356164383562,
+     "p05": 0.6438356164383562,
+     "p10": 0.6438356164383562,
+     "p25": 0.6438356164383562,
+     "p50": 0.6438356164383562,
+     "p75": 0.6438356164383562,
+     "p90": 0.6438356164383562,
+     "p95": 0.6438356164383562,
+     "p99": 0.6438356164383562,
+     "min": 0.6438356164383562,
+     "max": 0.6438356164383562,
+     "total": 47.0,
+     "average": 0.6438356164383562
+    },
+    "firstStartTimeScaledDistribution": {
+     "p01": 0.6712328767123288,
+     "p05": 0.6712328767123288,
+     "p10": 0.6712328767123288,
+     "p25": 0.6712328767123288,
+     "p50": 0.6712328767123288,
+     "p75": 0.6712328767123288,
+     "p90": 0.6712328767123288,
+     "p95": 0.6712328767123288,
+     "p99": 0.6712328767123288,
+     "min": 0.6712328767123288,
+     "max": 0.6712328767123288,
+     "total": 49.0,
+     "average": 0.6712328767123288
+    },
+    "lastStartTimeScaledDistribution": {
+     "p01": 0.6712328767123288,
+     "p05": 0.6712328767123288,
+     "p10": 0.6712328767123288,
+     "p25": 0.6712328767123288,
+     "p50": 0.6712328767123288,
+     "p75": 0.6712328767123288,
+     "p90": 0.6712328767123288,
+     "p95": 0.6712328767123288,
+     "p99": 0.6712328767123288,
+     "min": 0.6712328767123288,
+     "max": 0.6712328767123288,
+     "total": 49.0,
+     "average": 0.6712328767123288
+    },
+    "terminatingStartTimeScaledDistribution": {
+     "p01": 1.0410958904109588,
+     "p05": 1.0410958904109588,
+     "p10": 1.0410958904109588,
+     "p25": 1.0410958904109588,
+     "p50": 1.0410958904109588,
+     "p75": 1.0410958904109588,
+     "p90": 1.0410958904109588,
+     "p95": 1.0410958904109588,
+     "p99": 1.0410958904109588,
+     "min": 1.0410958904109588,
+     "max": 1.0410958904109588,
+     "total": 76.0,
+     "average": 1.0410958904109588
+    },
+    "lastEndTimeScaledDistribution": {
+     "p01": 1.0547945205479452,
+     "p05": 1.0547945205479452,
+     "p10": 1.0547945205479452,
+     "p25": 1.0547945205479452,
+     "p50": 1.0547945205479452,
+     "p75": 1.0547945205479452,
+     "p90": 1.0547945205479452,
+     "p95": 1.0547945205479452,
+     "p99": 1.0547945205479452,
+     "min": 1.0547945205479452,
+     "max": 1.0547945205479452,
+     "total": 77.0,
+     "average": 1.0547945205479452
+    },
+    "endTimeScaledDistribution": {
+     "p01": 1.0547945205479452,
+     "p05": 1.0547945205479452,
+     "p10": 1.0547945205479452,
+     "p25": 1.0547945205479452,
+     "p50": 1.0547945205479452,
+     "p75": 1.0547945205479452,
+     "p90": 1.0547945205479452,
+     "p95": 1.0547945205479452,
+     "p99": 1.0547945205479452,
+     "min": 1.0547945205479452,
+     "max": 1.0547945205479452,
+     "total": 77.0,
+     "average": 1.0547945205479452
+    },
+    "getSplitDistribution": {}
+   },
+   {
+    "stageId": 1,
+    "tasks": 1,
+    "cpuTimeDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "scheduledTimeDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "peakMemoryReservationDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "estimatedMemoryReservationDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "rawInputDataSizeDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "rawInputPositionsDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "processedInputDataSizeDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "processedInputPositionsDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "outputDataSizeDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "outputPositionsDistribution": {
+     "p25": 0,
+     "p50": 0,
+     "p75": 0,
+     "p90": 0,
+     "p95": 0,
+     "p99": 0,
+     "min": 0,
+     "max": 0,
+     "total": 0,
+     "average": 0.0
+    },
+    "totalDriversDistribution": {
+     "p25": 12,
+     "p50": 12,
+     "p75": 12,
+     "p90": 12,
+     "p95": 12,
+     "p99": 12,
+     "min": 12,
+     "max": 12,
+     "total": 12,
+     "average": 12.0
+    },
+    "createTimeMillisDistribution": {
+     "p01": 53,
+     "p05": 53,
+     "p10": 53,
+     "p25": 53,
+     "p50": 53,
+     "p75": 53,
+     "p90": 53,
+     "p95": 53,
+     "p99": 53,
+     "min": 53,
+     "max": 53,
+     "total": 53,
+     "average": 53.0
+    },
+    "firstStartTimeMillisDistribution": {
+     "p01": 62,
+     "p05": 62,
+     "p10": 62,
+     "p25": 62,
+     "p50": 62,
+     "p75": 62,
+     "p90": 62,
+     "p95": 62,
+     "p99": 62,
+     "min": 62,
+     "max": 62,
+     "total": 62,
+     "average": 62.0
+    },
+    "lastStartTimeMillisDistribution": {
+     "p01": 64,
+     "p05": 64,
+     "p10": 64,
+     "p25": 64,
+     "p50": 64,
+     "p75": 64,
+     "p90": 64,
+     "p95": 64,
+     "p99": 64,
+     "min": 64,
+     "max": 64,
+     "total": 64,
+     "average": 64.0
+    },
+    "terminatingStartTimeMillisDistribution": {
+     "p01": 73,
+     "p05": 73,
+     "p10": 73,
+     "p25": 73,
+     "p50": 73,
+     "p75": 73,
+     "p90": 73,
+     "p95": 73,
+     "p99": 73,
+     "min": 73,
+     "max": 73,
+     "total": 73,
+     "average": 73.0
+    },
+    "lastEndTimeMillisDistribution": {
+     "p01": 74,
+     "p05": 74,
+     "p10": 74,
+     "p25": 74,
+     "p50": 74,
+     "p75": 74,
+     "p90": 74,
+     "p95": 74,
+     "p99": 74,
+     "min": 74,
+     "max": 74,
+     "total": 74,
+     "average": 74.0
+    },
+    "endTimeMillisDistribution": {
+     "p01": 74,
+     "p05": 74,
+     "p10": 74,
+     "p25": 74,
+     "p50": 74,
+     "p75": 74,
+     "p90": 74,
+     "p95": 74,
+     "p99": 74,
+     "min": 74,
+     "max": 74,
+     "total": 74,
+     "average": 74.0
+    },
+    "createTimeScaledDistribution": {
+     "p01": 0.726027397260274,
+     "p05": 0.726027397260274,
+     "p10": 0.726027397260274,
+     "p25": 0.726027397260274,
+     "p50": 0.726027397260274,
+     "p75": 0.726027397260274,
+     "p90": 0.726027397260274,
+     "p95": 0.726027397260274,
+     "p99": 0.726027397260274,
+     "min": 0.726027397260274,
+     "max": 0.726027397260274,
+     "total": 53.0,
+     "average": 0.726027397260274
+    },
+    "firstStartTimeScaledDistribution": {
+     "p01": 0.8493150684931506,
+     "p05": 0.8493150684931506,
+     "p10": 0.8493150684931506,
+     "p25": 0.8493150684931506,
+     "p50": 0.8493150684931506,
+     "p75": 0.8493150684931506,
+     "p90": 0.8493150684931506,
+     "p95": 0.8493150684931506,
+     "p99": 0.8493150684931506,
+     "min": 0.8493150684931506,
+     "max": 0.8493150684931506,
+     "total": 62.0,
+     "average": 0.8493150684931506
+    },
+    "lastStartTimeScaledDistribution": {
+     "p01": 0.8767123287671232,
+     "p05": 0.8767123287671232,
+     "p10": 0.8767123287671232,
+     "p25": 0.8767123287671232,
+     "p50": 0.8767123287671232,
+     "p75": 0.8767123287671232,
+     "p90": 0.8767123287671232,
+     "p95": 0.8767123287671232,
+     "p99": 0.8767123287671232,
+     "min": 0.8767123287671232,
+     "max": 0.8767123287671232,
+     "total": 64.0,
+     "average": 0.8767123287671232
+    },
+    "terminatingStartTimeScaledDistribution": {
+     "p01": 1.0,
+     "p05": 1.0,
+     "p10": 1.0,
+     "p25": 1.0,
+     "p50": 1.0,
+     "p75": 1.0,
+     "p90": 1.0,
+     "p95": 1.0,
+     "p99": 1.0,
+     "min": 1.0,
+     "max": 1.0,
+     "total": 73.0,
+     "average": 1.0
+    },
+    "lastEndTimeScaledDistribution": {
+     "p01": 1.0136986301369864,
+     "p05": 1.0136986301369864,
+     "p10": 1.0136986301369864,
+     "p25": 1.0136986301369864,
+     "p50": 1.0136986301369864,
+     "p75": 1.0136986301369864,
+     "p90": 1.0136986301369864,
+     "p95": 1.0136986301369864,
+     "p99": 1.0136986301369864,
+     "min": 1.0136986301369864,
+     "max": 1.0136986301369864,
+     "total": 74.0,
+     "average": 1.0136986301369864
+    },
+    "endTimeScaledDistribution": {
+     "p01": 1.0136986301369864,
+     "p05": 1.0136986301369864,
+     "p10": 1.0136986301369864,
+     "p25": 1.0136986301369864,
+     "p50": 1.0136986301369864,
+     "p75": 1.0136986301369864,
+     "p90": 1.0136986301369864,
+     "p95": 1.0136986301369864,
+     "p99": 1.0136986301369864,
+     "min": 1.0136986301369864,
+     "max": 1.0136986301369864,
+     "total": 74.0,
+     "average": 1.0136986301369864
+    },
+    "getSplitDistribution": {}
+   }
+  ],
+  "dynamicFilterDomainStatistics": [],
+  "operatorSummaries": [
+   "{\"stageId\":0,\"pipelineId\":0,\"operatorId\":0,\"planNodeId\":\"159\",\"operatorType\":\"ExchangeOperator\",\"totalDrivers\":8,\"addInputCalls\":0,\"addInputWall\":\"0.00ns\",\"addInputCpu\":\"0.00ns\",\"physicalInputDataSize\":\"0B\",\"physicalInputPositions\":0,\"physicalInputReadTime\":\"0.00ns\",\"internalNetworkInputDataSize\":\"0B\",\"internalNetworkInputPositions\":0,\"inputDataSize\":\"0B\",\"inputPositions\":0,\"sumSquaredInputPositions\":0.0,\"getOutputCalls\":0,\"getOutputWall\":\"0.00ns\",\"getOutputCpu\":\"0.00ns\",\"outputDataSize\":\"0B\",\"outputPositions\":0,\"dynamicFilterSplitsProcessed\":0,\"metrics\":{\"Input rows distribution\":{\"@class\":\"io.trino.plugin.base.metrics.TDigestHistogram\",\"digest\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAABZQAAAAAAAACBACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwPwAAAAAAAPA/AAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/\",\"min\":0.0,\"max\":0.0,\"p01\":0.0,\"p05\":0.0,\"p10\":0.0,\"p25\":0.0,\"p50\":0.0,\"p75\":0.0,\"p90\":0.0,\"p95\":0.0,\"p99\":0.0,\"total\":8},\"Scheduled time distribution (s)\":{\"@class\":\"io.trino.plugin.base.metrics.TDigestHistogram\",\"digest\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAABZQAAAAAAAACBACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwPwAAAAAAAPA/AAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/\",\"min\":0.0,\"max\":0.0,\"p01\":0.0,\"p05\":0.0,\"p10\":0.0,\"p25\":0.0,\"p50\":0.0,\"p75\":0.0,\"p90\":0.0,\"p95\":0.0,\"p99\":0.0,\"total\":8},\"CPU time distribution (s)\":{\"@class\":\"io.trino.plugin.base.metrics.TDigestHistogram\",\"digest\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAABZQAAAAAAAACBACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwPwAAAAAAAPA/AAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/\",\"min\":0.0,\"max\":0.0,\"p01\":0.0,\"p05\":0.0,\"p10\":0.0,\"p25\":0.0,\"p50\":0.0,\"p75\":0.0,\"p90\":0.0,\"p95\":0.0,\"p99\":0.0,\"total\":8},\"Blocked time distribution (s)\":{\"@class\":\"io.trino.plugin.base.metrics.TDigestHistogram\",\"digest\":\"AEDwnT088HY/vFRszOuImz8AAAAAAABZQAAAAAAAACBACAAAAEDwnT088HY/j9yadFsidz8JjoErjyR3PxgbutkfKHc/OOAE8GDVmj/emK/cHPiaP62M/LCUG5s/vFRszOuImz8AAAAAAADwPwAAAAAAAPA/AAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/AAAAAAAA8D8AAAAAAADwPwAAAAAAAPA/\",\"min\":0.0056002,\"max\":0.026889499999999997,\"p01\":0.0056002,\"p05\":0.0056002,\"p10\":0.0056002,\"p25\":0.005650099999999999,\"p50\":0.026204599999999995,\"p75\":0.026472399999999997,\"p90\":0.026889499999999997,\"p95\":0.026889499999999997,\"p99\":0.026889499999999997,\"total\":8},\"CPU and scheduled time usage over time\":{\"@class\":\"io.trino.operator.ResourceUsageTimeSeriesRecorder$ResourceUsageTimeSeriesSnapshot\",\"startTimeEpochSeconds\":-1,\"bucketWidthSeconds\":1,\"cpuNanosBuckets\":[],\"wallNanosBuckets\":[]}},\"connectorMetrics\":{},\"pipelineMetrics\":{},\"physicalWrittenDataSize\":\"0B\",\"blockedWall\":\"128.46ms\",\"finishCalls\":0,\"finishWall\":\"0.00ns\",\"finishCpu\":\"0.00ns\",\"userMemoryReservation\":\"0B\",\"revocableMemoryReservation\":\"0B\",\"peakUserMemoryReservation\":\"0B\",\"peakRevocableMemoryReservation\":\"0B\",\"spilledDataSize\":\"0B\",\"info\":{\"@type\":\"directExchangeClientStatus\",\"bufferedBytes\":0,\"maxBufferedBytes\":0,\"averageBytesPerRequest\":0,\"successfulRequestsCount\":0,\"bufferedPages\":0,\"spilledPages\":0,\"spilledBytes\":0,\"noMoreLocations\":false,\"pageBufferClientStatuses\":[],\"requestDuration\":{\"digest\":\"AAAAAAAAADZAAAAAAAAANkAAAAAAAABZQAAAAAAAAPA/AQAAAAAAAAAAADZAAAAAAAAA8D8=\",\"min\":22.0,\"max\":22.0,\"p01\":22.0,\"p05\":22.0,\"p10\":22.0,\"p25\":22.0,\"p50\":22.0,\"p75\":22.0,\"p90\":22.0,\"p95\":22.0,\"p99\":22.0,\"total\":1}}}",
+   "{\"stageId\":0,\"pipelineId\":1,\"operatorId\":0,\"planNodeId\":\"203\",\"operatorType\":\"LocalExchangeSourceOperator\",\"totalDrivers\":1,\"addInputCalls\":0,\"addInputWall\":\"0.00ns\",\"addInputCpu\":\"0.00ns\",\"physicalInputDataSize\":\"0B\",\"physicalInputPositions\":0,\"physicalInputReadTime\":\"0.00ns\",\"internalNetworkInputDataSize\":\"0B\",\"internalNetworkInputPositions\":0,\"inputDataSize\":\"0B\",\"inputPositions\":0,\"sumSquaredInputPositions\":0.0,\"getOutputCalls\":0,\"getOutputWall\":\"0.00ns\",\"getOutputCpu\":\"0.00ns\",\"outputDataSize\":\"0B\",\"outputPositions\":0,\"dynamicFilterSplitsProcessed\":0,\"metrics\":{\"Input rows distribution\":{\"@class\":\"io.trino.plugin.base.metrics.TDigestHistogram\",\"digest\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAABZQAAAAAAAAPA/AQAAAAAAAAAAAAAAAAAAAAAA8D8=\",\"min\":0.0,\"max\":0.0,\"p01\":0.0,\"p05\":0.0,\"p10\":0.0,\"p25\":0.0,\"p50\":0.0,\"p75\":0.0,\"p90\":0.0,\"p95\":0.0,\"p99\":0.0,\"total\":1},\"Scheduled time distribution (s)\":{\"@class\":\"io.trino.plugin.base.metrics.TDigestHistogram\",\"digest\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAABZQAAAAAAAAPA/AQAAAAAAAAAAAAAAAAAAAAAA8D8=\",\"min\":0.0,\"max\":0.0,\"p01\":0.0,\"p05\":0.0,\"p10\":0.0,\"p25\":0.0,\"p50\":0.0,\"p75\":0.0,\"p90\":0.0,\"p95\":0.0,\"p99\":0.0,\"total\":1},\"CPU time distribution (s)\":{\"@class\":\"io.trino.plugin.base.metrics.TDigestHistogram\",\"digest\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAABZQAAAAAAAAPA/AQAAAAAAAAAAAAAAAAAAAAAA8D8=\",\"min\":0.0,\"max\":0.0,\"p01\":0.0,\"p05\":0.0,\"p10\":0.0,\"p25\":0.0,\"p50\":0.0,\"p75\":0.0,\"p90\":0.0,\"p95\":0.0,\"p99\":0.0,\"total\":1},\"Blocked time distribution (s)\":{\"@class\":\"io.trino.plugin.base.metrics.TDigestHistogram\",\"digest\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAABZQAAAAAAAAPA/AQAAAAAAAAAAAAAAAAAAAAAA8D8=\",\"min\":0.0,\"max\":0.0,\"p01\":0.0,\"p05\":0.0,\"p10\":0.0,\"p25\":0.0,\"p50\":0.0,\"p75\":0.0,\"p90\":0.0,\"p95\":0.0,\"p99\":0.0,\"total\":1},\"CPU and scheduled time usage over time\":{\"@class\":\"io.trino.operator.ResourceUsageTimeSeriesRecorder$ResourceUsageTimeSeriesSnapshot\",\"startTimeEpochSeconds\":-1,\"bucketWidthSeconds\":1,\"cpuNanosBuckets\":[],\"wallNanosBuckets\":[]}},\"connectorMetrics\":{},\"pipelineMetrics\":{},\"physicalWrittenDataSize\":\"0B\",\"blockedWall\":\"0.00ns\",\"finishCalls\":0,\"finishWall\":\"0.00ns\",\"finishCpu\":\"0.00ns\",\"userMemoryReservation\":\"0B\",\"revocableMemoryReservation\":\"0B\",\"peakUserMemoryReservation\":\"0B\",\"peakRevocableMemoryReservation\":\"0B\",\"spilledDataSize\":\"0B\"}",
+   "{\"stageId\":0,\"pipelineId\":1,\"operatorId\":3,\"planNodeId\":\"8\",\"operatorType\":\"TaskOutputOperator\",\"totalDrivers\":1,\"addInputCalls\":0,\"addInputWall\":\"0.00ns\",\"addInputCpu\":\"0.00ns\",\"physicalInputDataSize\":\"0B\",\"physicalInputPositions\":0,\"physicalInputReadTime\":\"0.00ns\",\"internalNetworkInputDataSize\":\"0B\",\"internalNetworkInputPositions\":0,\"inputDataSize\":\"0B\",\"inputPositions\":0,\"sumSquaredInputPositions\":0.0,\"getOutputCalls\":0,\"getOutputWall\":\"0.00ns\",\"getOutputCpu\":\"0.00ns\",\"outputDataSize\":\"0B\",\"outputPositions\":0,\"dynamicFilterSplitsProcessed\":0,\"metrics\":{\"Input rows distribution\":{\"@class\":\"io.trino.plugin.base.metrics.TDigestHistogram\",\"digest\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAABZQAAAAAAAAPA/AQAAAAAAAAAAAAAAAAAAAAAA8D8=\",\"min\":0.0,\"max\":0.0,\"p01\":0.0,\"p05\":0.0,\"p10\":0.0,\"p25\":0.0,\"p50\":0.0,\"p75\":0.0,\"p90\":0.0,\"p95\":0.0,\"p99\":0.0,\"total\":1},\"Scheduled time distribution (s)\":{\"@class\":\"io.trino.plugin.base.metrics.TDigestHistogram\",\"digest\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAABZQAAAAAAAAPA/AQAAAAAAAAAAAAAAAAAAAAAA8D8=\",\"min\":0.0,\"max\":0.0,\"p01\":0.0,\"p05\":0.0,\"p10\":0.0,\"p25\":0.0,\"p50\":0.0,\"p75\":0.0,\"p90\":0.0,\"p95\":0.0,\"p99\":0.0,\"total\":1},\"CPU time distribution (s)\":{\"@class\":\"io.trino.plugin.base.metrics.TDigestHistogram\",\"digest\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAABZQAAAAAAAAPA/AQAAAAAAAAAAAAAAAAAAAAAA8D8=\",\"min\":0.0,\"max\":0.0,\"p01\":0.0,\"p05\":0.0,\"p10\":0.0,\"p25\":0.0,\"p50\":0.0,\"p75\":0.0,\"p90\":0.0,\"p95\":0.0,\"p99\":0.0,\"total\":1},\"Blocked time distribution (s)\":{\"@class\":\"io.trino.plugin.base.metrics.TDigestHistogram\",\"digest\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAABZQAAAAAAAAPA/AQAAAAAAAAAAAAAAAAAAAAAA8D8=\",\"min\":0.0,\"max\":0.0,\"p01\":0.0,\"p05\":0.0,\"p10\":0.0,\"p25\":0.0,\"p50\":0.0,\"p75\":0.0,\"p90\":0.0,\"p95\":0.0,\"p99\":0.0,\"total\":1},\"CPU and scheduled time usage over time\":{\"@class\":\"io.trino.operator.ResourceUsageTimeSeriesRecorder$ResourceUsageTimeSeriesSnapshot\",\"startTimeEpochSeconds\":-1,\"bucketWidthSeconds\":1,\"cpuNanosBuckets\":[],\"wallNanosBuckets\":[]}},\"connectorMetrics\":{},\"pipelineMetrics\":{},\"physicalWrittenDataSize\":\"0B\",\"blockedWall\":\"0.00ns\",\"finishCalls\":0,\"finishWall\":\"0.00ns\",\"finishCpu\":\"0.00ns\",\"userMemoryReservation\":\"0B\",\"revocableMemoryReservation\":\"0B\",\"peakUserMemoryReservation\":\"0B\",\"peakRevocableMemoryReservation\":\"0B\",\"spilledDataSize\":\"0B\"}"
+  ],
+  "optimizerRulesSummaries": [
+   {
+    "rule": "io.trino.sql.planner.iterative.rule.PushProjectionIntoTableScan",
+    "invocations": 6,
+    "applied": 0,
+    "totalTime": 1081700,
+    "failures": 0
+   },
+   {
+    "rule": "io.trino.sql.planner.iterative.rule.ExpressionRewriteRuleSet.ProjectExpressionRewrite",
+    "invocations": 210,
+    "applied": 0,
+    "totalTime": 841600,
+    "failures": 0
+   }
+  ],
+  "catalogMetadataMetrics": {},
+  "exchangeMetrics": {},
+  "planNodeStatsAndCosts": "{\"stats\":{\"8\":{\"outputRowCount\":\"NaN\",\"symbolStatistics\":{}},\"6\":{\"outputRowCount\":\"NaN\",\"symbolStatistics\":{}},\"203\":{\"outputRowCount\":\"NaN\",\"symbolStatistics\":{}},\"159\":{\"outputRowCount\":\"NaN\",\"symbolStatistics\":{}},\"7\":{\"outputRowCount\":\"NaN\",\"symbolStatistics\":{}},\"202\":{\"outputRowCount\":\"NaN\",\"symbolStatistics\":{}},\"158\":{\"outputRowCount\":\"NaN\",\"symbolStatistics\":{}},\"5\":{\"outputRowCount\":\"NaN\",\"symbolStatistics\":{}},\"0\":{\"outputRowCount\":\"NaN\",\"symbolStatistics\":{}}},\"costs\":{\"8\":{\"cpuCost\":\"NaN\",\"maxMemory\":\"NaN\",\"maxMemoryWhenOutputting\":\"NaN\",\"networkCost\":\"NaN\",\"rootNodeLocalCostEstimate\":{\"cpuCost\":0.0,\"maxMemory\":0.0,\"networkCost\":0.0}},\"6\":{\"cpuCost\":\"NaN\",\"maxMemory\":\"NaN\",\"maxMemoryWhenOutputting\":\"NaN\",\"networkCost\":\"NaN\",\"rootNodeLocalCostEstimate\":{\"cpuCost\":\"NaN\",\"maxMemory\":\"NaN\",\"networkCost\":\"NaN\"}},\"203\":{\"cpuCost\":\"NaN\",\"maxMemory\":\"NaN\",\"maxMemoryWhenOutputting\":\"NaN\",\"networkCost\":\"NaN\",\"rootNodeLocalCostEstimate\":{\"cpuCost\":0.0,\"maxMemory\":0.0,\"networkCost\":0.0}},\"159\":{\"cpuCost\":\"NaN\",\"maxMemory\":\"NaN\",\"maxMemoryWhenOutputting\":\"NaN\",\"networkCost\":\"NaN\",\"rootNodeLocalCostEstimate\":{\"cpuCost\":0.0,\"maxMemory\":0.0,\"networkCost\":\"NaN\"}},\"7\":{\"cpuCost\":\"NaN\",\"maxMemory\":\"NaN\",\"maxMemoryWhenOutputting\":\"NaN\",\"networkCost\":\"NaN\",\"rootNodeLocalCostEstimate\":{\"cpuCost\":\"NaN\",\"maxMemory\":\"NaN\",\"networkCost\":\"NaN\"}},\"202\":{\"cpuCost\":\"NaN\",\"maxMemory\":0.0,\"maxMemoryWhenOutputting\":0.0,\"networkCost\":\"NaN\",\"rootNodeLocalCostEstimate\":{\"cpuCost\":\"NaN\",\"maxMemory\":0.0,\"networkCost\":0.0}},\"158\":{\"cpuCost\":\"NaN\",\"maxMemory\":0.0,\"maxMemoryWhenOutputting\":0.0,\"networkCost\":\"NaN\",\"rootNodeLocalCostEstimate\":{\"cpuCost\":\"NaN\",\"maxMemory\":0.0,\"networkCost\":\"NaN\"}},\"5\":{\"cpuCost\":\"NaN\",\"maxMemory\":0.0,\"maxMemoryWhenOutputting\":0.0,\"networkCost\":0.0,\"rootNodeLocalCostEstimate\":{\"cpuCost\":\"NaN\",\"maxMemory\":0.0,\"networkCost\":0.0}},\"0\":{\"cpuCost\":\"NaN\",\"maxMemory\":0.0,\"maxMemoryWhenOutputting\":0.0,\"networkCost\":0.0,\"rootNodeLocalCostEstimate\":{\"cpuCost\":\"NaN\",\"maxMemory\":0.0,\"networkCost\":0.0}}}}"
+ },
+ "context": {
+  "user": "cap",
+  "originalUser": "cap",
+  "originalRoles": [],
+  "principal": "cap",
+  "enabledRoles": [],
+  "groups": [],
+  "remoteClientAddress": "[0:0:0:0:0:0:0:1]",
+  "userAgent": "trino-cli/484 os=Linux os/version=6.18.58.1-microsoft-standard-WSL2 arch=amd64 lang/java=25.0.5.1+2-LTS java/vm=OpenJDK_64-Bit_Server_VM java/vendor=Amazon.com_Inc. locale=en",
+  "clientTags": [],
+  "clientCapabilities": [
+   "VARIANT",
+   "SESSION_AUTHORIZATION",
+   "NUMBER",
+   "PARAMETRIC_DATETIME",
+   "PARAMETRIC_INTERVAL",
+   "PATH"
+  ],
+  "source": "cap-src",
+  "timezone": "UTC",
+  "resourceGroupId": [
+   "global"
+  ],
+  "sessionProperties": {},
+  "resourceEstimates": {},
+  "serverAddress": "172.26.0.5",
+  "serverVersion": "484",
+  "environment": "console_dev",
+  "queryType": "INSERT",
+  "retryPolicy": "NONE"
+ },
+ "ioMetadata": {
+  "inputs": [
+   {
+    "connectorName": "iceberg",
+    "catalogName": "iceberg",
+    "catalogVersion": "34a45e6f422f948d370a5052f637f3c0653fbf908255d91622715b2e17bfe1c5",
+    "schema": "scratch_api_events",
+    "table": "t",
+    "columns": [
+     {
+      "name": "id",
+      "type": "integer"
+     },
+     {
+      "name": "name",
+      "type": "varchar"
+     }
+    ],
+    "connectorInfo": {
+     "formatVersion": 2,
+     "snapshotId": 8363876249244161380,
+     "partitionFields": [],
+     "tableDefaultFileFormat": "PARQUET",
+     "totalRecords": "1",
+     "totalDataFiles": "1",
+     "totalDeleteFiles": "0",
+     "totalPositionDeletes": "0",
+     "totalEqualityDeletes": "0"
+    },
+    "connectorMetrics": {
+     "scanPlanningDuration": {
+      "@class": "io.trino.plugin.base.metrics.DurationTiming",
+      "duration": "3.00ms"
+     },
+     "dataFiles": {
+      "@class": "io.trino.plugin.base.metrics.LongCount",
+      "total": 1
+     },
+     "skippedDataManifests": {
+      "@class": "io.trino.plugin.base.metrics.LongCount",
+      "total": 0
+     },
+     "skippedDeleteManifests": {
+      "@class": "io.trino.plugin.base.metrics.LongCount",
+      "total": 0
+     },
+     "deletionVectorFiles": {
+      "@class": "io.trino.plugin.base.metrics.LongCount",
+      "total": 0
+     },
+     "dataFileSizeBytes": {
+      "@class": "io.trino.plugin.base.metrics.LongCount",
+      "total": 311
+     },
+     "deleteFileSizeBytes": {
+      "@class": "io.trino.plugin.base.metrics.LongCount",
+      "total": 0
+     },
+     "ParquetReaderCompressionFormat_ZSTD": {
+      "@class": "io.trino.plugin.base.metrics.LongCount",
+      "total": 74
+     },
+     "ParquetSelectedPositionsPushdowns": {
+      "@class": "io.trino.plugin.base.metrics.LongCount",
+      "total": 0
+     },
+     "bytesReadExternally": {
+      "@class": "io.trino.plugin.base.metrics.LongCount",
+      "total": 0
+     },
+     "dataManifests": {
+      "@class": "io.trino.plugin.base.metrics.LongCount",
+      "total": 1
+     },
+     "deleteManifests": {
+      "@class": "io.trino.plugin.base.metrics.LongCount",
+      "total": 0
+     },
+     "positionalDeleteFiles": {
+      "@class": "io.trino.plugin.base.metrics.LongCount",
+      "total": 0
+     },
+     "bytesReadFromCache": {
+      "@class": "io.trino.plugin.base.metrics.LongCount",
+      "total": 311
+     },
+     "projectedFieldIds": {
+      "@class": "io.trino.plugin.base.metrics.IntList",
+      "integers": [
+       1,
+       2
+      ]
+     },
+     "equalityDeleteFiles": {
+      "@class": "io.trino.plugin.base.metrics.LongCount",
+      "total": 0
+     }
+    },
+    "physicalInputBytes": 0,
+    "physicalInputRows": 0
+   }
+  ],
+  "output": {
+   "catalogName": "iceberg",
+   "catalogVersion": "34a45e6f422f948d370a5052f637f3c0653fbf908255d91622715b2e17bfe1c5",
+   "schema": "scratch_api_events",
+   "table": "t2",
+   "columns": [
+    {
+     "columnName": "id",
+     "columnType": "integer",
+     "sourceColumns": [
+      {
+       "catalog": "iceberg",
+       "schema": "scratch_api_events",
+       "table": "t",
+       "columnName": "id"
+      }
+     ]
+    },
+    {
+     "columnName": "name",
+     "columnType": "varchar",
+     "sourceColumns": [
+      {
+       "catalog": "iceberg",
+       "schema": "scratch_api_events",
+       "table": "t",
+       "columnName": "name"
+      }
+     ]
+    }
+   ],
+   "connectorOutputMetadata": "null",
+   "jsonLengthLimitExceeded": false
+  }
+ },
+ "failureInfo": {
+  "errorCode": {
+   "code": 8,
+   "name": "DIVISION_BY_ZERO",
+   "type": "USER_ERROR",
+   "fatal": true
+  },
+  "failureType": "io.trino.spi.TrinoException",
+  "failureMessage": "Division by zero",
+  "failureTask": "20261219_004657_00558_wrena.2.0.0",
+  "failureHost": "172.26.0.5",
+  "failuresJson": "{\"type\":\"io.trino.spi.TrinoException\",\"message\":\"Division by zero\",\"cause\":{\"type\":\"java.lang.ArithmeticException\",\"message\":\"/ by zero\",\"suppressed\":[],\"stack\":[\"io.trino.type.IntegerOperators.divide(IntegerOperators.java:97)\",\"io.trino.operator.project.GeneratedPageProjection.project(GeneratedPageProjection.java:65)\",\"io.trino.operator.project.DictionaryAwarePageProjection.project(DictionaryAwarePageProjection.java:118)\",\"io.trino.operator.project.PageProcessor$ProjectSelectedPositions.process"
+ },
+ "warnings": [],
+ "createTime": "2026-12-19T00:51:00.237688206Z",
+ "executionStartTime": "2026-12-19T00:51:00.268465406Z",
+ "endTime": "2026-12-19T00:51:00.310482406Z"
+}

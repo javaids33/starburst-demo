@@ -23,14 +23,14 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 
 ## Goal
 Make every governance/reliability/alerting demo non-empty. Idempotent script driven by deploy/seed/demo_config.yaml, HTTP only against the API
-(X-Starkey-User: admin), each section skipped when GET /api/v1/features says the feature is not installed (re-run after later gates; wave-4/5 sections
+(X-Console-User: admin), each section skipped when GET /api/v1/features says the feature is not installed (re-run after later gates; wave-4/5 sections
 included up front: health_score weights, gov_audience_flagging policy, resource groups).
 ## Content
 teams from deploy/seed/teams.json (+ budgets, client_info_group mappings); schema-level contacts (owner/team/oncall/support_channel) on iceberg.tpch_raw,
 marts, kpi; pii tags on customer name/phone/address columns of tpch_raw.customer and tpcds_raw.customer; notify channels webhook-sink (http://webhook-sink:8099/hook/<team>)
 and mailpit email per team + routes (owner, team); freshness SLAs (marts daily_by 06:00 America/New_York, kpi max_age 120); quality checks on marts
 (row_count_min, null_pct_max); impact consumers (superset org scope, tableau team scope, app-orders external); a data product 'Revenue' (marts + kpi);
-a subscription for user 'analyst1' on kpi_exec_summary. `sk.sh seed --demo` runs it.
+a subscription for user 'analyst1' on kpi_exec_summary. `tc.sh seed --demo` runs it.
 ## Acceptance
 - [ ] Second run makes no changes; after traffic --scenario break, analyst1 receives an inbox item and webhook-sink shows a message.
 

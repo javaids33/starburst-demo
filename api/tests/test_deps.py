@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from fastapi import Depends, HTTPException, Request
 
-from starkey_api.core.deps import User, current_user, effective_run_as, is_admin, require_admin
-from starkey_api.core.settings import Settings
-from starkey_api.testing import app_client, make_ctx
+from console_api.core.deps import User, current_user, effective_run_as, is_admin, require_admin
+from console_api.core.settings import Settings
+from console_api.testing import app_client, make_ctx
 
 FEATURE_SRC = """
 from fastapi import Depends
-from starkey_api.core.deps import current_user, require_admin
+from console_api.core.deps import current_user, require_admin
 
 router = APIRouter()
 
@@ -30,10 +30,10 @@ async def test_header_mode(feature_pkg):
     pkg = feature_pkg({"who": FEATURE_SRC})
     async with app_client(["who"], package=pkg, admins="root,alice") as client:
         assert (await client.get("/api/v1/who/me")).json()["user"] == "anonymous"
-        r = await client.get("/api/v1/who/me", headers={"X-Starkey-User": "bob"})
+        r = await client.get("/api/v1/who/me", headers={"X-Console-User": "bob"})
         assert r.json()["user"] == "bob"
-        assert (await client.post("/api/v1/who/danger", headers={"X-Starkey-User": "bob"})).status_code == 403
-        assert (await client.post("/api/v1/who/danger", headers={"X-Starkey-User": "alice"})).status_code == 200
+        assert (await client.post("/api/v1/who/danger", headers={"X-Console-User": "bob"})).status_code == 403
+        assert (await client.post("/api/v1/who/danger", headers={"X-Console-User": "alice"})).status_code == 200
         assert (await client.post("/api/v1/who/danger")).status_code == 403
 
 
@@ -42,7 +42,7 @@ async def test_session_mode_uses_authn_resolver(feature_pkg):
     ctx = make_ctx(auth_mode="session", admins="")
 
     async def resolver(request: Request):
-        tok = request.cookies.get("starkey_session")
+        tok = request.cookies.get("console_session")
         if tok == "carol":
             return {"user": "carol", "roles": ["admin"]}
         if tok == "dave":
@@ -55,12 +55,12 @@ async def test_session_mode_uses_authn_resolver(feature_pkg):
         ctx.registry.register("authn", "session", resolver)
         assert (await client.get("/api/v1/who/me")).status_code == 401
         # header is ignored in session mode
-        r = await client.get("/api/v1/who/me", headers={"X-Starkey-User": "admin"})
+        r = await client.get("/api/v1/who/me", headers={"X-Console-User": "admin"})
         assert r.status_code == 401
-        r = await client.get("/api/v1/who/me", headers={"Cookie": "starkey_session=carol"})
+        r = await client.get("/api/v1/who/me", headers={"Cookie": "console_session=carol"})
         assert r.json() == {"user": "carol", "roles": ["admin"]}
-        assert (await client.post("/api/v1/who/danger", headers={"Cookie": "starkey_session=carol"})).status_code == 200
-        assert (await client.post("/api/v1/who/danger", headers={"Cookie": "starkey_session=dave"})).status_code == 403
+        assert (await client.post("/api/v1/who/danger", headers={"Cookie": "console_session=carol"})).status_code == 200
+        assert (await client.post("/api/v1/who/danger", headers={"Cookie": "console_session=dave"})).status_code == 403
 
 
 def test_is_admin_and_effective_run_as():

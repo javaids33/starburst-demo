@@ -28,7 +28,7 @@ const PROPS = {
 };
 
 const ABOUT = {
-  versions: { starkey_api: '0.1.0', trino: '484' },
+  versions: { console_api: '0.1.0', trino: '484' },
   environment: 'dev',
   auth_mode: 'header',
   public_trino_url: 'http://localhost:8080',
@@ -122,7 +122,7 @@ describe('settings page', () => {
   it('renders the About page with feature statuses', async () => {
     mockFetch({ '/api/v1/settings/prefs': PREFS, '/api/v1/settings/session-properties': PROPS, '/api/v1/settings/about': ABOUT });
     renderPage('/admin/settings?tab=about');
-    expect(await screen.findByText('Starkey API')).toBeTruthy();
+    expect(await screen.findByText('Trino Console API')).toBeTruthy();
     expect(screen.getByText('484')).toBeTruthy();
     expect(screen.getByText('settings')).toBeTruthy();
   });

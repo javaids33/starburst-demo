@@ -14,14 +14,14 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/managed_mv/`
+- `api/console_api/features/managed_mv/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
 canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feature detection, tests, worktrees). Shared contracts are frozen in
 [api_core.md](api_core.md), [api_trino.md](api_trino.md), [api_events.md](api_events.md), [ui_shell.md](ui_shell.md) and [ui_components.md](ui_components.md).
 
 ## Background
-Trino 484 cannot create materialized views on the Iceberg REST catalog; Starkey owns MVs. Verified: CREATE OR REPLACE VIEW and
+Trino 484 cannot create materialized views on the Iceberg REST catalog; Trino Console owns MVs. Verified: CREATE OR REPLACE VIEW and
 ALTER TABLE RENAME work on REST. Feature id `managed_mv`; UI is managed_mv_ui.
 
 ## Data (producer contract)

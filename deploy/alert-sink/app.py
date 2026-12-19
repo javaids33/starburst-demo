@@ -14,7 +14,7 @@ MAX_MESSAGES = 500
 DATA_DIR = Path(os.environ.get("SINK_DATA_DIR", "/data"))
 LOG_FILE = DATA_DIR / "messages.jsonl"
 
-app = FastAPI(title="starkey webhook sink")
+app = FastAPI(title="console webhook sink")
 messages: deque[dict[str, Any]] = deque(maxlen=MAX_MESSAGES)
 _seq = 0
 

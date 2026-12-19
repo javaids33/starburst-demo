@@ -1,12 +1,12 @@
-# Scrapes the Starkey API exporter (metrics_export). The API runs in the same compose network as `api:8700`.
+# Scrapes the Trino Console API exporter (metrics_export). The API runs in the same compose network as `api:8700`.
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
 scrape_configs:
-  - job_name: starkey-api
+  - job_name: console-api
     metrics_path: /api/v1/metrics_export/prometheus
     static_configs:
       - targets: ["api:8700"]
         labels:
-          stack: starkey
+          stack: console

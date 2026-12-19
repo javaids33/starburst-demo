@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/gov_sensitive_reads/`
+- `api/console_api/features/gov_sensitive_reads/`
 - `ui/src/features/gov_sensitive_reads/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,

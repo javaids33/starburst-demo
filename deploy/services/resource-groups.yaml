@@ -3,16 +3,16 @@
 # Compose cannot gate a volume of an existing service behind a profile, so the 'rg' switch is the file chosen for
 # /etc/trino/resource-groups.properties: the default is a permissive file-based manager (same effect as no manager),
 # and the 'rg' profile points it at the DB-backed one:
-#     STARKEY_RG=rg scripts/sk.sh up --profile rg       # then restart trino (integrator)
-# `--profile rg` activates the marker service below; STARKEY_RG selects the properties file.
+#     CONSOLE_RG=rg scripts/tc.sh up --profile rg       # then restart trino (integrator)
+# `--profile rg` activates the marker service below; CONSOLE_RG selects the properties file.
 services:
   trino:
     volumes:
-      - ./trino/resource-groups/${STARKEY_RG:-disabled}.properties:/etc/trino/resource-groups.properties:ro
+      - ./trino/resource-groups/${CONSOLE_RG:-disabled}.properties:/etc/trino/resource-groups.properties:ro
       - ./trino/resource-groups/disabled.json:/etc/trino/resource-groups-disabled.json:ro
 
   resource-groups-marker:
     profiles: ["rg"]
     image: busybox:1.36
-    command: ["sh", "-c", "echo 'resource groups profile rg active: set STARKEY_RG=rg and restart trino'"]
+    command: ["sh", "-c", "echo 'resource groups profile rg active: set CONSOLE_RG=rg and restart trino'"]
     restart: "no"

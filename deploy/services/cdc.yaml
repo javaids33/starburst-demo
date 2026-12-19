@@ -1,5 +1,5 @@
 # CDC profile "cdc" (OFF by default): Redpanda (Kafka API) + Kafka Connect with the Debezium Postgres connector.
-# Source: src-postgres (profile "sources", wal_level=logical). Enable with: scripts/sk.sh up --profile sources --profile cdc
+# Source: src-postgres (profile "sources", wal_level=logical). Enable with: scripts/tc.sh up --profile sources --profile cdc
 # Paths are relative to deploy/. Register a connector with: deploy/cdc/register-connector.sh
 #   redpanda  host Kafka 19092, in-network redpanda:9092
 #   connect   Kafka Connect REST on host 8083
@@ -40,7 +40,7 @@ services:
       redpanda: { condition: service_healthy }
     environment:
       BOOTSTRAP_SERVERS: redpanda:9092
-      GROUP_ID: starkey-connect
+      GROUP_ID: console-connect
       CONFIG_STORAGE_TOPIC: _connect_configs
       OFFSET_STORAGE_TOPIC: _connect_offsets
       STATUS_STORAGE_TOPIC: _connect_status
@@ -63,5 +63,5 @@ services:
 
 networks:
   shared:
-    name: starkey_default
+    name: trino-console_default
     external: true

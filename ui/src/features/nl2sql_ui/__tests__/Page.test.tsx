@@ -105,7 +105,7 @@ describe('nl2sql_ui Page', () => {
     expect(preview).toHaveTextContent('ALGERIA');
     const sent = bodyOf(fn, '/api/v1/query');
     expect(sent[0].sql).toBe(`SELECT * FROM (\n${SQL}\n) LIMIT 100`);
-    expect(sent[0].source).toBe('starkey-nl2sql_ui');
+    expect(sent[0].source).toBe('console-nl2sql_ui');
   });
 
   it('shows a provider banner on 503', async () => {

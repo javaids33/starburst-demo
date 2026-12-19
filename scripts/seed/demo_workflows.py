@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Idempotent demo workflow seeder (jobs, DAG, managed MVs, schedule, first runs).
 
-Creates everything over the control-plane HTTP API (X-Starkey-User: admin), matched by name.
+Creates everything over the control-plane HTTP API (X-Console-User: admin), matched by name.
 Existing objects are left alone, and first runs / first MV refreshes are only triggered when the
 object has never run, so a second invocation makes no changes.
 

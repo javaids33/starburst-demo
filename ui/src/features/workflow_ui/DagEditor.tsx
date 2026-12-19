@@ -32,7 +32,7 @@ import {
 } from './api';
 import { uniqueKey, wouldCycle } from './graph';
 
-const DRAG_TYPE = 'application/x-starkey-job';
+const DRAG_TYPE = 'application/x-console-job';
 
 function Palette({ jobs, disabled, onAdd }: { jobs: JobRow[]; disabled: boolean; onAdd: (j: JobRow) => void }) {
   const [q, setQ] = useState('');

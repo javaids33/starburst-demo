@@ -41,7 +41,7 @@ export async function previewZip(file: File, defaults: Defaults): Promise<Previe
   for (const [k, v] of Object.entries(defaults)) if (v) form.append(k, v);
   const headers: Record<string, string> = { Accept: 'application/json' };
   const user = getUser();
-  if (user) headers['X-Starkey-User'] = user;
+  if (user) headers['X-Console-User'] = user;
   const res = await fetch(`${BASE}${BASE_PATH}/preview`, { method: 'POST', headers, body: form });
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {

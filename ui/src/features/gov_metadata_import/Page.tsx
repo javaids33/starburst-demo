@@ -30,7 +30,7 @@ async function readJson<T>(res: Response): Promise<T> {
 function headers(): Record<string, string> {
   const h: Record<string, string> = { Accept: 'application/json' };
   const user = getUser();
-  if (user) h['X-Starkey-User'] = user;
+  if (user) h['X-Console-User'] = user;
   return h;
 }
 
@@ -47,7 +47,7 @@ async function downloadExport(format: ImportFormat): Promise<void> {
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement('a');
   a.href = url;
-  a.download = `starkey-tags.${format}`;
+  a.download = `console-tags.${format}`;
   a.click();
   URL.revokeObjectURL(url);
 }

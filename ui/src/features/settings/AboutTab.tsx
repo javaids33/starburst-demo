@@ -19,7 +19,7 @@ export function AboutTab() {
     <div style={{ display: 'grid', gap: 16 }}>
       <KeyValueList
         items={[
-          { label: 'Starkey API', value: a.versions.starkey_api },
+          { label: 'Trino Console API', value: a.versions.console_api },
           { label: 'Trino', value: a.versions.trino ?? 'unavailable' },
           { label: 'Environment', value: a.environment },
           { label: 'Auth mode', value: a.auth_mode },

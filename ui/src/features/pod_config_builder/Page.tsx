@@ -52,7 +52,7 @@ function ColumnChecklist({ draft, onChange }: { draft: TableDraft; onChange: (co
     queryKey: ['pod_config_builder', 'columns', draft.fqn],
     queryFn: async () => {
       const r = await runSql(childrenSql('column', [parsed!.catalog, parsed!.schema, parsed!.table]), {
-        source: 'starkey-ui',
+        source: 'console-ui',
         maxRows: 1000,
       });
       if (r.error) throw new Error(r.error.message);

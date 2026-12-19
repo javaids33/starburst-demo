@@ -8,10 +8,10 @@ import logging
 import httpx
 from fastapi import FastAPI, Request
 
-from starkey_api.core.loader import supervise
-from starkey_api.core.settings import DEV_SECRET_KEY, Settings
-from starkey_api.main import BodyLimitMiddleware
-from starkey_api.testing import FakeDb, app_client, make_ctx
+from console_api.core.loader import supervise
+from console_api.core.settings import DEV_SECRET_KEY, Settings
+from console_api.main import BodyLimitMiddleware
+from console_api.testing import FakeDb, app_client, make_ctx
 
 
 class FakeTrinoInfo:
@@ -24,7 +24,7 @@ class FakeTrinoInfo:
         if self.fail:
             raise ConnectionError("down")
         assert path == "/v1/info"
-        return {"nodeVersion": {"version": "484"}, "environment": "starkey_dev", "starting": False}
+        return {"nodeVersion": {"version": "484"}, "environment": "console_dev", "starting": False}
 
 
 async def test_health_ok_with_trino_version():
@@ -79,7 +79,7 @@ async def test_health_counts_failed_features(feature_pkg, simple_feature):
 
 
 async def test_crashing_worker_restarts_with_backoff(caplog):
-    caplog.set_level(logging.ERROR, logger="starkey.loader")
+    caplog.set_level(logging.ERROR, logger="console.loader")
     calls: list[float] = []
     loop = asyncio.get_running_loop()
 
@@ -167,12 +167,12 @@ async def test_body_limit_streaming_without_content_length():
 
 
 def test_settings_defaults_and_helpers(monkeypatch):
-    monkeypatch.setenv("STARKEY_ADMINS", "a, b")
-    monkeypatch.setenv("STARKEY_DISABLED_FEATURES", "x,y")
+    monkeypatch.setenv("CONSOLE_ADMINS", "a, b")
+    monkeypatch.setenv("CONSOLE_DISABLED_FEATURES", "x,y")
     s = Settings()
     assert s.admins_list == ["a", "b"] and s.disabled_features_list == ["x", "y"]
-    assert s.env_map_dict == {"starkey_dev": "dev", "starkey_prod": "prod"}
-    assert s.internal_sources_list == ["starkey-internal", "starkey-healthcheck"]
+    assert s.env_map_dict == {"console_dev": "dev", "console_prod": "prod"}
+    assert s.internal_sources_list == ["console-internal", "console-healthcheck"]
     assert s.trino_url == "http://trino:8080" and s.auth_mode == "header"
     assert s.secret_key == DEV_SECRET_KEY and s.uses_dev_secret
     f = s.fernet()
@@ -180,10 +180,10 @@ def test_settings_defaults_and_helpers(monkeypatch):
 
 
 def test_get_settings_warns_on_dev_secret(caplog):
-    from starkey_api.core.settings import get_settings
+    from console_api.core.settings import get_settings
 
     get_settings.cache_clear()
-    caplog.set_level(logging.WARNING, logger="starkey.settings")
+    caplog.set_level(logging.WARNING, logger="console.settings")
     try:
         get_settings()
     finally:
@@ -216,7 +216,7 @@ def test_make_ctx_settings_overrides():
 
 
 def test_main_app_imports_without_siblings():
-    from starkey_api import main
+    from console_api import main
 
     paths = set(main.app.openapi()["paths"])
     assert "/api/v1/health" in paths and "/api/v1/features" in paths and "/api/v1/settings/public" in paths

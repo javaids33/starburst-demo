@@ -2,9 +2,9 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from starkey_api.core import query_api
-from starkey_api.core.trino import TrinoError
-from starkey_api.testing.trino import FakeTrino
+from console_api.core import query_api
+from console_api.core.trino import TrinoError
+from console_api.testing.trino import FakeTrino
 
 
 @pytest.fixture
@@ -23,11 +23,11 @@ async def client(fake):
 
 async def test_select_one(client, fake):
     fake.when(r"select 1", ["a"], [[1]])
-    r = await client.post("/api/v1/query", json={"sql": "SELECT 1 a"}, headers={"X-Starkey-User": "ann"})
+    r = await client.post("/api/v1/query", json={"sql": "SELECT 1 a"}, headers={"X-Console-User": "ann"})
     j = r.json()
     assert r.status_code == 200 and j["rows"] == [[1]] and j["error"] is None
     assert j["columns"] == [{"name": "a", "type": "varchar"}]
-    assert fake.calls[0]["user"] == "ann" and fake.calls[0]["source"] == "starkey-ui"
+    assert fake.calls[0]["user"] == "ann" and fake.calls[0]["source"] == "console-ui"
 
 
 async def test_paging_and_cancel(client, fake):

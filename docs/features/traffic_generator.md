@@ -36,7 +36,7 @@ Ops: `refresh-marts` (on a timer re-CTAS `<mart>__v1` or INSERT into marts so fr
 
 ## --backfill 30d
 POSTs synthetic created+completed pairs to http://localhost:8700/api/v1/events/trino. Event builder is a VENDORED copy of
-api_events' make_trino_event in scripts/traffic/events.py (header comment names the source; host scripts cannot import starkey_api).
+api_events' make_trino_event in scripts/traffic/events.py (header comment names the source; host scripts cannot import console_api).
 Only fqns from deploy/seed/graph/registry.json and seeded schemas. Diurnal pattern; daily recurring fingerprints;
 writes with growing snapshot ids; one scenario per anomaly cause (queued spike, alternate json_plan/plan_hash, input
 totalRecords +40%, slow operator in operator_summaries, planning spike) and a 4x slow fingerprint with >= 20 normal runs.

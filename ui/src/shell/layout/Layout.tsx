@@ -9,7 +9,7 @@ import type { FeatureModule, PublicSettings } from '../types';
 import { useTheme } from './theme';
 import { CommandPalette } from './CommandPalette';
 
-const COLLAPSE_KEY = 'starkey.sidebar.collapsed';
+const COLLAPSE_KEY = 'console.sidebar.collapsed';
 
 function icon(m: FeatureModule): ReactNode {
   return typeof m.icon === 'string' ? <span aria-hidden>{m.icon}</span> : m.icon;
@@ -135,7 +135,7 @@ export function Layout({ modules }: { modules: FeatureModule[] }) {
           {'\u2630'}
         </button>
         <Link to="/" className="sk-logo">
-          <span className="sk-logo-mark">{'\u2726'}</span>Starkey
+          <span className="sk-logo-mark">{'\u2726'}</span>Trino Console
         </Link>
         <div className="sk-spacer" />
         {getTopbarItems().map((i) => (

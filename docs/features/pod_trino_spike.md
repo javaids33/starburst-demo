@@ -26,10 +26,10 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 
 ## Goal
 Retire the sidecar's biggest risk (OSS engine support) before pod features are built. Work in sidecar/ (git subtree;
-never push -- the orchestrator runs `scripts/sk.sh sidecar-sync push` once per wave).
+never push -- the orchestrator runs `scripts/tc.sh sidecar-sync push` once per wave).
 
 ## Task
-Run the full dlsidecar (src/dlsidecar/main.py) in Docker on network starkey_default against http://trino:8080 (no JWT on dev):
+Run the full dlsidecar (src/dlsidecar/main.py) in Docker on network trino-console_default against http://trino:8080 (no JWT on dev):
 X-Trino-User, X-Trino-Source 'dlsidecar', Client-Tags ['dlsidecar', tenant]. Confirm path B (/*+ ENGINE(starburst) */ hint)
 and path D (heavy-scan routing) return results for iceberg.demo.t; large results page correctly. Fix auth-header,
 session-property and paging differences in owned files only. tests/test_trino_live.py marked integration.

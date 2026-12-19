@@ -16,26 +16,26 @@
 
 - `api/pyproject.toml`
 - `api/Dockerfile`
-- `api/starkey_api/__init__.py`
-- `api/starkey_api/main.py`
-- `api/starkey_api/core/__init__.py`
-- `api/starkey_api/core/settings.py`
-- `api/starkey_api/core/db.py`
-- `api/starkey_api/core/migrations.py`
-- `api/starkey_api/core/migrations/000_core.sql`
-- `api/starkey_api/core/feature.py`
-- `api/starkey_api/core/loader.py`
-- `api/starkey_api/core/context.py`
-- `api/starkey_api/core/deps.py`
-- `api/starkey_api/core/bus.py`
-- `api/starkey_api/core/registry.py`
-- `api/starkey_api/core/bundles.py`
-- `api/starkey_api/core/runs.py`
-- `api/starkey_api/core/core_api.py`
-- `api/starkey_api/testing/__init__.py`
-- `api/starkey_api/testing/db.py`
-- `api/starkey_api/testing/pytest_plugin.py`
-- `api/starkey_api/features/__init__.py`
+- `api/console_api/__init__.py`
+- `api/console_api/main.py`
+- `api/console_api/core/__init__.py`
+- `api/console_api/core/settings.py`
+- `api/console_api/core/db.py`
+- `api/console_api/core/migrations.py`
+- `api/console_api/core/migrations/000_core.sql`
+- `api/console_api/core/feature.py`
+- `api/console_api/core/loader.py`
+- `api/console_api/core/context.py`
+- `api/console_api/core/deps.py`
+- `api/console_api/core/bus.py`
+- `api/console_api/core/registry.py`
+- `api/console_api/core/bundles.py`
+- `api/console_api/core/runs.py`
+- `api/console_api/core/core_api.py`
+- `api/console_api/testing/__init__.py`
+- `api/console_api/testing/db.py`
+- `api/console_api/testing/pytest_plugin.py`
+- `api/console_api/features/__init__.py`
 - `api/tests/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
@@ -53,37 +53,37 @@ Python 3.12-slim, uvicorn **single process** (workers=1; required by the complet
 pyproject dependency SUPERSET (features never edit pyproject/locks): fastapi, uvicorn[standard], httpx,
 psycopg[binary,pool]>=3.2, pydantic-settings, sqlglot, croniter, cryptography, pyyaml, aiosmtplib, boto3,
 python-multipart, tzdata. Dev: pytest, pytest-asyncio (asyncio_mode=auto), ruff.
-pytest testpaths: tests, tests_trino, tests_events, starkey_api/features (feature tests live in features/<id>/tests/).
-Dockerfile installs the package, then `pip install -r` every `starkey_api/features/*/requirements.txt` (glob, may be none).
+pytest testpaths: tests, tests_trino, tests_events, console_api/features (feature tests live in features/<id>/tests/).
+Dockerfile installs the package, then `pip install -r` every `console_api/features/*/requirements.txt` (glob, may be none).
 Do NOT edit deploy/compose.yaml (infra_ops owns it); service `api` already exists there.
 
 ## core/settings.py
-`Settings` (env prefix STARKEY_), `get_settings()` cached:
-database_url; trino_host='trino'; trino_port=8080; trino_user='starkey'; public_trino_url='http://localhost:8080';
-env='dev'; env_map='starkey_dev=dev,starkey_prod=prod' (Trino node.environment -> Starkey env); admins='admin';
+`Settings` (env prefix CONSOLE_), `get_settings()` cached:
+database_url; trino_host='trino'; trino_port=8080; trino_user='console'; public_trino_url='http://localhost:8080';
+env='dev'; env_map='console_dev=dev,console_prod=prod' (Trino node.environment -> Trino Console env); admins='admin';
 auth_mode='header' (header|session); event_retention_days=30; store_plans=True; store_plans_min_wall_s=0.0;
-ingest_drop_sources='starkey-healthcheck'; internal_sources='starkey-internal,starkey-healthcheck';
+ingest_drop_sources='console-healthcheck'; internal_sources='console-internal,console-healthcheck';
 secret_key (Fernet; documented dev default, log a warning when used); trino_reader_password='trino_reader';
 smtp_host='mailpit'; smtp_port=1025; webhook_allowlist='' (host globs; empty = allow all in dev); disabled_features=''.
 
 ## core/db.py
-`Db` over psycopg_pool.AsyncConnectionPool, dict_row, every connection runs `SET search_path = starkey, public`.
+`Db` over psycopg_pool.AsyncConnectionPool, dict_row, every connection runs `SET search_path = console, public`.
 Methods fetch(sql,*args)->list[dict], fetchrow, fetchval, execute->rowcount, executemany;
 `async with db.transaction() as conn` exposes the same methods. Placeholders %s; wrap dict/list with Jsonb.
 
 ## Schemas and the Trino-facing boundary
-000_core.sql creates schemas `starkey` (all feature tables) and `starkey_public` (ONLY views meant for Trino users),
+000_core.sql creates schemas `console` (all feature tables) and `console_public` (ONLY views meant for Trino users),
 plus `core_schema_migrations`. At startup (before migrations) `ensure_trino_reader()` creates/updates role
-`trino_reader` LOGIN PASSWORD settings.trino_reader_password, `GRANT USAGE ON SCHEMA starkey_public`,
-`ALTER DEFAULT PRIVILEGES IN SCHEMA starkey_public GRANT SELECT ON TABLES TO trino_reader`. Nothing in `starkey`
+`trino_reader` LOGIN PASSWORD settings.trino_reader_password, `GRANT USAGE ON SCHEMA console_public`,
+`ALTER DEFAULT PRIVILEGES IN SCHEMA console_public GRANT SELECT ON TABLES TO trino_reader`. Nothing in `console`
 is granted. infra_ops re-points the Trino `postgres` catalog at trino_reader, so
-`SELECT * FROM postgres.starkey.catalogs_admin_secrets` fails while `postgres.starkey_public.starkey_freshness` works.
+`SELECT * FROM postgres.console.catalogs_admin_secrets` fails while `postgres.console_public.console_freshness` works.
 
 ## core/migrations.py
 Table core_schema_migrations(feature_id, filename, checksum, applied_at, PK(feature_id, filename)).
 Core files `core/migrations/NNN_*.sql` run first (000 is yours; 010+ belong to api_events), then each feature's
 `migrations_dir/NNN_*.sql` in loader topo order. One transaction per file under
-`pg_advisory_xact_lock(hashtext('starkey_migrations'))`. Checksum mismatch on an applied file marks the feature failed
+`pg_advisory_xact_lock(hashtext('console_migrations'))`. Checksum mismatch on an applied file marks the feature failed
 (for core: abort startup).
 
 ## core/feature.py
@@ -92,7 +92,7 @@ id == directory name, ^[a-z][a-z0-9_]*$. workers/on_startup are `async fn(ctx)`.
 `optional` = soft ordering hints.
 
 ## core/loader.py
-1. Discover `starkey_api.features.*` with pkgutil, import, read FEATURE; skip STARKEY_DISABLED_FEATURES.
+1. Discover `console_api.features.*` with pkgutil, import, read FEATURE; skip CONSOLE_DISABLED_FEATURES.
 2. Topologically sort by requires+optional (stable, alphabetical tiebreak). `requires` cycles: every member failed; `optional` edges that would close a cycle are dropped.
    A feature whose `requires` entry is missing/failed/disabled is failed with error `missing dependency: <id>`.
 3. In order: migrations, `include_router(prefix=/api/v1/<id>)`, on_startup(ctx), start workers as supervised tasks
@@ -105,7 +105,7 @@ id == directory name, ^[a-z][a-z0-9_]*$. workers/on_startup are `async fn(ctx)`.
 
 ## core/context.py, core/deps.py
 `Ctx(db, trino, settings, bus, registry, log)`; trino comes from api_trino `get_trino()` (lazy import).
-deps: `get_ctx(request)`; `current_user(request)`: auth_mode=header -> header X-Starkey-User or 'anonymous';
+deps: `get_ctx(request)`; `current_user(request)`: auth_mode=header -> header X-Console-User or 'anonymous';
 auth_mode=session -> `registry.get('authn','session')(request)` returns user or raises 401 (the `auth` feature provides it);
 `is_admin(user)` (settings.admins, or authn roles when present); `require_admin` (403);
 `effective_run_as(user, requested)` returns requested only for admins, else user.
@@ -139,7 +139,7 @@ ApplyResult(status: ok|failed|skipped, message, sql). Protocol BundleProvider: i
 export(ctx, selection) -> list[BundleFile] (paths prefixed '<id>/'), plan(ctx, files: dict) -> list[PlanItem],
 apply(ctx, item) -> ApplyResult.
 Provider rules: reference other objects by NAME, never surrogate ids; skip generated objects (their owner regenerates them);
-strip every `[starkey:...]` comment tail; never export secrets (emit `{"$secret_ref": "<scope>.<key>"}` and list it in
+strip every `[console:...]` comment tail; never export secrets (emit `{"$secret_ref": "<scope>.<key>"}` and list it in
 needs_secrets); deterministic (sorted keys, LF, indent 2).
 Provider order: catalogs 10, teams 15, workflow_rbac 16, schemas 20, ddl 30, comments 35, jobs 40, managed_mv 45,
 dags 50, schedules 55, business_logic 60, quality_checks 65, freshness_sla 66, gov_tags_export 70, notify 80.
@@ -148,8 +148,8 @@ dags 50, schedules 55, business_logic 60, quality_checks 65, freshness_sla 66, g
 - GET /api/v1/health {status: ok|degraded, db, trino, trino_version, env, auth_mode, features: {ok, failed}}; 503 only when the DB is down.
 - GET /api/v1/features [{id, title, status: ok|failed|disabled, error, requires}] (the UI feature-detects with this).
 - GET /api/v1/settings/public {env, public_trino_url, trino_version, auth_mode}.
-main.py: app, core_api router, then try-import `starkey_api.core.query_api.router` (api_trino) and
-`starkey_api.core.events.router` + `WORKERS` (api_events); supervise every core WORKERS entry; then loader.
+main.py: app, core_api router, then try-import `console_api.core.query_api.router` (api_trino) and
+`console_api.core.events.router` + `WORKERS` (api_events); supervise every core WORKERS entry; then loader.
 Request body limit for /api/v1/events/trino: 32MB.
 
 ## Registry index (FROZEN names; verify.sh checks every registered name appears here)
@@ -190,8 +190,8 @@ Request body limit for /api/v1/events/trino: 32MB.
 | bundle_provider | <provider id> | plan(files)/apply/export per core/bundles.py; ids and order in core/bundles.PROVIDER_ORDER |
 
 ## Test kit (your part)
-`starkey_api.testing`: `__init__` re-exports (try-import siblings' FakeTrino and make_trino_event);
-`db.py`: FakeDb.when(regex, rows) records `.executed`; `pg_db` fixture (STARKEY_TEST_DATABASE_URL; throwaway schema
+`console_api.testing`: `__init__` re-exports (try-import siblings' FakeTrino and make_trino_event);
+`db.py`: FakeDb.when(regex, rows) records `.executed`; `pg_db` fixture (CONSOLE_TEST_DATABASE_URL; throwaway schema
 `test_<task>_<rand>` used as search_path; runs core + named feature migrations; skips when unset); `make_ctx(**overrides)`;
 `app_client(feature_ids, **fakes)` httpx.AsyncClient over ASGITransport; `assert_run_finished_once(bus, run_id)`.
 `pytest_plugin.py`: registers marker `integration`, auto-skips when :8700 is down.
@@ -202,7 +202,7 @@ Request body limit for /api/v1/events/trino: 32MB.
 - [ ] A feature raising on import is failed, others load; a feature with `requires=['missing']` is failed 'missing dependency'.
 - [ ] Topo order: B(requires A) migrates and starts after A even though B sorts first alphabetically.
 - [ ] GET /api/v1/x and /api/v1/x/ both 200 for a dummy root route (no 307).
-- [ ] trino_reader can read a starkey_public view and is denied on a starkey table (pg test).
+- [ ] trino_reader can read a console_public view and is denied on a console table (pg test).
 - [ ] A crashing worker restarts with backoff. Bus drops (not blocks) when a queue is full.
 - [ ] ruff clean; pytest -m 'not integration' passes.
 

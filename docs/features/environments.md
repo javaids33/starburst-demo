@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/environments/`
+- `api/console_api/features/environments/`
 - `ui/src/features/environments/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
@@ -30,7 +30,7 @@ Service 'environments': trino_url(name), api_url(name), list().
 CRUD /envs (plaintext token fields 422; invalid kind 422); POST /envs/{name}/ping -> {ok, version, features} (ok=false when unreachable, never 500); GET /current.
 
 ## UI (section Admin, path 'admin/environments')
-Cards with ping chip. registerTopbarItem env switcher storing localStorage 'starkey.env' (shell trino.ts already sends it).
+Cards with ping chip. registerTopbarItem env switcher storing localStorage 'console.env' (shell trino.ts already sends it).
 
 ## Acceptance
 - [ ] CRUD; ping up/down; local env seeded; switching env makes editor queries carry env.

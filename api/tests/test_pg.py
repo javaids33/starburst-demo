@@ -1,6 +1,6 @@
-"""Postgres-backed tests (need STARKEY_TEST_DATABASE_URL; skipped otherwise).
+"""Postgres-backed tests (need CONSOLE_TEST_DATABASE_URL; skipped otherwise).
 
-STARKEY_TEST_DATABASE_URL=postgresql://starkey:starkey@localhost:5433/starkey STARKEY_TEST_TASK=api_core pytest
+CONSOLE_TEST_DATABASE_URL=postgresql://console:console@localhost:5433/console CONSOLE_TEST_TASK=api_core pytest
 """
 
 from __future__ import annotations
@@ -15,15 +15,15 @@ import pytest
 from psycopg import errors
 from psycopg.conninfo import make_conninfo
 
-from starkey_api.core import migrations
-from starkey_api.core.db import Db, Jsonb
-from starkey_api.core.settings import Settings
-from starkey_api.main import create_app
-from starkey_api.testing import make_ctx, temp_db
-from starkey_api.testing.db import drop_schemas
+from console_api.core import migrations
+from console_api.core.db import Db, Jsonb
+from console_api.core.settings import Settings
+from console_api.main import create_app
+from console_api.testing import make_ctx, temp_db
+from console_api.testing.db import drop_schemas
 
-URL = os.environ.get("STARKEY_TEST_DATABASE_URL")
-pytestmark = pytest.mark.skipif(not URL, reason="STARKEY_TEST_DATABASE_URL not set")
+URL = os.environ.get("CONSOLE_TEST_DATABASE_URL")
+pytestmark = pytest.mark.skipif(not URL, reason="CONSOLE_TEST_DATABASE_URL not set")
 
 
 async def _boot(pkg: str, db: Db):
@@ -165,17 +165,17 @@ async def test_trino_reader_sees_public_views_only():
             await db.execute("CREATE TABLE catalogs_admin_secrets (k text, v text)")
             await db.execute("INSERT INTO catalogs_admin_secrets VALUES ('pw', 'hunter2')")
             await db.execute(
-                f"CREATE VIEW {db.public_schema}.starkey_freshness AS SELECT 'iceberg.demo.t'::text AS fqn, 1 AS n"
+                f"CREATE VIEW {db.public_schema}.console_freshness AS SELECT 'iceberg.demo.t'::text AS fqn, 1 AS n"
             )
             await db.execute(
-                f"CREATE VIEW {db.public_schema}.starkey_leak AS SELECT k FROM {db.schema}.catalogs_admin_secrets"
+                f"CREATE VIEW {db.public_schema}.console_leak AS SELECT k FROM {db.schema}.catalogs_admin_secrets"
             )
             reader_url = make_conninfo(URL, user=role, password=password)
             async with await psycopg.AsyncConnection.connect(reader_url, autocommit=True) as conn:
-                cur = await conn.execute(f"SELECT fqn, n FROM {db.public_schema}.starkey_freshness")
+                cur = await conn.execute(f"SELECT fqn, n FROM {db.public_schema}.console_freshness")
                 assert await cur.fetchall() == [("iceberg.demo.t", 1)]
                 # a public view over a feature table runs with the owner's rights (that's the publishing model)
-                cur = await conn.execute(f"SELECT k FROM {db.public_schema}.starkey_leak")
+                cur = await conn.execute(f"SELECT k FROM {db.public_schema}.console_leak")
                 assert await cur.fetchall() == [("pw",)]
                 with pytest.raises(errors.InsufficientPrivilege):
                     await conn.execute(f"SELECT * FROM {db.schema}.catalogs_admin_secrets")
@@ -202,7 +202,7 @@ async def test_real_startup_path_against_postgres(feature_pkg):
         migrations={
             "hello": {
                 "001_init.sql": "CREATE TABLE hello_t (id int);\n"
-                "CREATE VIEW starkey_public.starkey_hello AS SELECT 1 AS one;\n"
+                "CREATE VIEW console_public.console_hello AS SELECT 1 AS one;\n"
             }
         },
     )
@@ -215,7 +215,7 @@ async def test_real_startup_path_against_postgres(feature_pkg):
                 h = (await c.get("/api/v1/health")).json()
                 assert h["db"] == "ok" and h["features"] == {"ok": 1, "failed": 0}
                 assert (await c.get("/api/v1/hello/")).json() == {"hi": 1}
-            assert await ctx.db.fetchval(f"SELECT one FROM {schema}_public.starkey_hello") == 1
+            assert await ctx.db.fetchval(f"SELECT one FROM {schema}_public.console_hello") == 1
             assert await ctx.db.fetchval("SELECT to_regclass('hello_t')::text") == "hello_t"
     finally:
         await drop_schemas(URL, f"{schema}_public", schema)

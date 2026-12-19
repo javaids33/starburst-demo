@@ -14,7 +14,7 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `api/starkey_api/features/repl_jobs/`
+- `api/console_api/features/repl_jobs/`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,
 canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feature detection, tests, worktrees). Shared contracts are frozen in
@@ -29,7 +29,7 @@ pg advisory lock per job. First run: CREATE TABLE target WITH (format_version=2)
 incremental: new_wm = max(cursor) of the stage read first; MERGE INTO target t USING (SELECT * FROM src WHERE cursor > wm - lookback AND cursor <= new_wm) s
 ON pk equality WHEN MATCHED THEN UPDATE SET all WHEN NOT MATCHED THEN INSERT; save new_wm only after MERGE success (MERGE from JDBC source per docs/trino-verified.md).
 full: CTAS <target>__staging, DELETE FROM target, INSERT ... SELECT, DROP staging (non-atomic; documented).
-Before each run, repl_schema_drift.check(job_id) when present; 'paused' stops. Source 'starkey-repl_jobs', tags job/run; rows_written from query_events.
+Before each run, repl_schema_drift.check(job_id) when present; 'paused' stops. Source 'console-repl_jobs', tags job/run; rows_written from query_events.
 schedule_target 'repl' -> run_id; every run calls core.runs.finish(target_type='repl', outputs=[target fqn]) (incidents opens run_failed from it).
 ## API (/api/v1/repl_jobs)
 CRUD /jobs; POST /jobs/{id}/run; GET /jobs/{id}/runs; POST /jobs/{id}/reset-watermark (admin); POST /jobs/{id}/pause|resume.

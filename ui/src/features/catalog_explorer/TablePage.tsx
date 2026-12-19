@@ -138,7 +138,7 @@ function Columns({ t, d }: { t: Ref; d: TableDetail }) {
 function ResultTable({ sql, name, maxRows }: { sql: string; name: string; maxRows?: number }) {
   const q = useQuery({
     queryKey: ['ce', 'sql', sql],
-    queryFn: () => runSql(sql, { maxRows, source: 'starkey-catalog_explorer' }),
+    queryFn: () => runSql(sql, { maxRows, source: 'console-catalog_explorer' }),
     retry: false,
   });
   if (q.isLoading) return <Spinner label="Running query" />;

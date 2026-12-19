@@ -1,4 +1,4 @@
-# infra_ops: Compose hardening, Trino conf.d entrypoint, postgres reader catalog, sk.sh, verify.sh, alert sinks, sidecar sync
+# infra_ops: Compose hardening, Trino conf.d entrypoint, postgres reader catalog, tc.sh, verify.sh, alert sinks, sidecar sync
 
 | Field | Value |
 | --- | --- |
@@ -18,7 +18,7 @@
 - `deploy/trino/etc/`
 - `deploy/trino/catalog-seed/`
 - `deploy/trino/bin/`
-- `scripts/sk.sh`
+- `scripts/tc.sh`
 - `scripts/verify.sh`
 - `scripts/fix-postgres-catalog.sh`
 - `deploy/services/alert-sink.yaml`
@@ -34,12 +34,12 @@ Sole owner of deploy/compose.yaml and deploy/trino/** (others extend via their o
 Wave-0 acceptance is static (bash -n, compose config, sink tests); the full verify.sh run happens at the wave-0 gate.
 
 ## compose.yaml (minimal, additive)
-- trino healthcheck: `trino --server localhost:8080 --user starkey-health --source starkey-healthcheck --execute 'SELECT 1'`
-  (today it emits a trino-cli SELECT 1 every 5s into telemetry; api_events drops starkey-healthcheck).
+- trino healthcheck: `trino --server localhost:8080 --user console-health --source console-healthcheck --execute 'SELECT 1'`
+  (today it emits a trino-cli SELECT 1 every 5s into telemetry; api_events drops console-healthcheck).
 - ui depends_on api service_healthy. Do NOT make trino depend on api (cycle); Trino events are lost while api is down
   (api_events reaper marks orphans UNKNOWN).
 - Header comment: memory budget table (below).
-- Trino conf.d: mount deploy/trino/etc as /etc/trino/base (ro), `entrypoint: /etc/trino/bin/starkey-entrypoint.sh`.
+- Trino conf.d: mount deploy/trino/etc as /etc/trino/base (ro), `entrypoint: /etc/trino/bin/console-entrypoint.sh`.
   The script writes /etc/trino/config.properties = base/config.properties + every /etc/trino/conf.d/*.properties,
   and sets `event-listener.config-files` to base/http-event-listener.properties plus every /etc/trino/listeners/*.properties,
   then execs /usr/lib/trino/bin/run-trino. Optional features add files by mounting into conf.d/ or listeners/ from
@@ -48,19 +48,19 @@ Wave-0 acceptance is static (bash -n, compose config, sink tests); the full veri
 ## Postgres reader catalog
 catalog-seed/postgres.properties uses connection-user=trino_reader (role created by api_core).
 scripts/fix-postgres-catalog.sh (idempotent): after api is healthy, `DROP CATALOG IF EXISTS postgres` +
-`CREATE CATALOG postgres USING postgresql WITH (connection-url 'jdbc:postgresql://postgres:5432/starkey', connection-user 'trino_reader', connection-password ...)`
-for existing volumes. Acceptance: `SELECT * FROM postgres.starkey.core_schema_migrations` fails, starkey_public readable.
+`CREATE CATALOG postgres USING postgresql WITH (connection-url 'jdbc:postgresql://postgres:5432/console', connection-user 'trino_reader', connection-password ...)`
+for existing volumes. Acceptance: `SELECT * FROM postgres.console.core_schema_migrations` fails, console_public readable.
 
 ## deploy/services/alert-sink.yaml (no profile: always on, notify depends on it)
 mailpit (axllent/mailpit pinned tag; SMTP 1025, UI 8025). webhook-sink: tiny FastAPI app in deploy/alert-sink/
 (POST /hook/{channel} keeps last 500 in memory + jsonl on a volume; GET /messages?channel=; DELETE /messages), port 8099.
 All paths in service files are relative to deploy/ (compose resolves -f paths against the first file's dir).
 
-## scripts/sk.sh
+## scripts/tc.sh
 Keep existing commands. Add: status (health per service); seed [--demo] (wait for Trino /v1/info AND api health,
 run scripts/seed/*.py in order, then POST /api/v1/lineage/rescan when installed; --demo runs scripts/seed/demo_config.py
 when present); verify (scripts/verify.sh "$@"); sidecar-sync pull|push (`git subtree pull|push --prefix=sidecar
-"${SK_SIDECAR_REMOTE:-../starkey}" main`; push only by the orchestrator, once per wave); trino (CLI); psql;
+"${TC_SIDECAR_REMOTE:-../starkey}" main`; push only by the orchestrator, once per wave); trino (CLI); psql;
 up --profile X (passes profiles; warn when more than 2 optional profiles are enabled).
 Lint (part of verify): reject `../` paths in deploy/services/*.yaml other than ../api and ../ui builds.
 
@@ -69,7 +69,7 @@ bash, set -e, MSYS_NO_PATHCONV=1. Steps with PASS/FAIL lines: 1 compose ps core 
 /api/v1/features none failed; 3 api: ruff check, pytest -q -m 'not integration'; 4 ui: npm ci (if needed), typecheck,
 lint, test, build; 5 trino select 1; 6 contract lint: each api feature dir has __init__.py with FEATURE and tests/,
 router.py unless FEATURE.router is None; each ui feature dir has index.tsx; migration tables/views start with the
-feature id or live in starkey_public; every registry.register name appears in docs/features/api_core.md 'Registry index';
+feature id or live in console_public; every registry.register name appears in docs/features/api_core.md 'Registry index';
 admin-section features import require_admin; 7 (--integration) python scripts/smoke.py and pytest -m integration.
 --json output; exit non-zero on any failure.
 
@@ -93,12 +93,12 @@ Profiles: prod +2G, ai (ollama 7B) +6G, sources +0.8G, cdc +1.5G, marquez +1G, o
 
 ## Findings / implementation notes (infra_ops)
 
-- The Trino 484 image has no `run-trino`, `grep` or `sed`; the entrypoint is pure sh and execs `/usr/lib/trino/bin/launcher run --etc-dir /etc/trino`. Compose uses `entrypoint: ["sh", "/etc/trino/bin/starkey-entrypoint.sh"]`. `*.sh` is pinned to LF (deploy/trino/bin/.gitattributes).
+- The Trino 484 image has no `run-trino`, `grep` or `sed`; the entrypoint is pure sh and execs `/usr/lib/trino/bin/launcher run --etc-dir /etc/trino`. Compose uses `entrypoint: ["sh", "/etc/trino/bin/console-entrypoint.sh"]`. `*.sh` is pinned to LF (deploy/trino/bin/.gitattributes).
 - Contract lint (verify step 6) is embedded in scripts/verify.sh (no separate file, to stay within owned paths).
 - Alert sink unit tests: `cd deploy/alert-sink && python -m pytest -q test_app.py` (needs fastapi, httpx).
-- `scripts/sk.sh lint` rejects `../` in deploy/services/*.yaml except `../api` and `../ui`; `up` runs it.
+- `scripts/tc.sh lint` rejects `../` in deploy/services/*.yaml except `../api` and `../ui`; `up` runs it.
 
 ### Sidecar subtree workflow
 `sidecar/` is a git subtree of the starkey repo. Agents never push or pull it. The orchestrator syncs once per wave:
-`scripts/sk.sh sidecar-sync pull` (merge upstream into sidecar/) and `scripts/sk.sh sidecar-sync push` (publish sidecar/ changes), which run
-`git subtree pull|push --prefix=sidecar "${SK_SIDECAR_REMOTE:-../starkey}" main`. Pull before push; resolve conflicts on the orchestrator branch.
+`scripts/tc.sh sidecar-sync pull` (merge upstream into sidecar/) and `scripts/tc.sh sidecar-sync push` (publish sidecar/ changes), which run
+`git subtree pull|push --prefix=sidecar "${TC_SIDECAR_REMOTE:-../starkey}" main`. Pull before push; resolve conflicts on the orchestrator branch.

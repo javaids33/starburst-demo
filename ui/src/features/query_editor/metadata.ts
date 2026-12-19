@@ -4,7 +4,7 @@ import { runSql } from '../../shell/trino';
 const TTL = 60_000;
 const cache = new Map<string, { at: number; value: Promise<string[]> }>();
 
-const SRC = { source: 'starkey-internal', clientTags: ['starkey', 'feature:query_editor'], maxRows: 5000 };
+const SRC = { source: 'console-internal', clientTags: ['console', 'feature:query_editor'], maxRows: 5000 };
 const ident = (s: string) => `"${s.replace(/"/g, '""')}"`;
 const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
