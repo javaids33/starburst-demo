@@ -116,6 +116,12 @@ services:
       CONSOLE_TRINO_PORT: "8080"
       CONSOLE_S3_ENDPOINT: http://minio:9000
       CONSOLE_ICEBERG_REST_URI: http://iceberg-rest:8181
+      # Keep 200 days of query_events so the shared-catalog 90-day usage history (and the 125-175 day dead tail) survives the hourly purge.
+      CONSOLE_EVENT_RETENTION_DAYS: "200"
+      # catalog_as_code: the catalog git repo lives on a named volume so history survives container re-creation.
+      CONSOLE_CATALOG_GIT_DIR: /data/catalog-git
+    volumes:
+      - catalog-git:/data
     ports: ["8700:8700"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8700/api/v1/health').status==200 else 1)"]
@@ -132,3 +138,4 @@ volumes:
   iceberg-catalog:
   pg-data:
   trino-catalog:
+  catalog-git:

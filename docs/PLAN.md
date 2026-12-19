@@ -285,6 +285,34 @@ Air-gap bundle tooling and log-based CDC replication.
 | [bundle_tools](features/bundle_tools.md) | Air-gap CLI (verify/inspect/import) and git-friendly unpack/pack/diff | haiku | M | 3 | bundle_export, bundle_import_api, ui_shell, ui_components | done |
 | [repl_cdc](features/repl_cdc.md) | Log-based CDC replication worker (Kafka topic -> Iceberg MERGE, offsets after commit) | opus | L | 3 | repl_jobs, repl_cdc_infra | done |
 
+## Wave 6: shared catalog toolkit
+
+Persona: one platform engineer runs a single Trino instance with a shared, common catalog of ETL'd data used by many
+client teams (1000+ tables, dbt models, managed MVs, direct-connection federation, many client tools). They need to see
+what is trustworthy, what is hot or dead, what changes are coming, and keep the catalog under version control.
+
+| Task | Title | Model | Effort | Impact | Depends on | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| [shared_catalog](features/shared_catalog.md) | Seeder: 24 schemas / 1011 objects, 10 cron MVs, dbt project + DAG, governance metadata, 90-day usage from 41 users and 16 tools (`scripts/seed/shared_catalog.py`, `demo_teams.py`, `releases.py`, manual `cleanup_test_data.py`) | sonnet | L | 5 | managed_mv_api, import_dbt, gov_tags, teams, chargeback_api | done |
+| [catalog_as_code](features/catalog_as_code.md) | Catalog exported as deterministic JSON into a git repo: history, diff (incl. live), drift banner, zip download | sonnet | M | 5 | catalog_explorer_api, managed_mv_api, gov_tags | done |
+| [releases](features/releases.md) | Planned releases: DDL / catalog-JSON change sets with plan, impact, owners, risk, approval, schedule (Calendar) and rollback | sonnet | L | 5 | schedules, sql_lint, impact_analysis, catalog_as_code | done |
+| [mv_trust](features/mv_trust.md) | MV trust verdict with next refresh, proven cron refreshes, MV chips on the Calendar | sonnet | M | 5 | managed_mv_api, schedules, calendar | done |
+| [dataset_heat](features/dataset_heat.md) | Hot/warm/cool/cold/dormant rating per object, traffic, cleanup candidates after N days with safety blockers | sonnet | M | 5 | api_events, usage, lineage, managed_mv | done |
+| [usage_insights](features/usage_insights.md) | RBAC- and k-anonymity-safe IntelliSense from other users' usage (joins, filters, columns, tools) in the editor and on table pages | sonnet | M | 5 | api_events, teams, workflow_rbac, query_editor | done |
+| [platform_metrics](features/platform_metrics.md) | Platform metrics dashboard: query plane, capacity plane, governance and platform, cross-plane | sonnet | L | 5 | api_events, cluster_overview, dataset_heat, teams | done |
+| [catalog_explorer_api](features/catalog_explorer_api.md) (S9 addendum) | Quick win: schema browser for 1000+ tables (paged, faceted, heat/tags/owner chips) | sonnet | S | 4 | gov_tags, dataset_heat | done |
+| [catalogs_admin](features/catalogs_admin.md) | Quick win: federation health columns (probe, failure rate, p95, pulled bytes, pushdown suspect) | haiku | S | 4 | connector_health | done |
+| [connector_health](features/connector_health.md) (direct connections) | Quick win: direct-connection load by team/tool, heaviest federated queries, pushdown verdicts | sonnet | M | 4 | api_events, teams | done |
+| [chargeback_api](features/chargeback_api.md) (S9 addendum) | Quick win: "real users only" report (platform/acceptance teams hidden), allocate_idle in the demo | haiku | S | 4 | chargeback_api | done |
+| [explorer_search](features/explorer_search.md) (S9 additions) | Quick win: tag/owner/team/domain filters, certified-first ranking, type chips and paging | haiku | S | 4 | gov_tags | done |
+| [freshness](features/freshness.md) (S9 update) | Quick win: stale-first, paged list with team/owner filters | haiku | S | 4 | gov_tags | done |
+| [incidents](features/incidents.md) (at scale) | Quick win: team attribution, noise filter, summary buckets by kind/object/team | haiku | S | 4 | teams | done |
+| [query_history](features/query_history.md) (S9 update) | Quick win: platform traffic excluded by default (`PLATFORM_EXCLUDE_SQL` in core/events.py) | haiku | S | 3 | api_events | done |
+| [usage](features/usage.md) (S9 additions) | Quick win: usage by tool and team, grouped top tables, unused list with min-age filter | haiku | S | 4 | api_events, teams | done |
+
+Deploy: the api service keeps 200 days of query_events (`CONSOLE_EVENT_RETENTION_DAYS=200`) so the 90-day history and
+the 125-175 day dead tail survive, and mounts the named volume `catalog-git` at `/data` for the catalog git repo.
+
 ## Docker services added per wave
 
 | Wave | File (profile) | Services | Memory |
