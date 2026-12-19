@@ -143,7 +143,8 @@ describe('bundle_import page', () => {
     const blockedBox = await screen.findByLabelText('select pg_ext');
     expect(blockedBox).toBeDisabled();
     expect(blockedBox).not.toBeChecked();
-    expect(screen.getByLabelText('select iceberg.demo')).toBeChecked();
+    // the default selection is applied in an effect after the plan renders
+    await waitFor(() => expect(screen.getByLabelText('select iceberg.demo')).toBeChecked());
 
     const form = screen.getByLabelText('Missing secrets');
     const secret = within(form).getByLabelText('secret catalogs.pg_ext.password');
