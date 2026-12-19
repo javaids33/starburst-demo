@@ -1,0 +1,24 @@
+{
+  "name": "shop-pg-cdc",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "plugin.name": "pgoutput",
+    "database.hostname": "src-postgres",
+    "database.port": "5432",
+    "database.user": "starkey",
+    "database.password": "starkey",
+    "database.dbname": "shop",
+    "topic.prefix": "shop",
+    "schema.include.list": "public",
+    "table.include.list": "public.customers,public.orders,public.order_items",
+    "slot.name": "starkey_cdc",
+    "publication.autocreate.mode": "filtered",
+    "snapshot.mode": "initial",
+    "tombstones.on.delete": "false",
+    "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "key.converter.schemas.enable": "false",
+    "value.converter.schemas.enable": "false",
+    "time.precision.mode": "connect"
+  }
+}

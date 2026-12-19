@@ -1,0 +1,67 @@
+# CDC profile "cdc" (OFF by default): Redpanda (Kafka API) + Kafka Connect with the Debezium Postgres connector.
+# Source: src-postgres (profile "sources", wal_level=logical). Enable with: scripts/sk.sh up --profile sources --profile cdc
+# Paths are relative to deploy/. Register a connector with: deploy/cdc/register-connector.sh
+#   redpanda  host Kafka 19092, in-network redpanda:9092
+#   connect   Kafka Connect REST on host 8083
+# Trino reads topics through a kafka catalog, e.g.
+#   CREATE CATALOG cdc USING kafka WITH ("kafka.nodes"='redpanda:9092',
+#     "kafka.table-description-supplier"='FILE', "kafka.table-description-dir"='/etc/trino/kafka-topics',
+#     "kafka.table-names"='shop.public.orders', "kafka.hide-internal-columns"='false')
+# The trino override below bind-mounts deploy/cdc/topics/ at /etc/trino/kafka-topics (read-only). It has no
+# profile so the core trino keeps working; the mount is only picked up when the trino container is recreated:
+#   docker compose -f deploy/compose.yaml -f deploy/services/cdc.yaml up -d trino    (restarts Trino once)
+services:
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    profiles: [cdc]
+    command:
+      - redpanda
+      - start
+      - --smp=1
+      - --memory=512M
+      - --overprovisioned
+      - --reserve-memory=0M
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+    ports: ["19092:19092"]
+    networks: [shared]
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 5s
+      retries: 30
+      start_period: 10s
+
+  connect:
+    image: debezium/connect:2.4
+    profiles: [cdc]
+    depends_on:
+      redpanda: { condition: service_healthy }
+    environment:
+      BOOTSTRAP_SERVERS: redpanda:9092
+      GROUP_ID: starkey-connect
+      CONFIG_STORAGE_TOPIC: _connect_configs
+      OFFSET_STORAGE_TOPIC: _connect_offsets
+      STATUS_STORAGE_TOPIC: _connect_status
+      CONFIG_STORAGE_REPLICATION_FACTOR: "1"
+      OFFSET_STORAGE_REPLICATION_FACTOR: "1"
+      STATUS_STORAGE_REPLICATION_FACTOR: "1"
+      KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+    ports: ["8083:8083"]
+    networks: [shared]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8083/connectors >/dev/null || exit 1"]
+      interval: 5s
+      retries: 40
+      start_period: 20s
+
+  trino:
+    volumes:
+      - ./cdc/topics:/etc/trino/kafka-topics:ro
+
+networks:
+  shared:
+    name: starkey_default
+    external: true
