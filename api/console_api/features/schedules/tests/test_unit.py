@@ -92,3 +92,24 @@ def test_mv_schedule_matches_job_run_finished() -> None:
     assert "mv" in service._schedule_types_for("job")
     assert service._schedule_types_for("job")[0] == "job"
     assert service._schedule_types_for("dag") == ["dag"]
+
+
+async def test_reconcile_orphans_replays_finished_job_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A lost run.finished must not leave a fire open (it would block every later cron fire via max_concurrent)."""
+    from console_api.features.schedules import service
+    from console_api.testing import make_ctx
+
+    rows = [{"target_run_id": "r1", "state": "succeeded", "started_at": utc(2025, 1, 1, 12, 0),
+             "finished_at": utc(2025, 1, 1, 12, 0, 4), "error": None}]
+    db = FakeDb().when(r"JOIN jobs_runs", rows)
+    seen: list[dict] = []
+
+    async def fake_handle(ctx, evt):  # noqa: ANN001
+        seen.append(evt)
+        return True
+
+    monkeypatch.setattr(service, "handle_finished", fake_handle)
+    assert await service.reconcile_orphans(make_ctx(db=db)) == 1
+    assert seen[0]["target_type"] == "job" and seen[0]["run_id"] == "r1" and seen[0]["state"] == "succeeded"
+    sql = db.executed[0][0]
+    assert "'job', 'mv'" in sql and "f.state = 'fired'" in sql

@@ -12,7 +12,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from ...core.context import Ctx
 from ...core.deps import current_user, effective_run_as, get_ctx, require_admin
-from . import service
+from . import service, trust
 
 router = APIRouter()
 
@@ -36,7 +36,8 @@ async def _existing(ctx: Ctx, mv_id: str) -> dict[str, Any]:
     return d
 
 
-async def _view(ctx: Ctx, d: dict[str, Any]) -> dict[str, Any]:
+async def _view(ctx: Ctx, d: dict[str, Any], deep: bool = False) -> dict[str, Any]:
+    """MV row + last refresh + `trust`. `deep` also checks source snapshots against Trino (one query per source)."""
     out = service.shape(d)
     last = await ctx.db.fetchrow(
         "SELECT id, state, started_at, finished_at, rows_written, error FROM managed_mv_refreshes "
@@ -48,20 +49,37 @@ async def _view(ctx: Ctx, d: dict[str, Any]) -> dict[str, Any]:
     )
     out["last_refresh"] = last
     out["last_refreshed_at"] = ok["finished_at"] if ok else None
+    changed: bool | None = None
+    if deep:
+        try:
+            changed = bool((await service.staleness(ctx, d["id"])).get("sources_changed"))
+        except Exception:
+            changed = None
+    t = await trust.build(ctx, d, out["fqn"], last, out["last_refreshed_at"], changed)
+    out["trust"] = t
+    out["trust_verdict"] = t["verdict"]
+    out["next_refresh_at"] = t["next_refresh_at"]
     return out
 
 
 @router.get("/mvs")
 @router.get("/mvs/")
 async def list_mvs(
-    team: str | None = None, q: str | None = None, ctx: Ctx = Depends(get_ctx), user: str = Depends(current_user)
+    team: str | None = None, q: str | None = None, deep: bool = False,
+    ctx: Ctx = Depends(get_ctx), user: str = Depends(current_user),
 ) -> dict[str, Any]:
     rows = await ctx.db.fetch(
         "SELECT * FROM managed_mv_defs WHERE (%s::text IS NULL OR team = %s) "
         "AND (%s::text IS NULL OR name ILIKE '%%' || %s || '%%') ORDER BY catalog, schema_name, name",
         team, team, q, q,
     )
-    items = [await _view(ctx, r) for r in rows]
+    sem = asyncio.Semaphore(5)
+
+    async def one(r: dict[str, Any]) -> dict[str, Any]:
+        async with sem:
+            return await _view(ctx, r, deep)
+
+    items = list(await asyncio.gather(*(one(r) for r in rows)))
     return {"items": items, "total": len(items)}
 
 
@@ -82,8 +100,10 @@ async def create(
 
 
 @router.get("/mvs/{mv_id}")
-async def get_mv(mv_id: str, ctx: Ctx = Depends(get_ctx), user: str = Depends(current_user)) -> dict[str, Any]:
-    return await _view(ctx, await _existing(ctx, mv_id))
+async def get_mv(
+    mv_id: str, deep: bool = True, ctx: Ctx = Depends(get_ctx), user: str = Depends(current_user)
+) -> dict[str, Any]:
+    return await _view(ctx, await _existing(ctx, mv_id), deep)
 
 
 @router.put("/mvs/{mv_id}")

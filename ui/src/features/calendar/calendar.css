@@ -24,3 +24,6 @@
 .cal-muted { color: var(--text-muted); }
 .cal-sql { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-actions { display: flex; gap: 8px; font-size: 12px; }
+
+.cal-chip[data-type="mv"] { border-left: 3px solid var(--accent, var(--info)); font-weight: 500; }
+.cal-chip[data-type="release"] { border-left: 3px solid var(--warning, #d29922); font-weight: 600; }

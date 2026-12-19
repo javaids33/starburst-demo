@@ -399,6 +399,37 @@ async def expire_stale(ctx: Any, now: datetime | None = None) -> int:
     )
 
 
+ORPHAN_AFTER = timedelta(seconds=30)
+
+
+async def reconcile_orphans(ctx: Any, now: datetime | None = None) -> int:
+    """Close open fires of job/mv schedules whose job run already finished.
+
+    run.finished is an in-memory event: when it is lost (API restart, worker lag) the fire would stay 'fired' for
+    STALE_AFTER and `max_concurrent=1` would then skip every later cron occurrence ("max_concurrent=1 reached").
+    The jobs run row is the durable truth, so replay its terminal state through handle_finished.
+    """
+    now = now or utcnow()
+    try:
+        rows = await ctx.db.fetch(
+            "SELECT f.target_run_id, r.state, r.started_at, r.finished_at, r.error FROM schedules_fires f "
+            "JOIN schedules_schedules s ON s.id = f.schedule_id "
+            "JOIN jobs_runs r ON r.id::text = f.target_run_id "
+            "WHERE f.state = 'fired' AND s.target_type IN ('job', 'mv') AND f.fired_at < %s "
+            "AND r.state IN ('succeeded', 'failed', 'cancelled') LIMIT 200",
+            now - ORPHAN_AFTER,
+        )
+    except Exception:  # jobs not installed
+        return 0
+    n = 0
+    for r in rows:
+        evt = {"target_type": "job", "run_id": r["target_run_id"], "state": r["state"],
+               "started_at": r["started_at"], "finished_at": r["finished_at"], "error": r["error"]}
+        if await handle_finished(ctx, evt):
+            n += 1
+    return n
+
+
 async def known_run_ids(ctx: Any, run_ids: list[str]) -> set[str]:
     rows = await ctx.db.fetch(
         "SELECT target_run_id FROM schedules_fires WHERE state = 'fired' AND target_run_id = ANY(%s)", run_ids

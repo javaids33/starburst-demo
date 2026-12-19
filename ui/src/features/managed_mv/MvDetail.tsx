@@ -21,6 +21,7 @@ import {
 import { durationSeries, failureSummary, freshnessOf, mvFqn, REFRESH_MODE_LABEL, type Mv, type Refresh, type StalenessSource } from './lib';
 import { useMv, useRefreshNow, useRefreshes, useStaleness } from './api';
 import { ScheduleTab } from './ScheduleTab';
+import { TrustSummary } from './TrustBadge';
 
 export function MvDetail() {
   const { id = '' } = useParams();
@@ -80,6 +81,11 @@ export function MvDetailView({ mv }: { mv: Mv }) {
           </>
         }
       />
+      {mv.trust && (
+        <div style={{ margin: '0 0 12px', padding: '8px 12px', border: '1px solid var(--sk-border, #ccc)', borderRadius: 4 }}>
+          <TrustSummary trust={mv.trust} />
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
         {staleness.isLoading ? <Spinner label="Checking freshness" /> : <StatusBadge state={freshness} />}
         <span className="sk-muted">live v{mv.live_version ?? '-'}</span>

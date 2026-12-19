@@ -228,7 +228,9 @@ async def test_worker_loop_end_to_end(ctx_t: Any) -> None:
 
 
 async def test_list_estimates_duration_from_fire_history(ctx_t: Any) -> None:
-    from console_api.features.schedules import router
+    import importlib
+
+    router = importlib.import_module("console_api.features.schedules.router")
 
     ctx, _ = ctx_t
     s = await _make(ctx)

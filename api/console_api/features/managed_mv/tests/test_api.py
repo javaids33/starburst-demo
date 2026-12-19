@@ -78,3 +78,23 @@ async def test_adopt_registry_reads_seed_file(ctx: Any) -> None:
             "iceberg.marts.mart_customer_ltv", "iceberg.marts.mart_daily_revenue",
             "iceberg.marts.mart_slow", "iceberg.marts.mart_supplier_perf",
         ]
+
+
+async def test_trust_block_in_list_and_detail(ctx: Any, drain: Any, trino: FakeTrino) -> None:
+    async with _client(ctx) as c:
+        mv = (await c.post(f"{BASE}/mvs", json={**BODY, "name": "trust_mv", "refresh_cron": "0 6 * * *"})).json()
+        assert mv["trust"]["verdict"] == "stale" and "never refreshed" in mv["trust"]["reasons"]
+        assert mv["trust"]["next_refresh_at"] is not None and mv["trust"]["next_refresh_source"]["type"] == "mv"
+        await c.post(f"{BASE}/mvs/{mv['id']}/refresh")
+        await drain(ctx)
+        d = (await c.get(f"{BASE}/mvs/{mv['id']}")).json()
+        assert d["trust"]["verdict"] == "trustworthy" and d["trust_verdict"] == "trustworthy", d["trust"]
+        assert d["trust"]["serving_version"] == 1 and d["trust"]["summary"].startswith("Fresh, refreshed")
+        trino.when(r"\$snapshots", rows=[[999]])
+        d = (await c.get(f"{BASE}/mvs/{mv['id']}")).json()
+        assert d["trust"]["verdict"] == "stale" and d["trust"]["sources_changed"] is True
+        items = (await c.get(f"{BASE}/mvs", params={"deep": "true"})).json()["items"]
+        row = next(i for i in items if i["id"] == mv["id"])
+        assert row["trust_verdict"] == "stale"
+        shallow = (await c.get(f"{BASE}/mvs")).json()["items"][0]
+        assert shallow["trust"]["sources_changed"] is None

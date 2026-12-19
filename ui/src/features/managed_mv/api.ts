@@ -24,7 +24,8 @@ export const MVS_KEY = ['managed_mv'] as const;
 export function useMvs() {
   return useQuery({
     queryKey: [...MVS_KEY, 'list'],
-    queryFn: () => api.get<Page<Mv>>('/managed_mv/mvs'),
+    queryFn: () => api.get<Page<Mv>>('/managed_mv/mvs', { deep: 'true' }),
+    refetchInterval: 30_000,
     retry: false,
   });
 }
@@ -34,6 +35,7 @@ export function useMv(id: number) {
     queryKey: [...MVS_KEY, 'detail', id],
     queryFn: () => api.get<Mv>(`/managed_mv/mvs/${id}`),
     enabled: Number.isInteger(id) && id > 0,
+    refetchInterval: 30_000,
     retry: false,
   });
 }

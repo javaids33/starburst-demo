@@ -30,9 +30,9 @@ export function Chips({ cell, tz }: { cell: Cell | undefined; tz: string }) {
   return (
     <>
       {cell.items.map((o) => (
-        <span key={`${o.schedule_id}-${o.start}`} className="cal-chip" data-state={o.state}
+        <span key={`${o.schedule_id}-${o.start}`} className="cal-chip" data-state={o.state} data-type={o.target_type}
           title={`${o.name} (${o.target_type}) ${fmtTime(Date.parse(o.start), tz)} - ${fmtTime(Date.parse(o.end), tz)} ${o.state}`}>
-          {o.count && o.count > 1 ? `${o.count}x ` : `${fmtTime(Date.parse(o.start), tz).slice(3)} `}{o.name}
+          {o.count && o.count > 1 ? `${o.count}x ` : `${fmtTime(Date.parse(o.start), tz).slice(3)} `}{o.target_type === 'mv' ? `MV ${o.name.replace(/^mv:/, '')}` : o.target_type === 'release' ? `Release ${o.name.replace(/^release:(\d+):?/, '#$1 ')}` : o.name}
         </span>
       ))}
     </>
@@ -158,7 +158,7 @@ export default function CalendarPage() {
         <input className="sk-input" placeholder="owner" value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Owner" style={{ width: 110 }} />
         <select className="sk-input" value={targetType} onChange={(e) => setTargetType(e.target.value)} aria-label="Target type">
           <option value="">all types</option>
-          {['job', 'dag', 'mv', 'check', 'repl'].map((t) => <option key={t} value={t}>{t}</option>)}
+          {['job', 'dag', 'mv', 'check', 'repl', 'release'].map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
         {nConf > 0 && <span className="sk-badge" data-tone="danger">{nConf} overlap{nConf === 1 ? '' : 's'}</span>}
       </div>
@@ -181,7 +181,9 @@ export default function CalendarPage() {
               <ul className="cal-list">
                 {next.data.items.map((o) => (
                   <li key={`${o.schedule_id}-${o.start}`}>
-                    <strong>{o.name}</strong> <span className="cal-muted">({o.target_type})</span>
+                    {o.target_type === 'release' ? (
+                      <Link to={`/workflows/releases?id=${/^release:(\d+)/.exec(o.name)?.[1] ?? ''}`}><strong>{o.name}</strong></Link>
+                    ) : <strong>{o.name}</strong>}{' '}<span className="cal-muted">({o.target_type})</span>
                     <div className="cal-muted">{fmtTime(Date.parse(o.start), tz, true)}</div>
                   </li>
                 ))}

@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { useQueries } from '@tanstack/react-query';
 import { api } from '../../shell/api';
 import { DataTable, EmptyState, ErrorState, PageHeader, RelativeTime, Spinner, StatusBadge, type Column } from '../../shell/components';
-import { freshnessOf, mvFqn, mvHref, REFRESH_MODE_LABEL, type Freshness, type Mv, type Staleness } from './lib';
+import { TrustBadge, NextRefresh } from './TrustBadge';
+import { freshnessOf, mvFqn, mvHref, refreshDuration, verdictRank, type Freshness, type Mv, type Staleness, type Trust } from './lib';
 import { useMvs } from './api';
 
 /** Staleness is checked for the first rows only, to keep the list to a bounded number of requests. */
@@ -14,9 +15,16 @@ export type MvRow = {
   fqn: string;
   owner: string;
   team: string;
-  mode: string;
+  cron: string;
+  last_state: string;
+  last_error: string;
+  last_duration_s: number | null;
   live: number | null;
   freshness: Freshness;
+  trust?: Trust;
+  trust_verdict: string;
+  next_refresh_at: string;
+  last_refreshed_at: string;
   updated_at: string;
 };
 
@@ -24,7 +32,8 @@ export function MvList() {
   const list = useMvs();
   const [q, setQ] = useState('');
   const mvs: Mv[] = useMemo(() => list.data?.items ?? [], [list.data]);
-  const checked = mvs.slice(0, FRESHNESS_LIMIT);
+  // MVs that carry a server-computed trust block do not need a separate staleness request
+  const checked = mvs.slice(0, FRESHNESS_LIMIT).filter((m) => !m.trust);
   const stale = useQueries({
     queries: checked.map((m) => ({
       queryKey: ['managed_mv', 'staleness', m.id],
@@ -42,9 +51,18 @@ export function MvList() {
       fqn: mvFqn(m),
       owner: m.owner ?? '',
       team: m.team ?? '',
-      mode: REFRESH_MODE_LABEL[m.refresh_mode] ?? m.refresh_mode,
+      cron: m.trust?.next_refresh_source?.cron ?? '',
+      last_state: m.last_refresh?.state ?? m.trust?.last_refresh_state ?? '',
+      last_error: m.last_refresh?.state === 'failed' ? (m.last_refresh.error ?? '') : '',
+      last_duration_s: refreshDuration(m.last_refresh),
       live: m.live_version,
-      freshness: byId.has(m.id) ? freshnessOf(byId.get(m.id)) : 'UNKNOWN',
+      freshness: m.trust
+        ? m.trust.sources_changed == null ? 'UNKNOWN' : m.trust.sources_changed ? 'STALE' : 'FRESH'
+        : byId.has(m.id) ? freshnessOf(byId.get(m.id)) : 'UNKNOWN',
+      trust: m.trust,
+      trust_verdict: m.trust?.verdict ?? '',
+      next_refresh_at: m.trust?.next_refresh_at ?? '',
+      last_refreshed_at: m.trust?.last_refreshed_at ?? '',
       updated_at: m.updated_at,
     }));
     // stale is a fresh array each render; depend on its data signature instead
@@ -53,17 +71,43 @@ export function MvList() {
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return needle ? rows.filter((r) => r.fqn.includes(needle) || r.owner.toLowerCase().includes(needle) || r.team.toLowerCase().includes(needle)) : rows;
+    const hit = needle ? rows.filter((r) => r.fqn.includes(needle) || r.owner.toLowerCase().includes(needle) || r.team.toLowerCase().includes(needle)) : rows;
+    // default order: failing, then stale, then the rest (stable, so name order is kept within a group)
+    return hit.slice().sort((a, b) => verdictRank(a.trust_verdict) - verdictRank(b.trust_verdict));
   }, [rows, q]);
 
   const columns: Column<MvRow>[] = [
     {
       key: 'fqn',
       label: 'Materialized view',
-      render: (v, r) => <Link to={mvHref(r.id)}>{String(v)}</Link>,
+      width: 360,
+      render: (v, r) => <Link to={mvHref(r.id)} title={String(v)}>{String(v)}</Link>,
     },
-    { key: 'freshness', label: 'Freshness', render: (v) => <StatusBadge state={String(v)} /> },
-    { key: 'mode', label: 'Refresh mode' },
+    { key: 'trust_verdict', label: 'Trust', width: 130, render: (_v, r) => <TrustBadge trust={r.trust} /> },
+    { key: 'last_refreshed_at', label: 'Last refreshed', type: 'time', render: (v) => (v ? <RelativeTime value={String(v)} /> : <span className="sk-muted">never</span>) },
+    { key: 'next_refresh_at', label: 'Next refresh', type: 'time', render: (_v, r) => <NextRefresh trust={r.trust} /> },
+    { key: 'freshness', label: 'Sources', render: (v) => <StatusBadge state={String(v)} /> },
+    {
+      key: 'cron',
+      label: 'Schedule',
+      width: 130,
+      render: (v, r) => (v ? <code title={r.trust?.next_refresh_source ? `${r.trust.next_refresh_source.cron} ${r.trust.next_refresh_source.timezone}` : undefined}>{String(v)}</code> : <span className="sk-muted">manual</span>),
+    },
+    {
+      key: 'last_state',
+      label: 'Last status',
+      width: 200,
+      render: (v, r) =>
+        v ? (
+          <span title={r.last_error || undefined}>
+            <StatusBadge state={String(v).toUpperCase()} />
+            {r.last_error && <span className="sk-muted" style={{ marginLeft: 6 }}>{r.last_error.slice(0, 40)}</span>}
+          </span>
+        ) : (
+          <span className="sk-muted">never</span>
+        ),
+    },
+    { key: 'last_duration_s', label: 'Duration', type: 'duration', width: 90 },
     { key: 'live', label: 'Live version', type: 'number' },
     { key: 'owner', label: 'Created by' },
     { key: 'team', label: 'Team' },
@@ -91,7 +135,7 @@ export function MvList() {
         <EmptyState title="No materialized views yet" description="Write a SELECT in the query editor and choose Save as MV." />
       )}
       {list.data && mvs.length > 0 && (
-        <DataTable<MvRow> columns={columns} rows={filtered} csvName="managed-mvs" emptyText="No matches" />
+        <DataTable<MvRow> columns={columns} rows={filtered} height={640} csvName="managed-mvs" emptyText="No matches" />
       )}
     </div>
   );

@@ -1,8 +1,11 @@
 import { lazy } from 'react';
-import { registerEditorAction } from '../../shell/extensions';
+import { registerEditorAction, registerTableBadge } from '../../shell/extensions';
 import type { FeatureModule } from '../../shell/types';
+import { TableTrustBadge } from './TableTrustBadge';
 
 const Page = lazy(() => import('./Page'));
+
+registerTableBadge({ id: 'managed_mv.trust', Component: TableTrustBadge });
 
 // Editor action: the dialog module loads only when the action runs.
 registerEditorAction({

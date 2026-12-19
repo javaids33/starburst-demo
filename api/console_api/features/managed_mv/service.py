@@ -683,9 +683,8 @@ async def staleness(ctx: Any, mv_id: Any) -> dict[str, Any]:
         vals = await asyncio.gather(*(_source_head(ctx, n) for n in names))
         heads = dict(zip(names, vals, strict=True))
     sources = [{"fqn": n, "stored": _sid(stored.get(n)), "head": _sid(heads.get(n))} for n in names]
-    stale = last is None or any(
-        s["head"] is not None and (s["stored"] is None or s["stored"] != s["head"]) for s in sources
-    )
+    changed = any(s["head"] is not None and (s["stored"] is None or s["stored"] != s["head"]) for s in sources)
+    stale = last is None or changed
     latest = await ctx.db.fetchrow(
         "SELECT state, finished_at, error FROM managed_mv_refreshes WHERE mv_id = %s ORDER BY id DESC LIMIT 1", d["id"],
     )
@@ -693,7 +692,7 @@ async def staleness(ctx: Any, mv_id: Any) -> dict[str, Any]:
     if latest and latest.get("state") == "failed":
         last_failure = {"at": latest.get("finished_at"), "error": latest.get("error")}
     return {
-        "stale": bool(stale or last_failure), "sources": sources,
+        "stale": bool(stale or last_failure), "sources_changed": bool(changed), "sources": sources,
         "last_refreshed_at": last["finished_at"] if last else None,
         "live_version": d.get("live_version"), "last_failure": last_failure,
     }

@@ -20,6 +20,49 @@ export type Mv = {
   keep_versions: number;
   created_at: string;
   updated_at: string;
+  trust?: Trust;
+  last_refresh?: LastRefresh | null;
+  trust_verdict?: TrustVerdict;
+  next_refresh_at?: string | null;
+  last_refreshed_at?: string | null;
+};
+
+/** Latest managed_mv_refreshes row (any state), as embedded in the list/detail view. */
+export type LastRefresh = {
+  id?: number | string;
+  state: string;
+  started_at: string | null;
+  finished_at: string | null;
+  rows_written?: number | null;
+  error: string | null;
+};
+
+export type TrustVerdict = 'trustworthy' | 'manual' | 'refreshing' | 'stale' | 'failing';
+
+/** Server-computed trust block (api managed_mv/trust.py). */
+export type Trust = {
+  verdict: TrustVerdict;
+  label: string;
+  summary: string;
+  reasons: string[];
+  age_s: number | null;
+  last_refreshed_at: string | null;
+  last_refresh_state: string | null;
+  serving_version: number | null;
+  sources_changed: boolean | null;
+  next_refresh_at: string | null;
+  next_refresh_in_s: number | null;
+  overdue: boolean;
+  sla_state: string | null;
+  next_refresh_source: { type: 'mv' | 'dag'; name: string; dag?: string; cron: string; timezone: string } | null;
+};
+
+export const TRUST_TONE: Record<TrustVerdict, 'success' | 'info' | 'warn' | 'danger'> = {
+  trustworthy: 'success',
+  manual: 'info',
+  refreshing: 'info',
+  stale: 'warn',
+  failing: 'danger',
 };
 
 export type Refresh = {
@@ -176,4 +219,20 @@ export const emptySaveAsMvForm = (catalog = '', schema = ''): SaveAsMvForm => ({
 /** Five-field cron check used before the schedule form submits. */
 export function validateCron(cron: string): string | null {
   return cron.trim().split(/\s+/).length === 5 ? null : 'Cron must have 5 fields';
+}
+
+/** Sort weight for the list: failing first, then stale, refreshing, manual, trustworthy, unknown. */
+export const VERDICT_RANK: Record<TrustVerdict | 'unknown', number> = {
+  failing: 0, stale: 1, refreshing: 2, manual: 3, trustworthy: 4, unknown: 5,
+};
+
+export function verdictRank(v: string | undefined): number {
+  return VERDICT_RANK[(v ?? 'unknown') as keyof typeof VERDICT_RANK] ?? VERDICT_RANK.unknown;
+}
+
+/** Seconds between start and finish of a refresh, or null when unfinished. */
+export function refreshDuration(r: LastRefresh | null | undefined): number | null {
+  if (!r?.started_at || !r.finished_at) return null;
+  const d = (Date.parse(r.finished_at) - Date.parse(r.started_at)) / 1000;
+  return Number.isNaN(d) ? null : Math.max(0, d);
 }

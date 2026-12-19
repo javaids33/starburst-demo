@@ -22,6 +22,10 @@ async def tick_once(ctx: Any, pending: list[tuple[dict[str, Any], float]]) -> No
         await service.expire_stale(ctx)
     except Exception:
         ctx.log.exception("schedules expire_stale failed")
+    try:
+        await service.reconcile_orphans(ctx)
+    except Exception:
+        ctx.log.exception("schedules reconcile_orphans failed")
     if not pending:
         return
     now = time.monotonic()
