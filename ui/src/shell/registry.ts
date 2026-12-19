@@ -25,14 +25,18 @@ export function buildRegistry(glob: GlobResult): FeatureModule[] {
   const seen = new Set<string>();
   const out: FeatureModule[] = [];
   for (const file of Object.keys(glob).sort()) {
-    const m = validateModule(file, glob[file]?.default);
-    if (!m) continue;
-    if (seen.has(m.id)) {
-      console.warn(`[registry] skipping ${file}: duplicate id ${m.id}`);
-      continue;
+    const def = glob[file]?.default;
+    // A feature may default-export an array of modules (e.g. a hidden login route plus an admin page).
+    for (const entry of Array.isArray(def) ? def : [def]) {
+      const m = validateModule(file, entry);
+      if (!m) continue;
+      if (seen.has(m.id)) {
+        console.warn(`[registry] skipping ${file}: duplicate id ${m.id}`);
+        continue;
+      }
+      seen.add(m.id);
+      out.push(m);
     }
-    seen.add(m.id);
-    out.push(m);
   }
   return out;
 }
