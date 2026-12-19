@@ -1,0 +1,27 @@
+# Optional local LLM: Ollama on 11434 plus an init container that pulls OLLAMA_MODEL.
+# Enable with `--profile ai`. Paths are relative to deploy/.
+services:
+  ollama:
+    image: ollama/ollama:0.5.7
+    profiles: ["ai"]
+    ports: ["11434:11434"]
+    volumes: [ollama-data:/root/.ollama]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      retries: 12
+
+  ollama-init:
+    image: ollama/ollama:0.5.7
+    profiles: ["ai"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5-coder:7b}
+    entrypoint: ["/bin/sh", "-c", "ollama pull \"$$OLLAMA_MODEL\""]
+    restart: "no"
+
+volumes:
+  ollama-data:
