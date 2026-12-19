@@ -129,6 +129,11 @@ async def lifespan(app: FastAPI):
         iceberg_manager=iceberg_mgr,
     )
 
+    # 14. Starkey registration + heartbeats (opt-in: no-op unless STARKEY_API_URL is set)
+    from dlsidecar.starkey_reporter import start_from_env
+
+    starkey_reporter = start_from_env(tenant=settings.tenant_id, version="0.1.0")
+
     logger.info("dlsidecar ready: rest=%d flight=%d metrics=%d", settings.rest_port, settings.flight_port, settings.metrics_port)
 
     yield
@@ -139,6 +144,7 @@ async def lifespan(app: FastAPI):
     if iceberg_maintenance:
         iceberg_maintenance.stop()
     flight_server.shutdown()
+    await starkey_reporter.stop()
     await jwt_mgr.stop()
     await registry.shutdown()
     duckdb_engine.shutdown()
