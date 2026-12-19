@@ -33,7 +33,7 @@ Follows the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every
      lowest `completed_seq` is above its `last_seq` (a replay of the same batch is a no-op).
 2. **Inventory (worker, every `inventory_minutes`, default 30).** `information_schema.tables` of every catalog not in `exclude_catalogs`
    (`system, jmx, tpch, tpcds, memory, postgres`), source `console-internal`, into `dataset_heat_objects` so never-read objects are listed. Managed-MV physical versions are hidden.
-   Objects that disappear are flagged `present=false`; reads of an inventoried catalog's absent object are dropped from the listing.
+   Objects that disappear are flagged `present=false`, including every object of a catalog that was dropped or is now excluded; reads of an inventoried catalog's absent object are dropped from the listing.
 3. **Read model** (`service.build_rows`, per request, no cache): rollup windows + inventory + optional sources below. Each optional source degrades to "unknown"
    and is reported in `sources` (`GET /overview`).
 

@@ -135,6 +135,8 @@ async def test_inventory_lists_catalogs_skips_excluded_and_mv_physical():
     assert {r[0] for r in rows} == {"iceberg.s.a", "iceberg.s.v", "iceberg.s.m"}
     assert all(c["source"] == "console-internal" for c in t.calls)
     assert db.calls("SET present = false")
+    gone = [c for c in db.executed if "NOT (catalog = ANY" in c[0]]
+    assert gone and gone[0][1][0] == ["iceberg"]  # objects of dropped or excluded catalogs leave the inventory
 
 
 # ------------------------------------------------------------------------------------------ read model

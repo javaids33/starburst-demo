@@ -71,4 +71,10 @@ async def refresh(ctx: Any, cfg: dict[str, Any], mv_fqns: set[str]) -> dict[str,
             catalog.lower(), [o[0] for o in objs],
         )
         total += len(objs)
+    # Objects of catalogs that were dropped, or are now excluded, are gone from the inventory too: otherwise a
+    # deleted catalog's tables stay "dormant, safe to delete" cleanup candidates forever.
+    kept = [c.lower() for c, _ in catalogs if c not in skip]
+    await ctx.db.execute(
+        "UPDATE dataset_heat_objects SET present = false WHERE present AND NOT (catalog = ANY(%s))", kept,
+    )
     return {"objects": total, "failed_catalogs": failed}
