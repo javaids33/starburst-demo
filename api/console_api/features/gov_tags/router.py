@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from console_api.core.context import Ctx
 from console_api.core.deps import current_user, get_ctx
@@ -117,10 +117,39 @@ async def history(fqn: str | None = None, s: GovTagsService = Depends(svc)) -> d
 
 @router.get("/suggestions")
 async def suggestions(
-    status: str | None = Query(None, pattern="^(pending|accepted|rejected)$"), s: GovTagsService = Depends(svc)
+    status: str | None = Query(None, pattern="^(pending|accepted|rejected)$"),
+    schema: str | None = Query(None, description="catalog or catalog.schema prefix"),
+    field: str | None = None,
+    source: str | None = None,
+    min_confidence: float | None = Query(None, ge=0, le=1),
+    s: GovTagsService = Depends(svc),
 ) -> dict[str, Any]:
-    items = await s.list_suggestions(status)
+    items = await s.list_suggestions(
+        status, schema=_fqn(schema) if schema else None, field=field, source=source, min_confidence=min_confidence
+    )
     return {"items": items, "total": len(items)}
+
+
+class BulkBody(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=500)
+    verb: str = Field(pattern="^(accept|reject)$")
+
+
+@router.post("/suggestions/bulk")
+async def bulk(body: BulkBody, s: GovTagsService = Depends(svc), user: str = Depends(current_user)) -> dict[str, Any]:
+    return await s.bulk_decide(body.ids, body.verb, str(user))
+
+
+@router.post("/suggestions/derive")
+async def derive(
+    schema: str = Query(..., description="catalog.schema"),
+    s: GovTagsService = Depends(svc),
+    user: str = Depends(current_user),
+) -> dict[str, Any]:
+    try:
+        return await s.derive_contact_suggestions(_fqn(schema))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
 
 
 @router.post("/suggestions/{sid}/accept")

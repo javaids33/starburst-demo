@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import mod from '../index';
@@ -19,7 +19,7 @@ function mockFetch(installed: string[]) {
       let body: unknown = { items: [], total: 0 };
       if (url.includes('/features')) body = installed.map((id) => ({ id, title: id, status: 'ok' }));
       else if (url.includes('me/recurring')) body = { items: [rec], total: 1 };
-      else if (url.includes('/users')) body = { items: [{ user: 'alice', queries: 8, cpu_s: 1, wall_s: 1, scan_bytes: 1, failure_rate: 0.125, last_seen: null, top_source: 'dbt' }], total: 1 };
+      else if (url.includes('/users')) body = { items: [{ user: 'alice', queries: 8, cpu_s: 1, wall_s: 1, scan_bytes: 1, failure_rate: 0.125, last_seen: null, top_source: 'dbt', workload_type: 'dashboard' }, { user: 'svc.pricing', queries: 2, cpu_s: 1, wall_s: 1, scan_bytes: 1, failure_rate: 0, last_seen: null, top_source: 'app', workload_type: 'prod_app' }], total: 2 };
       return new Response(JSON.stringify(body), { status: 200 });
     }),
   );
@@ -46,6 +46,15 @@ describe('user_profile', () => {
     mockFetch([]);
     render(wrap('/'));
     await waitFor(() => expect(screen.getByText('alice')).toBeInTheDocument());
+  });
+  it('shows workload column and filters by workload type', async () => {
+    mockFetch([]);
+    render(wrap('/'));
+    await waitFor(() => expect(screen.getByText('svc.pricing')).toBeInTheDocument());
+    expect(screen.getByRole('link', { name: 'prod_app' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Workload type'), { target: { value: 'dashboard' } });
+    expect(screen.queryByText('svc.pricing')).toBeNull();
+    expect(screen.getByText('alice')).toBeInTheDocument();
   });
   it('shows Schedule check only when profile_to_check is installed', async () => {
     mockFetch([]);

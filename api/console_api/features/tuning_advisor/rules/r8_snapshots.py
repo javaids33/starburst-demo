@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from console_api.core import sqlsafe
@@ -11,7 +12,8 @@ from . import Finding, Window, change
 RULE_ID = "R8"
 SNAPSHOT_THRESHOLD = 100
 RETENTION = "7d"
-MAX_TABLES = 20
+MAX_TABLES = 200  # metadata probes are cheap and concurrent; see r5_small_files
+CONCURRENCY = 8
 
 TABLES_SQL = """
 SELECT t AS table_fqn, count(*)::int AS n
@@ -43,9 +45,16 @@ async def snapshot_count(ctx: Any, table_fqn: str) -> int | None:
 
 async def evaluate(ctx: Any, window: Window) -> list[Finding]:
     out: list[Finding] = []
-    for r in await ctx.db.fetch(TABLES_SQL, window.seconds, MAX_TABLES):
+    rows = await ctx.db.fetch(TABLES_SQL, window.seconds, MAX_TABLES)
+    sem = asyncio.Semaphore(CONCURRENCY)
+
+    async def probe(tbl: str) -> int | None:
+        async with sem:
+            return await snapshot_count(ctx, tbl)
+
+    counts = await asyncio.gather(*(probe(r["table_fqn"]) for r in rows))
+    for r, count in zip(rows, counts, strict=True):
         tbl = r["table_fqn"]
-        count = await snapshot_count(ctx, tbl)
         if count is None or count <= SNAPSHOT_THRESHOLD:
             continue
         parts = sqlsafe.split_fqn(tbl)

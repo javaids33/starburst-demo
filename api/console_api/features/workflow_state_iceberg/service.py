@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 from typing import Any
 
@@ -39,9 +40,28 @@ def _by_version(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [latest[v] for v in sorted(latest)]
 
 
+async def resolve_workflow_id(ctx: Any, workflow_id: str, workflow_type: str | None = None) -> str:
+    """The mirror keys workflows by name; accept a job/DAG uuid (what the UI routes carry) and map it to its name."""
+    try:
+        uuid.UUID(workflow_id)
+    except ValueError:
+        return workflow_id
+    for wtype, table in ((D.DAG, "dags_dags"), (D.JOB, "jobs_jobs")):
+        if workflow_type and workflow_type != wtype:
+            continue
+        try:
+            row = await ctx.db.fetchrow(f"SELECT name FROM {table} WHERE id = %s::uuid", workflow_id)  # noqa: S608
+        except Exception:  # owning feature disabled / table missing
+            continue
+        if row and row.get("name"):
+            return str(row["name"])
+    return workflow_id
+
+
 async def history(ctx: Any, workflow_id: str, workflow_type: str | None = None, as_of: str | None = None,
                   cluster_id: str | None = None) -> dict[str, Any]:
     when = parse_as_of(as_of)
+    workflow_id = await resolve_workflow_id(ctx, workflow_id, workflow_type)
     rows = await store.read_definitions(ctx, cluster_id or sync.cluster_id(ctx), workflow_id, workflow_type, when)
     items = [{**r, "as_of": when.isoformat() if when else None} for r in rows]
     return {"workflow_id": workflow_id, "as_of": when.astimezone(UTC).isoformat() if when else None,
@@ -88,6 +108,7 @@ async def import_definitions(ctx: Any, cluster_id: str | None = None, user: str 
 
 async def restore(ctx: Any, workflow_id: str, version: int, workflow_type: str | None = None,
                   user: str | None = None) -> dict[str, Any]:
+    workflow_id = await resolve_workflow_id(ctx, workflow_id, workflow_type)
     rows = await store.read_definitions(ctx, sync.cluster_id(ctx), workflow_id, workflow_type)
     types = {r["workflow_type"] for r in rows}
     if not rows:

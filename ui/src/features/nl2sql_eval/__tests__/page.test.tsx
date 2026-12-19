@@ -54,4 +54,18 @@ describe('nl2sql eval page', () => {
     await waitFor(() => expect(screen.getByText('How many customers?')).toBeTruthy());
     expect(screen.getByText('Start run')).toBeTruthy();
   });
+
+  it('shows a provider banner, disables Start and hides accuracy for unscored runs', async () => {
+    const none = { ...run, provider: 'none', accuracy: 0, validated_rate: 0 };
+    mockFetch({
+      '/api/v1/features': [{ id: 'nl2sql_eval', title: 'NL2SQL eval', status: 'ok' }],
+      '/api/v1/nl2sql_eval/status': { configured: false, provider: 'none', model: null, message: 'No LLM provider configured.' },
+      '/api/v1/nl2sql_eval/runs/r1': { ...none, total_results: 0, results: [] },
+      '/api/v1/nl2sql_eval/runs': { items: [none], total: 1 },
+    });
+    renderPage();
+    expect(await screen.findByText(/No LLM provider is configured/)).toBeTruthy();
+    expect((screen.getByText('Start run') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText('0.0%')).toBeNull();
+  });
 });

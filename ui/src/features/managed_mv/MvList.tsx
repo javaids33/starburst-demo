@@ -65,7 +65,7 @@ export function MvList() {
     { key: 'freshness', label: 'Freshness', render: (v) => <StatusBadge state={String(v)} /> },
     { key: 'mode', label: 'Refresh mode' },
     { key: 'live', label: 'Live version', type: 'number' },
-    { key: 'owner', label: 'Owner' },
+    { key: 'owner', label: 'Created by' },
     { key: 'team', label: 'Team' },
     { key: 'updated_at', label: 'Updated', type: 'time', render: (v) => <RelativeTime value={String(v)} /> },
   ];

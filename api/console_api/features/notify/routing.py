@@ -8,7 +8,16 @@ from urllib.parse import urlparse
 
 SEVERITIES = ("info", "warning", "critical")
 CHANNEL_TYPES = ("webhook", "slack", "email", "inapp")
-TARGETS = ("owner", "oncall", "support_channel", "team", "channel")
+TARGETS = ("owner", "oncall", "support_channel", "team", "channel", "escalation")
+# Contacts a target does not consult; used to warn when a route ignores a populated contact.
+IGNORED_CONTACTS = {
+    "team": ("oncall", "support_channel", "owner"),
+    "channel": ("oncall", "support_channel", "owner"),
+    "owner": ("oncall", "support_channel"),
+    "oncall": (),
+    "support_channel": (),
+    "escalation": (),
+}
 MATCH_KEYS = frozenset({"kinds", "severity_min", "fqn_prefix", "tag_key", "tag_value", "team"})
 # Delivery order inside a team: slack, webhook, email, inapp.
 TYPE_ORDER = {"slack": 0, "webhook": 1, "email": 2, "inapp": 3}

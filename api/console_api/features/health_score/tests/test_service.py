@@ -102,3 +102,20 @@ async def test_api_routes_and_admin_guard():
         assert c.ctx.registry.service("health_score") is not None
     async with app_client(feats, db=FakeDb(), user="bob", run_migrations=False) as c:
         assert (await c.put("/api/v1/health_score/settings", json={"quality": 1})).status_code == 403
+
+
+async def test_leaderboard_search_and_targeted_recompute(pg_db):
+    await seed(pg_db)
+    svc = HealthScoreService(make_ctx(db=pg_db), clock=lambda: NOW)
+    await svc.compute_all(NOW)
+    assert [r["fqn"] for r in await svc.leaderboard(True, 50, "sales.ord")] == [ORDERS]
+    assert await svc.leaderboard(True, 50, "no_such_%") == []
+    assert len(await svc.leaderboard(True, 50, "")) == 3
+    # an open incident + targeted recompute only touches that table
+    await pg_db.execute(
+        "INSERT INTO incidents_incidents (fqn, kind, severity, title, dedup_key) VALUES (%s,'x','warning','t','k')",
+        ORDERS)
+    later = NOW + timedelta(minutes=1)
+    assert await svc.compute_all(later, only={ORDERS}) == 1
+    assert "open_incident" in (await svc.get(ORDERS))["flags"]
+    assert (await svc.get(CUSTOMERS))["computed_at"] == NOW

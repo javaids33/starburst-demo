@@ -10,6 +10,7 @@ export interface UserRow {
   failure_rate: number;
   last_seen: string | null;
   top_source: string | null;
+  workload_type?: string | null;
 }
 export interface UserProfile {
   user: string;

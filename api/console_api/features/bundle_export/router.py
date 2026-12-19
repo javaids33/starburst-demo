@@ -28,6 +28,10 @@ class ExportIn(BaseModel):
     catalogs: list[str] = Field(default_factory=list, max_length=200)
     schemas: list[str] = Field(default_factory=list, max_length=2000)
     providers: list[str] = Field(default_factory=list, max_length=100)
+    # False: `catalogs` selects only catalog definitions; schemas/ddl/comments cover just `schemas`.
+    include_schemas: bool = True
+    # Per-provider object filters, e.g. {"jobs": ["nightly"], "managed_mv": []}; passed to providers verbatim.
+    objects: dict[str, list[str]] = Field(default_factory=dict)
 
 
 @router.post("/exports")

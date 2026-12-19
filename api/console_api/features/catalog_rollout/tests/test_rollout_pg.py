@@ -283,3 +283,29 @@ async def test_api_admin_guard_abort_rollback_and_conflicts(pg_db):
 
 def test_rollout_error_carries_status():
     assert RolloutError(409, "x").status == 409
+
+
+@pytest.mark.pg_features(*FEATS)
+async def test_promotion_sends_live_props_merged_with_delta(pg_db):
+    """update() replaces the whole non-secret set, so a partial rollout must carry the live properties along."""
+    ctx, admin, _ = build(pg_db)
+    eng = RolloutEngine(ctx)
+    run = await eng.create("pg1", {"case-insensitive-name-matching": "true"}, POLICY, "alice")
+    assert await eng.step(run["id"], T0) == "watching"
+    upd = next(c for c in admin.calls if c[0] == "update")
+    assert upd[2] == {**admin.live_props, "case-insensitive-name-matching": "true"}
+
+
+@pytest.mark.pg_features(*FEATS)
+async def test_baseline_window_excludes_promotion_minute(pg_db):
+    health = FakeHealth()
+    ctx, admin, inc = build(pg_db, health=health)
+    eng = RolloutEngine(ctx)
+    run = await eng.create("pg1", PROPS, POLICY, "alice")
+    t = T0.replace(second=30)
+    assert await eng.step(run["id"], t) == "watching"
+    await eng.step(run["id"], t + timedelta(seconds=40))
+    (s_since, s_until), (b_since, b_until) = health.calls[-2:]
+    minute = (await eng.get(run["id"]))["phase_started_at"].replace(second=0, microsecond=0)
+    assert b_until == minute  # baseline stops before the minute bucket the sample window includes
+    assert b_until <= s_since.replace(second=0, microsecond=0)

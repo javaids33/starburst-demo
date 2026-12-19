@@ -153,3 +153,14 @@ def test_sql_constants_are_read_only_and_internal_safe():
         upper = sql.upper()
         assert "NOT INTERNAL" in upper
         assert not any(w in upper for w in ("INSERT ", "UPDATE ", "DELETE ", "CREATE ", "DROP "))
+
+
+async def test_platform_sources_excluded_by_default_and_togglable():
+    db = _db()
+    await build_overview(make_ctx(db=db), "1h", now=NOW)
+    assert all("NOT LIKE 'console-%%'" in sql for sql, _ in db.executed)
+    assert "/*SCOPE*/" not in db.executed[0][0]
+    db2 = _db()
+    out = await build_overview(make_ctx(db=db2), "1h", now=NOW, exclude_platform=False)
+    assert out["exclude_platform"] is False
+    assert all("console-" not in sql and "/*SCOPE*/" not in sql for sql, _ in db2.executed)

@@ -19,6 +19,18 @@ function toForm(s: Schedule): ScheduleForm {
   };
 }
 
+export function formatNextRun(iso: string, tz: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  try {
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: tz || 'UTC', year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZoneName: 'short',
+    }).format(d);
+  } catch {
+    return d.toISOString();
+  }
+}
+
 export default function SchedulesPage() {
   const qc = useQueryClient();
   const [editing, setEditing] = useState<Schedule | null>(null);
@@ -74,19 +86,19 @@ export default function SchedulesPage() {
   const columns = useMemo<Column<Row>[]>(
     () => [
       {
-        key: 'enabled', label: 'On', width: 60,
+        key: 'enabled', label: 'On', width: 50,
         render: (_v, r) => (
           <input type="checkbox" aria-label={`Enable ${r.name}`} checked={r.enabled} onChange={() => toggle.mutate(r)} onClick={(e) => e.stopPropagation()} />
         ),
       },
-      { key: 'name', label: 'Name', width: 220 },
-      { key: 'target_type', label: 'Target', width: 220, render: (_v, r) => `${r.target_type}: ${r.target_name ?? r.target_id}` },
-      { key: 'cron', label: 'Schedule', width: 220, render: (_v, r) => <span title={r.cron}>{describeCron(r.cron, r.timezone)}</span> },
-      { key: 'next_run_at', label: 'Next run', width: 110, render: (v, r) => (r.enabled ? <RelativeTime value={v as string} /> : <span className="sk-muted">paused</span>) },
-      { key: 'last_state', label: 'Last', width: 110, render: (v) => (v ? <StatusBadge state={String(v)} /> : <span className="sk-muted">never</span>) },
-      { key: 'est_duration_s', label: 'Est.', type: 'duration', width: 80 },
+      { key: 'name', label: 'Name', width: 190 },
+      { key: 'target_type', label: 'Target', width: 190, render: (_v, r) => `${r.target_type}: ${r.target_name ?? r.target_id}` },
+      { key: 'cron', label: 'Schedule', width: 170, render: (_v, r) => <span title={r.cron}>{describeCron(r.cron, r.timezone)}</span> },
+      { key: 'next_run_at', label: 'Next run', width: 200, render: (v, r) => (r.enabled && v ? <span title={formatNextRun(String(v), r.timezone)}>{formatNextRun(String(v), r.timezone)} (<RelativeTime value={String(v)} />)</span> : <span className="sk-muted">paused</span>) },
+      { key: 'last_state', label: 'Last', width: 90, render: (v) => (v ? <StatusBadge state={String(v)} /> : <span className="sk-muted">never</span>) },
+      { key: 'est_duration_s', label: 'Est.', type: 'duration', width: 70 },
       {
-        key: 'id', label: 'Actions', width: 230,
+        key: 'id', label: 'Actions', width: 200,
         render: (_v, r) => (
           <span style={{ display: 'flex', gap: 4 }}>
             <button type="button" className="sk-btn" onClick={(e) => { e.stopPropagation(); runNow.mutate(r); }}>Run now</button>

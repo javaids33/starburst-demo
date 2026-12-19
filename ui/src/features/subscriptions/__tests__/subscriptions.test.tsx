@@ -69,3 +69,15 @@ describe('subscriptions', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'My subscriptions' })).toBeInTheDocument());
   });
 });
+
+describe('subscriptions status columns', () => {
+  it('shows state, incident link and last notified', async () => {
+    stub([{ ...sub, state: 'upstream_failed', cause_path: ['iceberg.s.t', 'iceberg.s.v'],
+      incident: { id: 7, fqn: 'iceberg.s.t', kind: 'write_failed', severity: 'warning', title: 'x' },
+      last_notified_at: '2026-01-01T00:00:00Z', last_incident_id: 7 }]);
+    render(wrap(<Page />));
+    const link = await screen.findByRole('link', { name: /Upstream iceberg.s.t: write_failed/ });
+    expect(link.getAttribute('href')).toContain('id=7');
+    expect(screen.getByText('Last notified')).toBeTruthy();
+  });
+});

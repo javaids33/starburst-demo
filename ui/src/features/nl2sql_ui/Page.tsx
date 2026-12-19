@@ -224,6 +224,17 @@ export default function Page() {
     retry: false,
   });
 
+  // Provider readiness is checked on load so the user is warned before typing.
+  // If the status endpoint is unavailable we do not block; /ask still reports 503.
+  const llm = useQuery({
+    queryKey: [FEATURE_ID, 'llm-status'],
+    queryFn: () => api.get<{ configured: boolean; message?: string }>('/llm_gateway/status'),
+    enabled: installed,
+    retry: false,
+  });
+  const providerMissing = llm.data?.configured === false;
+  const providerMessage = banner ?? (providerMissing ? llm.data?.message ?? 'No LLM provider configured.' : null);
+
   const ask = useMutation({
     mutationFn: (q: string) => api.post<AskResponse>(`${ASSIST}/ask`, { question: q, conversation_id: conversationId }),
     onSuccess: (a, q) => {
@@ -238,6 +249,8 @@ export default function Page() {
     onError: (e, q) => {
       if (e instanceof ApiError && e.status === 503) {
         setBanner(errorMessage(e));
+        setTurns((t) => [...t, { key: newId(), question: q, error: e }]);
+        setQuestion('');
         return;
       }
       setTurns((t) => [...t, { key: newId(), question: q, error: e }]);
@@ -256,7 +269,7 @@ export default function Page() {
 
   const submit = () => {
     const q = question.trim();
-    if (!q || ask.isPending) return;
+    if (!q || ask.isPending || providerMissing) return;
     ask.mutate(q);
   };
 
@@ -320,9 +333,9 @@ export default function Page() {
     <div className="sk-nl-page">
       <div className="sk-nl-left">
         <div className="sk-nl-section-title">Conversation</div>
-        {banner && (
+        {providerMessage && (
           <div className="sk-nl-banner" role="alert">
-            <strong>Provider unavailable.</strong> {banner}
+            <strong>Provider unavailable.</strong> {providerMessage}
           </div>
         )}
         <div className="sk-nl-thread" aria-live="polite">
@@ -352,7 +365,8 @@ export default function Page() {
           />
           <div className="sk-nl-composer-foot">
             <span className="sk-muted">Ctrl+Enter submits</span>
-            <button type="button" className="sk-btn sk-btn-primary" onClick={submit} disabled={!question.trim() || ask.isPending}>
+            <button type="button" className="sk-btn sk-btn-primary" onClick={submit} disabled={!question.trim() || ask.isPending || providerMissing}
+              title={providerMissing ? 'No LLM provider configured' : undefined}>
               {ask.isPending ? 'Asking...' : 'Ask'}
             </button>
           </div>

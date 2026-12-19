@@ -141,3 +141,19 @@ async def test_error_cases(env: dict[str, Any]) -> None:
         env["jobs"].jobs.pop("a")
         ok = await c.post("/api/v1/import_sql/apply", json={"batch_id": prev["batch_id"]})
         assert ok.status_code == 201  # failed attempts did not consume the batch
+
+
+class FakeRbac:
+    async def check_writes(self, team: str | None, statements: list[Any]) -> list[str]:
+        return ["iceberg.s.x"] if team == "locked" else []
+
+
+async def test_apply_respects_team_write_grants(env: dict[str, Any]) -> None:
+    env["app"].state.ctx.registry.register("service", "workflow_rbac", FakeRbac())
+    async with client(env) as c:
+        prev = (await c.post("/api/v1/import_sql/preview", json=FILES)).json()
+        r = await c.post("/api/v1/import_sql/apply", json={"batch_id": prev["batch_id"], "team": "locked"})
+        assert r.status_code == 422 and "grants" in r.text
+        assert env["jobs"].jobs == {}
+        r = await c.post("/api/v1/import_sql/apply", json={"batch_id": prev["batch_id"], "team": "open"})
+        assert r.status_code == 201, r.text

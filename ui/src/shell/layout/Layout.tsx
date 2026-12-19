@@ -162,7 +162,7 @@ export function Layout({ modules }: { modules: FeatureModule[] }) {
               <div className="sk-nav-section">{s.section}</div>
               {s.items.map(({ module: m, children }) => (
                 <div key={m.id}>
-                  <NavLink to={navPath(m)} className={({ isActive }) => 'sk-nav-item' + (isActive ? ' active' : '')} title={m.title}>
+                  <NavLink to={navPath(m)} end={children.length > 0} className={({ isActive }) => 'sk-nav-item' + (isActive ? ' active' : '')} title={m.title}>
                     <span className="sk-nav-icon">{icon(m)}</span>
                     <span className="sk-nav-label">{m.title}</span>
                   </NavLink>

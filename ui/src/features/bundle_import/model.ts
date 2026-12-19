@@ -4,13 +4,15 @@ import { ApiError, api, BASE, getUser } from '../../shell/api';
 export const KEY = ['bundle_import'] as const;
 
 /** Known actions get colours; anything else renders muted. */
-export type PlanAction = 'create' | 'alter' | 'replace' | 'noop' | 'blocked' | 'conflict' | (string & {});
+export type PlanAction = 'create' | 'update' | 'alter' | 'replace' | 'noop' | 'blocked' | 'conflict' | (string & {});
 
 export interface PlanItem {
   id: string;
   provider: string;
   /** Canonical fqn of the object (or a label such as 'schema iceberg.demo'). */
   fqn: string | null;
+  /** Object kind (table, view, job, dag, ...). */
+  kind?: string | null;
   action: PlanAction;
   /** Statement that apply would run (dry run: shown only, never executed). */
   sql: string | null;
@@ -63,6 +65,7 @@ export type Tone = 'success' | 'info' | 'warn' | 'danger' | 'muted';
 
 const ACTION_TONE: Record<string, Tone> = {
   create: 'success',
+  update: 'info',
   alter: 'info',
   replace: 'info',
   noop: 'muted',
@@ -127,10 +130,40 @@ export async function uploadPlan(file: File): Promise<ImportPlan> {
   return parsed as ImportPlan;
 }
 
+/** Raw item as the API sends it (item_id / name / kind / summary / payload.sql), tolerant of the older id/fqn/sql shape. */
+type RawItem = Partial<PlanItem> & {
+  item_id?: string;
+  name?: string | null;
+  kind?: string | null;
+  summary?: string | null;
+  payload?: { sql?: string[] | string | null } | null;
+};
+
+export function normalizeItem(raw: RawItem): PlanItem {
+  const id = raw.id ?? raw.item_id ?? '';
+  const stmts = raw.payload?.sql;
+  const payloadSql = Array.isArray(stmts) ? stmts.join(';\n') : typeof stmts === 'string' ? stmts : null;
+  const name = raw.fqn ?? raw.name ?? null;
+  return {
+    ...raw,
+    id,
+    provider: raw.provider ?? '',
+    fqn: name,
+    kind: raw.kind ?? null,
+    action: raw.action ?? 'noop',
+    sql: raw.sql ?? payloadSql ?? null,
+    reason: raw.reason ?? raw.summary ?? null,
+  };
+}
+
+export function normalizePlan(raw: Omit<ImportPlan, 'items'> & { items?: RawItem[] }): ImportPlan {
+  return { ...raw, items: (raw.items ?? []).map(normalizeItem) };
+}
+
 export function usePlan(planId: string) {
   return useQuery({
     queryKey: [...KEY, 'plan', planId],
-    queryFn: () => api.get<ImportPlan>(`/bundle_import/plans/${encodeURIComponent(planId)}`),
+    queryFn: async () => normalizePlan(await api.get<Parameters<typeof normalizePlan>[0]>(`/bundle_import/plans/${encodeURIComponent(planId)}`)),
     staleTime: 0,
   });
 }

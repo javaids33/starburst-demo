@@ -35,6 +35,7 @@ async def list_incidents(
     kind: str | None = None,
     fqn: str | None = None,
     severity: str | None = None,
+    q: str | None = None,
     limit: int = Query(200, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     ctx: Ctx = Depends(get_ctx),
@@ -46,13 +47,23 @@ async def list_incidents(
         else:
             where.append("status = %s")
             args.append(status)
-    for col, val in (("kind", kind), ("fqn", fqn), ("severity", severity)):
+    for col, val in (("kind", kind), ("severity", severity)):
         if val:
             where.append(f"{col} = %s")
             args.append(val)
+    if fqn:  # case-insensitive substring, so a schema or catalog prefix works
+        where.append("position(lower(%s) in lower(coalesce(fqn, ''))) > 0")
+        args.append(fqn)
+    if q:
+        where.append(
+            "(position(lower(%s) in lower(title)) > 0 OR position(lower(%s) in lower(coalesce(fqn, ''))) > 0)"
+        )
+        args.extend([q, q])
     w = " AND ".join(where)
     rows = await ctx.db.fetch(
-        f"SELECT * FROM incidents_incidents WHERE {w} ORDER BY last_seen_at DESC, id DESC LIMIT %s OFFSET %s",
+        f"SELECT * FROM incidents_incidents WHERE {w} "
+        "ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END, "
+        "last_seen_at DESC, id DESC LIMIT %s OFFSET %s",
         *args, limit, offset,
     )
     total = await ctx.db.fetchval(f"SELECT count(*) FROM incidents_incidents WHERE {w}", *args)
@@ -115,6 +126,16 @@ async def get_incident(incident_id: int, ctx: Ctx = Depends(get_ctx)) -> dict[st
         except Exception:
             ctx.log.warning("lineage.downstream failed for %s", out["fqn"], exc_info=True)
     out["impact"] = impact
+    run_id = (out.get("detail") or {}).get("run_id")
+    related: list[dict[str, Any]] = []
+    if run_id:
+        rel = await ctx.db.fetch(
+            "SELECT id, kind, severity, status, title, fqn FROM incidents_incidents "
+            "WHERE detail->>'run_id' = %s AND id <> %s ORDER BY id LIMIT 50",
+            str(run_id), incident_id,
+        )
+        related = [dict(r) for r in rel]
+    out["related"] = related
     return out
 
 

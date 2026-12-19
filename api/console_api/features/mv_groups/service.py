@@ -321,6 +321,16 @@ async def _failure_text(ctx: Any, mv: dict[str, Any] | None, held_reason: str | 
     return str(err)[:200]
 
 
+def _node_reason(ns: dict[str, Any] | None) -> str | None:
+    if not ns or ns["state"] not in ("held", "upstream_failed", "skipped"):
+        return None
+    reason = ns.get("hold_reason")
+    # refresh() runs the DAG with only_nodes=plan order, so a skipped node is a fresh MV left out of the plan
+    if ns["state"] == "skipped" and (not reason or reason.startswith("skipped: not selected")):
+        return "skipped: fresh"
+    return reason
+
+
 async def status(ctx: Any, ref: Any) -> dict[str, Any]:
     """Upstream tree with the last DAG run's per-node state and the hold reason for the target."""
     g = await require_group(ctx.db, ref)
@@ -347,15 +357,30 @@ async def status(ctx: Any, ref: Any) -> dict[str, Any]:
     parents: dict[str, list[str]] = {}
     for a, b in edges:
         parents.setdefault(b, []).append(a)
+    mv_svc = ctx.registry.service("managed_mv")
     nodes = []
     for d in mvs:
         k = def_fqn(d)
         ns = node_state.get(k)
+        fresh: dict[str, Any] = {"stale": None, "last_refreshed_at": None}
+        if mv_svc is not None:
+            try:
+                st = await _maybe(mv_svc.staleness(d["id"]))
+                fresh = {"stale": bool(st.get("stale")), "last_refreshed_at": st.get("last_refreshed_at")}
+            except Exception:
+                log.exception("mv_groups: staleness of %s failed", k)
+        last = await ctx.db.fetchrow(
+            "SELECT state, finished_at, error FROM managed_mv_refreshes WHERE mv_id = %s ORDER BY id DESC LIMIT 1",
+            d["id"],
+        )
         nodes.append({
+            **fresh,
+            "last_refresh_state": last["state"] if last else None,
+            "last_refresh_error": (last["error"] or "")[:200] if last and last["state"] == "failed" else None,
             "mv": k, "mv_id": d["id"], "state": ns["state"] if ns else None,
             "icon": ICONS.get(ns["state"], "pending") if ns else "idle",
             "parents": parents.get(k, []), "is_target": k == tfqn,
-            "hold_reason": ns["hold_reason"] if ns and ns["state"] in ("held", "upstream_failed", "skipped") else None,
+            "hold_reason": _node_reason(ns),
         })
     hold_reason = None
     tstate = node_state.get(tfqn)
@@ -373,6 +398,7 @@ async def status(ctx: Any, ref: Any) -> dict[str, Any]:
             hold_reason = tstate["hold_reason"]
     return {
         "group": shape(g, tfqn), "run": run and {**run, "run_id": str(run["run_id"])},
+        "dag_id": str(g["dag_id"]) if g["dag_id"] else None,
         "nodes": nodes, "hold_reason": hold_reason,
     }
 

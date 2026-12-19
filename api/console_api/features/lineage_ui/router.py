@@ -20,6 +20,7 @@ async def _decorated(
     direction: Literal["up", "down", "both"] = "both",
     depth: int = Query(3, ge=1, le=10),
     columns: bool = False,
+    versions: bool = False,
     ctx: Ctx = Depends(get_ctx),
 ) -> dict[str, Any]:
     try:
@@ -30,7 +31,7 @@ async def _decorated(
     if lin is None:
         raise HTTPException(503, "lineage service unavailable")
     graph = await lin.graph(root, direction, depth, columns)
-    return await decorate(ctx, graph)
+    return await decorate(ctx, graph, versions)
 
 
 router.add_api_route("/decorated", _decorated, methods=["GET"])

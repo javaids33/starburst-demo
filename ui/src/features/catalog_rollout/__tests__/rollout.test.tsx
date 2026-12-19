@@ -176,3 +176,40 @@ describe('catalog_rollout UI', () => {
     expect(screen.queryByRole('button', { name: 'Abort' })).toBeNull();
   });
 });
+
+describe('catalog_rollout review fixes', () => {
+  it('start is disabled with no property changes and the diff shows before/after', async () => {
+    mockFetch({
+      '/api/v1/features': FEATURES,
+      '/api/v1/catalogs_admin/connectors': TEMPLATES,
+      '/api/v1/catalogs_admin/catalogs/pg_a': DEF,
+      '/api/v1/catalogs_admin/catalogs': CATALOGS,
+      '/api/v1/catalog_rollout/rollouts': { items: [], total: 0 },
+    });
+    wrap('/admin/rollouts?new=1', <Page />);
+    const user = userEvent.setup();
+    await screen.findByRole('option', { name: /pg_a/ });
+    await user.selectOptions(screen.getByLabelText('Catalog'), 'pg_a');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByLabelText('connection-user');
+    for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByRole('button', { name: 'Start rollout' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    const again = await screen.findByLabelText('connection-user');
+    await user.clear(again);
+    await user.type(again, 'alice');
+    for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByRole('button', { name: 'Start rollout' })).toBeEnabled();
+    expect(screen.getByLabelText('Property changes')).toHaveTextContent('bob');
+    expect(screen.getByLabelText('Property changes')).toHaveTextContent('alice');
+  });
+
+  it('hides the rollback button once rolled back', async () => {
+    mockFetch({ '/api/v1/features': FEATURES, '/api/v1/catalog_rollout/rollouts/5': run({ state: 'rolled_back', reason: 'x', finished_at: '2026-01-01T00:05:00Z' }) });
+    wrap('/admin/rollouts?run=5', <RunDetail id={5} onBack={() => {}} />);
+    await screen.findByTestId('run-state');
+    expect(screen.queryByTestId('rollback-button')).toBeNull();
+  });
+});

@@ -66,3 +66,8 @@ export function pct(v: number | null | undefined): string {
 export function isRunning(state: string | null | undefined): boolean {
   return state === 'running';
 }
+
+/** Runs recorded before the provider guard (provider "none") scored nothing; their accuracy is not meaningful. */
+export function scored(r: Pick<EvalRun, 'provider' | 'state'>): boolean {
+  return r.state === 'succeeded' && !!r.provider && r.provider !== 'none';
+}

@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../shell/api';
 import type { TableRef } from '../../shell/types';
-import { ErrorState, RelativeTime, Spinner, StatTile, Tabs, fmtBytes, fmtNumber } from '../../shell/components';
+import { EmptyState, ErrorState, RelativeTime, Spinner, StatTile, Tabs, fmtBytes, fmtNumber } from '../../shell/components';
 import { KINDS, tablePath, type Summary } from './lib';
 import './iceberg.css';
 import { FilesView } from './FilesView';
-import { KindTable } from './MetaTable';
+import { BackingNote, KindTable } from './MetaTable';
 import { SnapshotsView } from './SnapshotsView';
+import { SchemaChangedBadge, SchemaHistoryView } from './SchemaHistoryView';
 
 /** Iceberg metadata for one table: summary cards plus one sub-tab per metadata table. */
 export default function IcebergPanel({ table }: { table: TableRef }) {
@@ -20,8 +21,13 @@ export default function IcebergPanel({ table }: { table: TableRef }) {
     <div className="sk-iceberg" data-testid="iceberg-panel">
       {summary.isLoading && <Spinner label="Loading Iceberg metadata" />}
       {summary.error && <ErrorState error={summary.error} />}
-      {summary.data && <SummaryCards s={summary.data} />}
-      {summary.data && (
+      {summary.data && summary.data.iceberg === false && (
+        <EmptyState title="Not an Iceberg table" description={summary.data.reason ?? 'This is a plain view.'} />
+      )}
+      {summary.data && summary.data.iceberg !== false && <BackingNote table={summary.data.backing_table} />}
+      {summary.data && summary.data.iceberg !== false && <SchemaChangedBadge table={table} />}
+      {summary.data && summary.data.iceberg !== false && <SummaryCards s={summary.data} />}
+      {summary.data && summary.data.iceberg !== false && (
         <Tabs
           tabs={KINDS.map((k) => ({
             id: k.id,
@@ -29,6 +35,8 @@ export default function IcebergPanel({ table }: { table: TableRef }) {
             content:
               k.id === 'snapshots' ? (
                 <SnapshotsView table={table} />
+              ) : k.id === 'schema_history' ? (
+                <SchemaHistoryView table={table} />
               ) : k.id === 'files' ? (
                 <FilesView table={table} />
               ) : (

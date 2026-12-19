@@ -42,7 +42,7 @@ class ChannelPatch(BaseModel):
 class RouteBody(BaseModel):
     priority: int = 100
     match: dict[str, Any] = Field(default_factory=dict)
-    target: Literal["owner", "oncall", "support_channel", "team", "channel"]
+    target: Literal["owner", "oncall", "support_channel", "team", "channel", "escalation"]
     channel_id: int | None = None
     throttle_minutes: int = 30
     enabled: bool = True
@@ -51,7 +51,7 @@ class RouteBody(BaseModel):
 class RoutePatch(BaseModel):
     priority: int | None = None
     match: dict[str, Any] | None = None
-    target: Literal["owner", "oncall", "support_channel", "team", "channel"] | None = None
+    target: Literal["owner", "oncall", "support_channel", "team", "channel", "escalation"] | None = None
     channel_id: int | None = None
     throttle_minutes: int | None = None
     enabled: bool | None = None

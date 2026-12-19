@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ConfirmDialog, DataTable, EmptyState, ErrorState, KeyValueList, PageHeader, Spinner, StatusBadge, useToast,
   type Column,
@@ -50,7 +51,21 @@ function GroupDetail({ group }: { group: Group }) {
           { label: 'Target', value: group.target_fqn ?? '-' },
           { label: 'Hold until fresh', value: group.hold_until_fresh ? 'yes' : 'no' },
           { label: 'DAG', value: group.dag_name },
-          { label: 'Last run', value: status.data?.run ? <StatusBadge state={status.data.run.state} /> : '-' },
+          {
+            label: 'Last run',
+            value: status.data?.run ? (
+              <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                <StatusBadge state={status.data.run.state} />
+                {status.data.dag_id && (
+                  <Link to={`/workflows/dags/${status.data.dag_id}/runs/${status.data.run.run_id}`}>
+                    view run ({new Date(status.data.run.started_at).toLocaleString()})
+                  </Link>
+                )}
+              </span>
+            ) : status.isLoading ? '-' : (
+              <span className="sk-muted">never run: use Refresh stale to start a coordinated run</span>
+            ),
+          },
         ]}
       />
       {status.data?.hold_reason && (
@@ -133,7 +148,14 @@ export default function Page() {
         <EmptyState title="No MV groups" description="Create one by naming a managed MV as the target." />
       )}
       {groups.data && groups.data.items.length > 0 && (
-        <DataTable columns={columns} rows={groups.data.items} onRowClick={(r) => setSelected(r.id)} />
+        <div style={{ marginBottom: 12 }}>
+          <DataTable
+            columns={columns}
+            rows={groups.data.items}
+            onRowClick={(r) => setSelected(r.id)}
+            height={Math.min(400, 28 * (groups.data.items.length + 1) + 29 + 4)}
+          />
+        </div>
       )}
       {sel && <GroupDetail group={sel} />}
       <ConfirmDialog

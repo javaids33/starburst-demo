@@ -5,21 +5,46 @@ import { api } from '../../shell/api';
 import { EmptyState, ErrorState, KeyValueList, PageHeader, RelativeTime, Spinner, StatusBadge, useUrlFilters } from '../../shell/components';
 import { LineageGraph } from './LineageGraph';
 import {
-  NODE_CAP, analyzeBroken, catalogHref, editorHref, freshTone,
+  NODE_CAP, analyzeBroken, catalogHref, definitionHref, editorHref, freshTone, neighbours, shortName,
   type ColumnEdge, type LEdge, type LGraph, type LNode,
 } from './lib';
 
-export function useDecorated(root: string, direction: string, depth: number, columns: boolean) {
+export function useDecorated(root: string, direction: string, depth: number, columns: boolean, versions = false) {
   return useQuery({
-    queryKey: ['lineage_ui', 'decorated', root, direction, depth, columns],
-    queryFn: () => api.get<LGraph>('/lineage_ui/decorated', { root, direction, depth, columns }),
+    queryKey: ['lineage_ui', 'decorated', root, direction, depth, columns, versions],
+    queryFn: () => api.get<LGraph>('/lineage_ui/decorated', { root, direction, depth, columns, versions }),
     enabled: !!root,
     refetchInterval: 30_000,
     retry: false,
   });
 }
 
-function SidePanel({ node, onClose }: { node: LNode; onClose: () => void }) {
+function NodeList({ title, items, onPick, testId }: { title: string; items: LNode[]; onPick: (id: string) => void; testId: string }) {
+  return (
+    <section data-testid={testId}>
+      <h4>{title}</h4>
+      {items.length === 0 ? (
+        <span className="sk-muted">none in view</span>
+      ) : (
+        <ul className="lin-nb">
+          {items.map((n) => (
+            <li key={n.id}>
+              <button className="sk-btn" onClick={() => onPick(n.id)} title={n.id}>
+                {shortName(n.id)}
+              </button>{' '}
+              <span className="sk-badge" data-tone={freshTone(n.last_refreshed_at)}>
+                {n.last_refreshed_at ? <RelativeTime value={n.last_refreshed_at} /> : 'unknown'}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function SidePanel({ node, nodes, edges, onPick, onClose }: { node: LNode; nodes: LNode[]; edges: LEdge[]; onPick: (id: string) => void; onClose: () => void }) {
+  const { builtFrom, usedBy } = neighbours(node.id, nodes, edges);
   const cols = useQuery({
     queryKey: ['lineage_ui', 'columns', node.id],
     queryFn: () => api.get<{ items?: { column?: string; name?: string }[] } | unknown>('/lineage/columns', { fqn: node.id }),
@@ -46,8 +71,11 @@ function SidePanel({ node, onClose }: { node: LNode; onClose: () => void }) {
             ),
           },
           { label: 'Health', value: node.health_score ?? '-' },
+          ...(node.serving_version ? [{ label: 'Serving', value: `v${node.serving_version}` }] : []),
         ]}
       />
+      <NodeList title="Built from" items={builtFrom} onPick={onPick} testId="lin-built-from" />
+      <NodeList title="Used by" items={usedBy} onPick={onPick} testId="lin-used-by" />
       <section>
         <h4>Recent runs</h4>
         {node.last_run ? (
@@ -92,6 +120,9 @@ function SidePanel({ node, onClose }: { node: LNode; onClose: () => void }) {
         <Link className="sk-btn" to={editorHref(node.id)}>
           Open in editor
         </Link>
+        <Link className="sk-btn" to={definitionHref(node.id)}>
+          View definition
+        </Link>
       </section>
     </aside>
   );
@@ -112,17 +143,29 @@ function columnView(g: LGraph): { nodes: LNode[]; edges: LEdge[] } {
 }
 
 export default function Page() {
-  const [f, setF] = useUrlFilters({ root: '', direction: 'both', up: '2', down: '2', columns: '', broken: '' });
+  const [f, setF] = useUrlFilters({ root: '', direction: 'both', up: '4', down: '3', columns: '', broken: '', versions: '' });
   const [rootInput, setRootInput] = useState(f.root);
   const [selected, setSelected] = useState<string | null>(f.root || null);
   const [hover, setHover] = useState<LEdge | null>(null);
-  const up = Number(f.up) || 2;
-  const down = Number(f.down) || 2;
+  const up = f.up === '0' ? 0 : Number(f.up) || 4;
+  const down = f.down === '0' ? 0 : Number(f.down) || 3;
+  const versions = f.versions === '1';
   const columns = f.columns === '1';
   const brokenOnly = f.broken === '1';
   const depth = Math.max(up, down);
   const direction = up > 0 && down > 0 ? 'both' : up > 0 ? 'up' : 'down';
-  const q = useDecorated(f.root, direction, depth, columns);
+  const sugg = useQuery({
+    queryKey: ['lineage_ui', 'suggest', rootInput.trim().toLowerCase()],
+    queryFn: () => api.get<{ items?: { fqn: string }[] }>('/explorer_search/', { q: rootInput.trim(), limit: 20 }),
+    enabled: rootInput.trim().length >= 2 && rootInput.trim() !== f.root,
+    retry: false,
+    staleTime: 30_000,
+  });
+  const suggestions = useMemo(
+    () => [...new Set((sugg.data?.items ?? []).map((i) => i.fqn).filter((x) => x && (versions || !/__v\d+$/.test(x))))],
+    [sugg.data, versions],
+  );
+  const q = useDecorated(f.root, direction, depth, columns, versions);
   useEffect(() => setRootInput(f.root), [f.root]);
   useEffect(() => {
     if (f.root) setSelected(f.root);
@@ -147,12 +190,18 @@ export default function Page() {
       >
         <input
           className="sk-input"
+          list="lin-suggest"
           style={{ minWidth: 280 }}
           placeholder="catalog.schema.table"
           aria-label="Root table"
           value={rootInput}
           onChange={(e) => setRootInput(e.target.value)}
         />
+        <datalist id="lin-suggest">
+          {suggestions.map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
         <button className="sk-btn sk-btn-primary" type="submit">
           Show
         </button>
@@ -166,6 +215,9 @@ export default function Page() {
         </label>
         <label>
           <input type="checkbox" checked={columns} onChange={(e) => setF({ columns: e.target.checked ? '1' : '' })} /> Column mode
+        </label>
+        <label>
+          <input type="checkbox" checked={versions} onChange={(e) => setF({ versions: e.target.checked ? '1' : '' })} /> Show MV versions
         </label>
         <label>
           <input type="checkbox" checked={brokenOnly} onChange={(e) => setF({ broken: e.target.checked ? '1' : '' })} /> Broken flows only
@@ -214,7 +266,7 @@ export default function Page() {
                 {hover ? `${hover.src} -> ${hover.dst}: ${hover.run_count} runs, last query ${hover.last_query_id ?? '-'}` : ' '}
               </div>
             </div>
-            {sel && <SidePanel node={sel} onClose={() => setSelected(null)} />}
+            {sel && <SidePanel node={sel} nodes={nodes} edges={edges} onPick={setSelected} onClose={() => setSelected(null)} />}
           </div>
         </>
       )}

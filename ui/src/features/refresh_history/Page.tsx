@@ -11,7 +11,7 @@ import type { HistoryJob, HistoryRun, Listing } from './types';
 
 const JOB_COLUMNS: Column<HistoryJob>[] = [
   { key: 'last_status', label: 'Status', width: 110, render: (v) => <StatusBadge state={String(v)} /> },
-  { key: 'name', label: 'Name' },
+  { key: 'name', label: 'Name', width: 380 },
   { key: 'kind', label: 'Kind', width: 90, render: (v) => <span className="sk-badge" data-tone="muted">{String(v)}</span> },
   {
     key: 'recent_durations', label: 'Duration trend', width: 120,
@@ -95,7 +95,7 @@ export default function Page() {
         onChange={setFilters}
         fields={[
           { key: 'name', label: 'Name', placeholder: 'job or table' },
-          { key: 'failed', label: 'Failed only', type: 'select', options: [{ value: '1', label: 'Failed only' }] },
+          { key: 'failed', label: 'Status', type: 'select', options: [{ value: '1', label: 'Failed only' }] },
         ]}
       />
       {q.isLoading && <Spinner />}

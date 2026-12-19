@@ -7,6 +7,17 @@ export interface Sub {
   kinds: string[];
   min_severity: 'info' | 'warning' | 'critical';
   created_at: string;
+  state?: 'ok' | 'failed' | 'upstream_failed';
+  incident?: { id: number; fqn: string; kind: string; severity: string; title: string } | null;
+  cause_path?: string[] | null;
+  last_notified_at?: string | null;
+  last_incident_id?: number | null;
+}
+
+export function describeState(s: Pick<Sub, 'state' | 'incident' | 'cause_path'>): string {
+  if (s.state === 'failed') return `Failed: ${s.incident?.kind ?? 'incident'}`;
+  if (s.state === 'upstream_failed') return `Upstream ${s.cause_path?.[0] ?? ''}: ${s.incident?.kind ?? 'incident'}`;
+  return 'OK';
 }
 
 export interface ListResponse<T> {

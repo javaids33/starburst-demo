@@ -11,7 +11,9 @@ pytestmark = pytest.mark.pg_features("gov_tags", "gov_inventory", "gov_coverage"
 OBJECTS = [
     ("iceberg", "demo", "t", "table", "orders"),
     ("iceberg", "demo", "u", "table", None),
-    ("iceberg", "demo", "v", "view", None),  # views are not in scope
+    ("iceberg", "demo", "v", "view", "mv view"),  # logical views (MVs) are in scope
+    ("iceberg", "demo", "u__v3", "table", None),  # MV backing table, excluded
+    ("tpch", "tiny", "orders", "table", None),  # sample catalog, excluded by default
     ("hive", "raw", "r", "table", None),
 ]
 
@@ -45,9 +47,9 @@ async def test_summary_matches_seeded_fixture(pg_db):
     async with app_client(["gov_inventory", "gov_tags", "gov_coverage"], ctx=make_ctx(db=pg_db),
                           user="alice") as c:
         body = (await c.get("/api/v1/gov_coverage/summary")).json()
-        assert body["total"]["tables"] == 3  # dropped and view rows excluded
+        assert body["total"]["tables"] == 4  # dropped, backing and sample rows excluded; view counted
         demo = {i["schema_fqn"]: i for i in body["items"]}["iceberg.demo"]
-        assert demo["tables"] == 2
+        assert demo["tables"] == 3
         assert demo["pct"]["owner"] == 100.0 and demo["pct"]["team"] == 100.0
         assert demo["pct"]["sensitivity"] == 100.0  # inherited from the schema tag
         assert demo["pct"]["description"] == 100.0  # t has a trino comment, u has a description tag
@@ -56,6 +58,9 @@ async def test_summary_matches_seeded_fixture(pg_db):
 
         only_hive = (await c.get("/api/v1/gov_coverage/summary", params={"catalog": "hive"})).json()
         assert only_hive["total"]["tables"] == 1 and [i["catalog"] for i in only_hive["items"]] == ["hive"]
+
+        tpch = (await c.get("/api/v1/gov_coverage/summary", params={"catalog": "tpch"})).json()
+        assert tpch["total"]["tables"] == 1  # explicit catalog filter opts back in to sample catalogs
 
         gaps = (await c.get("/api/v1/gov_coverage/gaps", params={"missing": "owner", "schema": "iceberg.demo"})).json()
         assert gaps["total"] == 0  # owner is inherited from iceberg.demo for both tables

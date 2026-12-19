@@ -332,7 +332,9 @@ class RolloutEngine:
         try:
             cur = await admin.get_definition(catalog)
             if run["to_version"] is None and cur["current_version"] == run["from_version"]:
-                cur = await admin.update(catalog, run["props"], ACTOR, note=f"rollout {rid}")
+                # update() replaces the whole non-secret set: send live props (secrets redacted = kept) + the delta
+                merged = {**cur["properties"], **run["props"]}
+                cur = await admin.update(catalog, merged, ACTOR, note=f"rollout {rid}")
             to_version = cur["current_version"]
         except CatalogError as e:
             await self._drop_canary(catalog)
@@ -359,7 +361,10 @@ class RolloutEngine:
         base: dict[str, Any] = {}
         if health is not None:
             sample = await health.error_rate(catalog, start, now)
-            base = await health.error_rate(catalog, start - max(elapsed, timedelta(minutes=1)), start)
+            # Stats are per-minute buckets and the sample window includes the promotion minute's bucket,
+            # so the baseline must end at the start of that minute or the two windows overlap.
+            base_end = start.replace(second=0, microsecond=0)
+            base = await health.error_rate(catalog, base_end - max(elapsed, timedelta(minutes=1)), base_end)
         probes_ok = await self._probe(
             rid, "watching", catalog, pol["probe_sql"], now, sample.get("rate"), sample.get("p95_wall_s"))
         await self.db.execute("UPDATE catalog_rollout_runs SET last_check_at = %s WHERE id = %s", now, rid)

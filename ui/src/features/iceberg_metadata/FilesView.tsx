@@ -3,7 +3,7 @@ import { api } from '../../shell/api';
 import type { TableRef } from '../../shell/types';
 import { DataTable, ErrorState, Spinner, TimeSeriesChart, fmtBytes, fmtNumber } from '../../shell/components';
 import { SMALL_FILE_BYTES, isSmallFileMedian, median, sizeHistogram, tablePath, toObjects, type MetaResult } from './lib';
-import { metaColumns } from './MetaTable';
+import { BackingNote, metaColumns } from './MetaTable';
 
 const FILE_LIMIT = 1000;
 
@@ -22,6 +22,7 @@ export function FilesView({ table }: { table: TableRef }) {
   const med = median(sizes);
   return (
     <div>
+      <BackingNote table={q.data.backing_table} />
       {rows.length >= FILE_LIMIT && (
         <div className="sk-muted">Histogram and median use the {fmtNumber(FILE_LIMIT)} largest files.</div>
       )}

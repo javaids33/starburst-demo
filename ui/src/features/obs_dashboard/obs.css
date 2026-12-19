@@ -75,3 +75,5 @@
     grid-template-columns: 1fr;
   }
 }
+
+.obs-toggle { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; font-size: 12px; }

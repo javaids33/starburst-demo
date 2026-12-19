@@ -25,6 +25,15 @@ def is_maintenance(query_type: str | None, sql: str | None) -> bool:
     return bool(sql and _ALTER_EXEC_RE.match(_COMMENT_RE.sub(" ", sql)))
 
 
+_BACKING_RE = re.compile(r"__v\d+$")
+BACKING_SQL_RE = r"__v[0-9]+$"
+
+
+def is_backing_table(name: str) -> bool:
+    """Managed-MV versioned backing tables (<mv>__v4); their freshness belongs to the MV."""
+    return bool(_BACKING_RE.search(name or ""))
+
+
 def split_fqn(fqn: str) -> tuple[str, str, str] | None:
     parts = (fqn or "").split(".")
     if len(parts) != 3 or not all(parts):
@@ -52,6 +61,7 @@ def shape(row: dict[str, Any]) -> dict[str, Any]:
         "last_snapshot_id": row.get("last_snapshot_id"),
         "last_checked_at": row.get("last_checked_at"),
         "dropped": bool(row.get("dropped")),
+        "internal": is_backing_table(row["table_name"]),
     }
 
 
@@ -86,6 +96,8 @@ class FreshnessService:
         catalog: str | None = None,
         schema: str | None = None,
         include_dropped: bool = False,
+        include_internal: bool = True,
+        q: str | None = None,
     ) -> list[dict[str, Any]]:
         where, args = [], []
         if not include_dropped:
@@ -96,6 +108,12 @@ class FreshnessService:
         if schema:
             where.append("schema_name = %s")
             args.append(schema.lower())
+        if not include_internal:
+            where.append("table_name !~ %s")
+            args.append(BACKING_SQL_RE)
+        if q and q.strip():
+            where.append("(catalog || '.' || schema_name || '.' || table_name) ILIKE %s")
+            args.append("%" + re.sub(r"([\\%_])", r"\\\1", q.strip()) + "%")
         if stale_minutes is not None:
             where.append("(last_data_change_at IS NULL OR last_data_change_at < now() - make_interval(secs => %s))")
             args.append(float(stale_minutes) * 60.0)

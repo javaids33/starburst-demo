@@ -4,7 +4,9 @@ import { api } from '../../shell/api';
 import { ConfirmDialog, DataTable, EmptyState, ErrorState, Modal, Spinner, errorMessage, pushToast, type Column } from '../../shell/components';
 import { NOTIFY_KEY, useChannels, useRoutes } from './queries';
 import {
+  CONTACT_BLIND_TARGETS,
   ROUTE_TARGETS,
+  TARGET_HINTS,
   SEVERITIES,
   describeMatch,
   emptyRouteForm,
@@ -80,7 +82,20 @@ export default function RoutesTab() {
   const columns: Column[] = [
     { key: 'priority', label: 'Priority', type: 'number', width: 80 },
     { key: 'match', label: 'Match (first match wins)', width: 360, render: (_v, row) => describeMatch((row as unknown as Route).match) },
-    { key: 'target', label: 'Target', width: 130 },
+    {
+      key: 'target',
+      label: 'Target',
+      width: 190,
+      render: (v) => {
+        const t = v as Route['target'];
+        return (
+          <span title={TARGET_HINTS[t]}>
+            {t}
+            {CONTACT_BLIND_TARGETS.includes(t) && <span className="sk-muted"> (ignores oncall/support contacts)</span>}
+          </span>
+        );
+      },
+    },
     { key: 'channel_id', label: 'Channel', width: 160, render: (v) => channelName(v as number | null) },
     { key: 'throttle_minutes', label: 'Throttle (min)', type: 'number', width: 120 },
     { key: 'enabled', label: 'Enabled', width: 80, render: (v) => (v ? 'yes' : 'no') },
@@ -158,6 +173,7 @@ export default function RoutesTab() {
                 </option>
               ))}
             </select>
+            <span className="sk-muted">{TARGET_HINTS[form.target]}</span>
           </label>
           <label>
             Channel

@@ -283,3 +283,33 @@ describe('run view', () => {
     expect(await screen.findByTestId('gantt-bar-A')).toBeTruthy();
   });
 });
+
+import { ellipsize, ganttLayout, holdSummary, queryIdFrom, toneState, topoOrder } from './graph';
+
+describe('run view helpers', () => {
+  it('orders topologically', () => {
+    expect(topoOrder(['c', 'a', 'b'], [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }])).toEqual(['a', 'b', 'c']);
+  });
+  it('summarises holds in plain language', () => {
+    const s = holdSummary('k', [{ from: 'a', to: 'k' }, { from: 'b', to: 'k' }], 'all_success', false);
+    expect(s).toContain('Waits for 2 upstreams');
+    expect(s).toContain('held if any fails');
+  });
+  it('extracts a trino query id and maps tones', () => {
+    expect(queryIdFrom('boom 20261219_164054_30984_md2rp bad')).toBe('20261219_164054_30984_md2rp');
+    expect(queryIdFrom('nothing')).toBeNull();
+    expect(toneState('held')).toBe('WARNING');
+    expect(ellipsize('abcdefghij', 5)).toBe('abcd…');
+  });
+  it('collapses long idle gaps so short bars stay visible', () => {
+    const t0 = 0;
+    const l = ganttLayout([
+      { id: 'a', start: t0, end: t0 + 2000 },
+      { id: 'b', start: t0 + 12 * 60000, end: t0 + 12 * 60000 + 1000 },
+    ]);
+    expect(l.breaks).toHaveLength(1);
+    expect(l.bars[0].width).toBeGreaterThan(3);
+    expect(l.bars[1].left + l.bars[1].width).toBeLessThanOrEqual(100.01);
+    expect(l.ticks).toHaveLength(6);
+  });
+});

@@ -20,7 +20,7 @@ async def list_objects(
     level: str | None = Query(None),
     catalog: str | None = Query(None),
     q: str | None = Query(None, description="substring of the fqn, case-insensitive"),
-    untagged: bool = Query(False, description="only objects with no tag and no contact row"),
+    untagged: bool = Query(False, description="only objects with no tag and no non-empty contact row"),
     limit: int = Query(100, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     ctx: Ctx = Depends(get_ctx),

@@ -14,7 +14,8 @@ import {
   type Column,
 } from '../../shell/components';
 import { NOTIFY_KEY, inboxCountKey, inboxKey, useInbox } from './queries';
-import type { InboxRow } from './model';
+import { Link } from 'react-router-dom';
+import { resolveAlertLink, type InboxRow } from './model';
 
 export default function InboxTab() {
   const [unreadOnly, setUnreadOnly] = useState(true);
@@ -51,9 +52,9 @@ export default function InboxTab() {
     );
 
   const columns: Column[] = [
-    { key: 'created_at', label: 'Created', type: 'time', width: 140 },
+    { key: 'created_at', label: 'Created', type: 'time', width: 190 },
     { key: 'severity', label: 'Severity', width: 100, render: (v) => <StatusBadge state={v == null ? null : String(v)} /> },
-    { key: 'title', label: 'Title', width: 320 },
+    { key: 'title', label: 'Title', width: 480 },
     { key: 'team', label: 'Team', width: 140 },
     { key: 'read_at', label: 'Status', width: 120, render: (_v, row) => readButton(row as unknown as InboxRow) },
   ];
@@ -71,7 +72,8 @@ export default function InboxTab() {
         <span className="sk-muted">{inbox.data?.total ?? rows.length} total</span>
       </div>
       {rows.length === 0 ? (
-        <EmptyState title={unreadOnly ? 'No unread alerts' : 'No alerts'} description="Alerts routed to you or your team show up here." />
+        <EmptyState title={unreadOnly ? 'No unread alerts' : 'No alerts'} description='Alerts routed to you or your team show up here. If you are not on any team, join one to receive team alerts.'
+          />
       ) : (
         <DataTable
           columns={columns}
@@ -86,12 +88,14 @@ export default function InboxTab() {
             <div>
               <StatusBadge state={selected.severity} /> <RelativeTime value={selected.created_at} />
             </div>
-            <p>{selected.body || <span className="sk-muted">No details.</span>}</p>
-            {selected.link && (
+            <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              {selected.body || <span className="sk-muted">No details.</span>}
+            </p>
+            {resolveAlertLink(selected.link) && (
               <p>
-                <a href={selected.link} target="_blank" rel="noreferrer">
-                  Open link
-                </a>
+                <Link to={resolveAlertLink(selected.link) as string} onClick={() => setSelected(null)}>
+                  Open incident
+                </Link>
               </p>
             )}
             <div>{readButton(selected)}</div>

@@ -245,6 +245,8 @@ class NotifyService:
             "type": ch["type"] if ch else "inapp",
             "recipient": recipient,
             "via": via,
+            # Who actually receives it: the named person, else the channel's configured addresses.
+            "display_recipient": recipient or _channel_audience(ch),
         }
 
     async def _person(self, user: str, via: str) -> list[dict[str, Any]]:
@@ -277,6 +279,20 @@ class NotifyService:
             if target == "owner" and contacts.get("owner"):
                 step["owner"] = contacts["owner"]
                 out += await self._person(contacts["owner"], via)
+        elif target == "escalation":
+            # First step that yields a delivery wins: oncall, support_channel, owner (person), team.
+            for sub in ("oncall", "support_channel", "owner", "team"):
+                out = await self._expand_target(
+                    sub,
+                    channel_id=None,
+                    team=team if sub == "team" else None,
+                    contacts=contacts,
+                    steps=steps,
+                    via=f"{via}:{sub}",
+                )
+                if out:
+                    break
+            return out
         elif target == "oncall":
             if contacts.get("oncall"):
                 step["oncall"] = contacts["oncall"]
@@ -335,6 +351,7 @@ class NotifyService:
             "route_id": None,
             "throttle_minutes": DEFAULT_THROTTLE_MINUTES,
             "steps": steps,
+            "warnings": [],
             "deliveries": [],
         }
         deliveries: list[dict[str, Any]] = []
@@ -365,6 +382,13 @@ class NotifyService:
                 trace["route_id"] = chosen["id"]
                 trace["throttle_minutes"] = int(chosen["throttle_minutes"])
                 the_team = (chosen["match"] or {}).get("team") or team or contacts.get("team")
+                ignored = [c for c in routing.IGNORED_CONTACTS.get(chosen["target"], ()) if contacts.get(c)]
+                if ignored:
+                    trace["warnings"].append(
+                        f"route {chosen['id']} target '{chosen['target']}' ignores populated contact(s) "
+                        + ", ".join(f"{c}={contacts[c]}" for c in ignored)
+                        + "; use target 'escalation' (oncall, support_channel, owner, team)"
+                    )
                 deliveries = await self._expand_target(
                     chosen["target"],
                     channel_id=chosen["channel_id"],
@@ -504,14 +528,22 @@ class NotifyService:
         self, user: str, title: str, body: str, link: str | None, severity: str, team: str | None
     ) -> None:
         await self.db.execute(
-            "INSERT INTO notify_inbox (user_name, team, title, body, link, severity) VALUES (%s,%s,%s,%s,%s,%s)",
+            "INSERT INTO notify_inbox (user_name, team, title, body, link, severity, read_at) "
+            "VALUES (%s,%s,%s,%s,%s,%s, CASE WHEN %s THEN now() END)",
             user,
             team,
             title,
             body,
             link,
             severity,
+            title.startswith("Resolved:"),  # recovery notices need no attention: store them as read
         )
+
+
+def _channel_audience(ch: dict[str, Any] | None) -> str | None:
+    """Configured recipients of an email channel, shown where a delivery has no named person."""
+    rec = ((ch or {}).get("config") or {}).get("recipients")
+    return ", ".join(rec) if isinstance(rec, list) and rec else None
 
 
 def _dumps(obj: Any) -> str:

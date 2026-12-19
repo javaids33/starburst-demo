@@ -6,10 +6,10 @@ import { useCheckRuns, useChecks, type Check } from './api';
 import { CHECK_KINDS, KIND_FIELDS, OPS, buildCheckBody, checkSparkValues, type CheckKind } from './lib';
 import { QState } from './ui';
 
-function History({ id }: { id: number }) {
+function History({ id, last }: { id: number; last?: string | null }) {
   const runs = useCheckRuns(id);
   const items = runs.data?.items ?? [];
-  if (!items.length) return <span className="sk-muted">no runs</span>;
+  if (!items.length) return last ? <StatusBadge state={last} /> : <span className="sk-muted">no runs</span>;
   return (
     <span title={items.map((r) => r.status).join(', ')}>
       <Sparkline values={checkSparkValues(items)} width={80} height={18} />
@@ -72,7 +72,7 @@ export function Checks({ prefill }: { prefill?: string }) {
     { key: 'kind', label: 'Kind', width: 130 },
     { key: 'severity', label: 'Severity', width: 80, render: (v) => <StatusBadge state={String(v)} /> },
     { key: 'cron', label: 'Schedule', width: 110 },
-    { key: 'id', label: 'History', width: 110, render: (v) => <History id={Number(v)} /> },
+    { key: 'id', label: 'History', width: 110, render: (v, r) => <History id={Number(v)} last={r.last_status} /> },
     {
       key: 'run',
       label: '',

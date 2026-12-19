@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from collections import defaultdict
 from datetime import date
@@ -36,13 +37,32 @@ def canon(name: str | None) -> str | None:
     return ".".join(parts)
 
 
-def extract_tables(row: dict[str, Any]) -> list[str]:
-    """Tables read: input_tables when present, else tables (deduped, sorted, system catalogs excluded)."""
+_PHYS_SUFFIX = re.compile(r"__v\d+$")
+
+
+def logical(fqn: str, mvs: frozenset[str] | set[str]) -> str:
+    """iceberg.s.mv__v3 -> iceberg.s.mv when `iceberg.s.mv` is a managed MV; anything else is unchanged."""
+    base = _PHYS_SUFFIX.sub("", fqn)
+    return base if base != fqn and base in mvs else fqn
+
+
+async def mv_names(db: Any) -> frozenset[str]:
+    """Lowercase fqns of registered managed MVs (empty when the managed_mv feature is not installed)."""
+    try:
+        rows = await db.fetch("SELECT catalog, schema_name, name FROM managed_mv_defs")
+    except Exception:
+        return frozenset()
+    return frozenset(f"{r['catalog']}.{r['schema_name']}.{r['name']}".lower() for r in rows)
+
+
+def extract_tables(row: dict[str, Any], mvs: frozenset[str] | set[str] = frozenset()) -> list[str]:
+    """Tables read: input_tables when present, else tables (deduped, sorted, system catalogs excluded).
+    Versioned physical tables of managed MVs (`mv__vN`) count as the MV itself."""
     raw = list(row.get("input_tables") or []) or list(row.get("tables") or [])
-    return sorted({f for f in (canon(t) for t in raw) if f})
+    return sorted({logical(f, mvs) for f in (canon(t) for t in raw) if f})
 
 
-def extract_columns(row: dict[str, Any]) -> dict[str, set[str]]:
+def extract_columns(row: dict[str, Any], mvs: frozenset[str] | set[str] = frozenset()) -> dict[str, set[str]]:
     """{fqn: {column}} from io_inputs[].columns (entries are names or {name|columnName: ...})."""
     out: dict[str, set[str]] = defaultdict(set)
     for inp in row.get("io_inputs") or []:
@@ -51,6 +71,7 @@ def extract_columns(row: dict[str, Any]) -> dict[str, set[str]]:
         )
         if not f:
             continue
+        f = logical(f, mvs)
         for c in inp.get("columns") or []:
             name = c if isinstance(c, str) else (c.get("name") or c.get("columnName") if isinstance(c, dict) else None)
             if name:
@@ -81,7 +102,7 @@ _UPSERT_COL = (
 )
 
 
-async def process_row(tx: Any, row: dict[str, Any]) -> bool:
+async def process_row(tx: Any, row: dict[str, Any], mvs: frozenset[str] | set[str] = frozenset()) -> bool:
     """Aggregate one completed query. Returns False when it was already processed or contributes nothing."""
     n = await tx.execute(
         "INSERT INTO usage_processed (query_id) VALUES (%s) ON CONFLICT (query_id) DO NOTHING", row["query_id"]
@@ -90,7 +111,7 @@ async def process_row(tx: Any, row: dict[str, Any]) -> bool:
         return False
     if skip_row(row):
         return False
-    tables = extract_tables(row)
+    tables = extract_tables(row, mvs)
     if not tables:
         return False
     day = row_day(row)
@@ -100,7 +121,7 @@ async def process_row(tx: Any, row: dict[str, Any]) -> bool:
     share_r = int((row.get("physical_input_rows") or 0) // len(tables))
     for f in tables:
         await tx.execute(_UPSERT_TABLE, day, f, user, share_b, share_r, failed)
-    for f, cols in extract_columns(row).items():
+    for f, cols in extract_columns(row, mvs).items():
         if f not in tables:
             continue
         for c in sorted(cols):
@@ -112,10 +133,42 @@ async def ingest_once(ctx: Any, limit: int = BATCH) -> int:
     """Process one watermark batch. Returns the number of rows read from query_events."""
     async with watermark.batch(ctx, CONSUMER, limit=limit) as rows:
         if rows:
+            mvs = await mv_names(ctx.db)
             async with ctx.db.transaction() as tx:
                 for r in rows:
-                    await process_row(tx, r)
+                    await process_row(tx, r, mvs)
     return len(rows)
+
+
+_VER = "regexp_replace(t.fqn, '__v[0-9]+$', '')"
+
+
+async def merge_versions(ctx: Any) -> None:
+    """Fold usage rows recorded against a managed MV's versioned tables (`mv__vN`) into the MV's logical fqn."""
+    mvs = sorted(await mv_names(ctx.db))
+    if not mvs:
+        return
+    await ctx.db.execute(
+        f"WITH moved AS (DELETE FROM usage_table_daily t "
+        f"WHERE t.fqn ~ '__v[0-9]+$' AND {_VER} = ANY(%s) RETURNING t.*) "
+        f"INSERT INTO usage_table_daily (day, fqn, user_name, queries, bytes_read, rows_read, failed) "
+        f"SELECT day, regexp_replace(fqn, '__v[0-9]+$', ''), user_name, sum(queries), sum(bytes_read), "
+        f"sum(rows_read), sum(failed) FROM moved GROUP BY 1, 2, 3 ON CONFLICT (day, fqn, user_name) DO UPDATE SET "
+        f"queries = usage_table_daily.queries + EXCLUDED.queries, "
+        f"bytes_read = usage_table_daily.bytes_read + EXCLUDED.bytes_read, "
+        f"rows_read = usage_table_daily.rows_read + EXCLUDED.rows_read, "
+        f"failed = usage_table_daily.failed + EXCLUDED.failed",
+        mvs,
+    )
+    await ctx.db.execute(
+        f"WITH moved AS (DELETE FROM usage_column_daily t "
+        f"WHERE t.fqn ~ '__v[0-9]+$' AND {_VER} = ANY(%s) RETURNING t.*) "
+        f"INSERT INTO usage_column_daily (day, fqn, column_name, user_name, queries) "
+        f"SELECT day, regexp_replace(fqn, '__v[0-9]+$', ''), column_name, user_name, sum(queries) FROM moved "
+        f"GROUP BY 1, 2, 3, 4 ON CONFLICT (day, fqn, column_name, user_name) DO UPDATE SET "
+        f"queries = usage_column_daily.queries + EXCLUDED.queries",
+        mvs,
+    )
 
 
 async def prune(ctx: Any, days: int = RETENTION_DAYS) -> None:
@@ -128,6 +181,7 @@ async def run(ctx: Any) -> None:
     last_prune = 0.0
     while True:
         try:
+            await merge_versions(ctx)
             while await ingest_once(ctx) >= BATCH:
                 pass
             if time.monotonic() - last_prune > 3600:

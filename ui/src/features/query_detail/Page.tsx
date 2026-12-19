@@ -30,6 +30,8 @@ import {
   parseOperators,
   parsePlanTree,
   parseSimilar,
+  parseSqlInputTables,
+  statementLabel,
   timingSegments,
   type Operator,
   type Obj,
@@ -84,7 +86,7 @@ function Overview({ q }: { q: QueryRow }) {
       <KeyValueList
         items={[
           { label: 'Query ID', value: <span className="qd-mono">{q.query_id}</span> },
-          { label: 'Type', value: s(q.query_type) },
+          { label: 'Type', value: statementLabel(q.sql, q.query_type) },
           { label: 'Created', value: q.create_time ? <RelativeTime value={String(q.create_time)} /> : null },
           { label: 'Ended', value: q.end_time ? <RelativeTime value={String(q.end_time)} /> : null },
           { label: 'Catalog / schema', value: [s(q.catalog), s(q.schema_name)].filter(Boolean).join(' / ') || null },
@@ -184,8 +186,16 @@ function StagesTab({ plans }: { plans: Plans | null | undefined }) {
 }
 
 function TablesTab({ q }: { q: QueryRow }) {
-  const inputs = (Array.isArray(q.io_inputs) ? q.io_inputs : []) as Obj[];
+  const recorded = (Array.isArray(q.io_inputs) ? q.io_inputs : []) as Obj[];
   const out = s(q.output_table);
+  const outLower = out?.toLowerCase();
+  const inputs: Obj[] =
+    recorded.length > 0
+      ? recorded
+      : parseSqlInputTables(q.sql)
+          .filter((t) => t.toLowerCase() !== outLower)
+          .map((t) => ({ fqn: t, source: 'parsed' }));
+  const inputsParsed = recorded.length === 0 && inputs.length > 0;
   const meta = list(q.meta_tables);
   if (inputs.length === 0 && !out && meta.length === 0) return <EmptyState title="No tables" description="This query did not read or write tables." />;
   const cols: Column<Obj>[] = [
@@ -197,7 +207,7 @@ function TablesTab({ q }: { q: QueryRow }) {
   ];
   return (
     <div>
-      <div className="qd-section">Inputs</div>
+      <div className="qd-section">Inputs{inputsParsed ? ' (parsed from SQL; the query failed before planning)' : ''}</div>
       {inputs.length === 0 ? <EmptyState title="No input tables" /> : <DataTable columns={cols} rows={inputs} height={Math.min(320, 60 + inputs.length * 28)} />}
       <div className="qd-section">Output</div>
       {out ? (
@@ -321,7 +331,7 @@ function Header({ q }: { q: QueryRow }) {
   );
   return (
     <>
-      <PageHeader title={<span className="qd-mono">{q.query_id}</span>} subtitle={s(q.query_type) ?? undefined} actions={actions} />
+      <PageHeader title={<span className="qd-mono">{q.query_id}</span>} subtitle={statementLabel(q.sql, q.query_type) ?? undefined} actions={actions} />
       <div className="qd-meta">
         <StatusBadge state={q.state} />
         <span>user: {s(q.user_name) ?? '-'}</span>

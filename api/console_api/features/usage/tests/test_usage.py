@@ -135,3 +135,31 @@ async def test_golden_contract(pg_db):
     async with app_client(["usage"], db=pg_db) as c:
         r = await c.get("/api/v1/usage/popularity", params={"fqns": "iceberg.sales.orders,iceberg.sales.nope"})
         assert r.json() == GOLDEN["popularity_response"]
+
+
+def test_logical_strips_only_registered_mv_versions():
+    mvs = frozenset({"iceberg.acme.exec_kpi"})
+    assert ingest.logical("iceberg.acme.exec_kpi__v4", mvs) == "iceberg.acme.exec_kpi"
+    assert ingest.logical("iceberg.acme.other__v4", mvs) == "iceberg.acme.other__v4"
+    assert ingest.extract_tables({"input_tables": ["iceberg.acme.exec_kpi__v1", "iceberg.acme.exec_kpi"]}, mvs) == [
+        "iceberg.acme.exec_kpi"
+    ]
+
+
+async def test_mv_versions_fold_into_logical_table(pg_db):
+    kpi = "iceberg.acme.exec_kpi"
+    await pg_db.execute(
+        "CREATE TABLE managed_mv_defs (catalog text, schema_name text, name text)"
+    )
+    await pg_db.execute("INSERT INTO managed_mv_defs VALUES ('iceberg', 'acme', 'exec_kpi')")
+    await add_event(pg_db, "m1", "alice", [kpi + "__v1"])
+    await add_event(pg_db, "m2", "bob", [kpi + "__v2"])
+    await run_ingest(pg_db)
+    # legacy rows recorded under a physical version are folded on read
+    await pg_db.execute(
+        "INSERT INTO usage_table_daily (day, fqn, user_name, queries) VALUES (current_date, %s, 'alice', 2)",
+        kpi + "__v3",
+    )
+    async with app_client(["usage"], db=pg_db) as c:
+        top = (await c.get("/api/v1/usage/tables/top")).json()["items"]
+        assert [(i["fqn"], i["queries"], i["distinct_users"]) for i in top] == [(kpi, 4, 2)]

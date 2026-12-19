@@ -26,6 +26,8 @@ export interface LNode {
   last_run_state: string | null;
   last_run: RunInfo | null;
   health_score: number | null;
+  serving_version?: number | null;
+  versions_collapsed?: number;
 }
 export interface LEdge {
   src: string;
@@ -129,6 +131,9 @@ export const catalogHref = (fqn: string) => {
   return p ? '/catalogs/' + [p.catalog, p.schema, p.table].map(encodeURIComponent).join('/') : '/catalogs';
 };
 
+/** The catalog page shows the table or view definition (DDL / SQL). */
+export const definitionHref = (fqn: string) => catalogHref(fqn);
+
 export const editorHref = (fqn: string) => {
   const p = splitFqn(fqn);
   const sql = `SELECT * FROM ${fqn} LIMIT 100`;
@@ -141,5 +146,16 @@ export const editorHref = (fqn: string) => {
 };
 
 export const KIND_ICON: Record<string, string> = { table: '\u25A6', view: '\u25C7', mv: '\u25C8', job: '\u2699', external: '\u2197' };
+
+/** Direct neighbours of a node: what it is built from and what uses it. */
+export function neighbours(id: string, nodes: LNode[], edges: LEdge[]): { builtFrom: LNode[]; usedBy: LNode[] } {
+  const by = new Map(nodes.map((n) => [n.id, n]));
+  const pick = (ids: string[]) =>
+    [...new Set(ids)].sort().map((i) => by.get(i)).filter((n): n is LNode => !!n);
+  return {
+    builtFrom: pick(edges.filter((e) => e.dst === id && e.src !== id).map((e) => e.src)),
+    usedBy: pick(edges.filter((e) => e.src === id && e.dst !== id).map((e) => e.dst)),
+  };
+}
 
 export const shortName = (fqn: string) => fqn.split('.').slice(-1)[0];

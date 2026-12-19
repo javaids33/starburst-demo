@@ -16,6 +16,7 @@ import {
 import { runSql } from '../../shell/trino';
 import {
   CATALOG,
+  DEFAULT_POD,
   DEFAULT_REFRESH_SECONDS,
   FORMATS,
   TENANT_RE,
@@ -27,6 +28,7 @@ import {
   toggleColumn,
   type GenerateBody,
   type OutputFormat,
+  type PodOptions,
   type TableDraft,
 } from './lib';
 
@@ -193,10 +195,12 @@ export default function Page() {
   const [refresh, setRefresh] = useState(DEFAULT_REFRESH_SECONDS);
   const [tables, setTables] = useState<TableDraft[]>([newDraft('iceberg.demo.t')]);
   const [result, setResult] = useState<{ outputs: Record<OutputFormat, string>; size: number; warnings: string[] } | null>(null);
+  const [pod, setPod] = useState<PodOptions>(DEFAULT_POD);
+  const patchPod = (patch: Partial<PodOptions>) => setPod((p) => ({ ...p, ...patch }));
   const [tab, setTab] = useState<OutputFormat>('yaml');
 
   const tenantOk = TENANT_RE.test(tenant);
-  const built = useMemo(() => generateBody(tenant, tables, refresh, 'yaml'), [tenant, tables, refresh]);
+  const built = useMemo(() => generateBody(tenant, tables, refresh, 'yaml', pod), [tenant, tables, refresh, pod]);
 
   const generate = useMutation({
     mutationFn: async () => {
@@ -271,6 +275,71 @@ export default function Page() {
             />
           </label>
         </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+          <label style={{ display: 'grid', gap: 4 }}>
+            <span>Target</span>
+            <select className="sk-input" value={pod.target} onChange={(e) => patchPod({ target: e.target.value as PodOptions['target'] })}>
+              <option value="starkey">Starkey sidecar (STARKEY_* config)</option>
+              <option value="demo">Demo duck-sidecar (SIDECAR_CONFIG)</option>
+            </select>
+          </label>
+          {pod.target === 'starkey' && (
+            <>
+              <label style={{ display: 'grid', gap: 4 }}>
+                <span>Mode</span>
+                <select className="sk-input" value={pod.mode} onChange={(e) => patchPod({ mode: e.target.value as PodOptions['mode'] })}>
+                  <option value="read-only">Read-only</option>
+                  <option value="read-write">Read-write</option>
+                </select>
+              </label>
+              <label style={{ display: 'grid', gap: 4 }}>
+                <span>Environment (STARKEY_MODE)</span>
+                <select
+                  className="sk-input"
+                  value={pod.environment}
+                  onChange={(e) => patchPod({ environment: e.target.value as PodOptions['environment'] })}
+                >
+                  <option value="dev">dev</option>
+                  <option value="staging">staging</option>
+                  <option value="prod">prod</option>
+                </select>
+              </label>
+              <label style={{ display: 'grid', gap: 4 }}>
+                <span>Owned namespaces{pod.mode === 'read-write' ? '' : ' (optional)'}</span>
+                <input className="sk-input" value={pod.ownedNamespaces} placeholder="team_alpha_db" onChange={(e) => patchPod({ ownedNamespaces: e.target.value })} />
+              </label>
+              <label style={{ display: 'grid', gap: 4 }}>
+                <span>S3 buckets{pod.mode === 'read-write' ? '' : ' (optional)'}</span>
+                <input className="sk-input" value={pod.s3Buckets} placeholder="team-alpha-lake" onChange={(e) => patchPod({ s3Buckets: e.target.value })} />
+              </label>
+            </>
+          )}
+        </div>
+        {pod.target === 'starkey' && pod.mode === 'read-write' && (
+          <fieldset style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }} aria-label="Iceberg lifecycle">
+            <span className="sk-muted">Iceberg lifecycle</span>
+            {(
+              [
+                ['compaction', 'Compaction'],
+                ['snapshotExpiry', 'Snapshot expiry'],
+                ['orphanCleanup', 'Orphan cleanup'],
+                ['manifestRewrite', 'Manifest rewrite'],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key} style={{ display: 'inline-flex', gap: 4 }}>
+                <input type="checkbox" checked={pod[key]} onChange={(e) => patchPod({ [key]: e.target.checked })} />
+                {label}
+              </label>
+            ))}
+            {pod.environment !== 'dev' && (
+              <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                Starburst host
+                <input className="sk-input" value={pod.starburstHost} onChange={(e) => patchPod({ starburstHost: e.target.value })} />
+              </label>
+            )}
+          </fieldset>
+        )}
 
         <div style={{ display: 'grid', gap: 12 }}>
           {tables.map((t, i) => (

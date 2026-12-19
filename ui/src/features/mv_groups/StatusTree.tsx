@@ -7,6 +7,12 @@ const TONE: Record<StatusNode['icon'], string> = {
   ok: 'success', running: 'info', pending: 'muted', failed: 'danger', held: 'warn', skipped: 'muted', idle: 'muted',
 };
 
+function freshness(n: StatusNode): string {
+  if (n.stale == null && !n.last_refreshed_at) return '';
+  const when = n.last_refreshed_at ? `refreshed ${new Date(n.last_refreshed_at).toLocaleString()}` : 'never refreshed';
+  return `${n.stale ? 'stale' : 'fresh'} · ${when}`;
+}
+
 /** Depth of each node below the target (target = 0), following parent links. */
 export function depths(nodes: StatusNode[]): Record<string, number> {
   const by = new Map(nodes.map((n) => [n.mv, n]));
@@ -33,6 +39,10 @@ export function StatusTree({ nodes, highlight }: { nodes: StatusNode[]; highligh
           </span>
           <span style={n.mv === highlight ? { fontWeight: 600 } : undefined}>{n.mv}</span>
           {n.is_target && <span className="sk-muted">target</span>}
+          {freshness(n) && <span className="sk-muted" data-testid="mvg-fresh">{freshness(n)}</span>}
+          {n.last_refresh_state === 'failed' && (
+            <span className="sk-badge" data-tone="danger" title={n.last_refresh_error ?? undefined}>last refresh failed</span>
+          )}
         </li>
       ))}
     </ul>

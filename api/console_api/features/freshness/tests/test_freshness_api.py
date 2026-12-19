@@ -46,3 +46,14 @@ async def test_service_registered():
         svc = c.ctx.registry.service("freshness")
         assert svc is not None
         assert await svc.get("bad") is None
+
+
+async def test_backing_tables_hidden_by_default_and_search():
+    db = FakeDb().when(r"FROM freshness_tables", [row("mv1", NOW), row("mv1__v4", NOW)])
+    async with app_client(["freshness"], db=db, user="bob", run_migrations=False) as c:
+        j = (await c.get("/api/v1/freshness", params={"q": "mv_1%"})).json()
+        assert j["items"][1]["internal"] is True and j["items"][0]["internal"] is False
+        sql, args = [e for e in db.executed if "FROM freshness_tables" in e[0]][-1]
+        assert "table_name !~" in sql and "__v[0-9]+$" in args and r"%mv\_1\%%" in args
+        await c.get("/api/v1/freshness", params={"include_internal": True})
+        assert "table_name !~" not in [e for e in db.executed if "FROM freshness_tables" in e[0]][-1][0]

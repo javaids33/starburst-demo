@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 import uuid
 from typing import Any
@@ -15,6 +16,10 @@ log = logging.getLogger("console.import_dbt")
 
 class Conflict(Exception):
     """Something the import would create already exists (HTTP 409)."""
+
+
+class PolicyError(ValueError):
+    """The team may not write where the import would write (HTTP 422)."""
 
 
 class Unavailable(Exception):
@@ -47,6 +52,38 @@ async def conflicts(ctx: Any, plan: Plan) -> list[str]:
     return out
 
 
+async def check_writes_policy(ctx: Any, user: str, options: dict[str, Any], plan: Plan) -> None:
+    """Same guard as POST /jobs and import_airflow: the team's workflow_rbac write grants."""
+    rbac = ctx.registry.service("workflow_rbac")
+    authz = ctx.registry.get("authz", "workflow_rbac")
+
+    async def _w(v: Any) -> Any:
+        return await v if inspect.isawaitable(v) else v
+
+    items: list[tuple[Any, list[Any]]] = []
+    for j in plan.jobs:
+        items.append((j.get("team") or options.get("team"), list(j.get("statements") or [])))
+    for m in plan.mvs:
+        stmt = f'CREATE TABLE "{m["catalog"]}"."{m["schema_name"]}"."{m["name"]}" AS SELECT 1'
+        items.append((m.get("team") or options.get("team"), [{"kind": "sql", "sql": stmt}]))
+    checked: set[Any] = set()
+    for team, stmts in items:
+        if not team:
+            continue
+        if authz is not None and team not in checked:
+            if not await _w(authz(user, "edit", {"type": "job", "team": team})):
+                raise PolicyError(f"not allowed to edit jobs of team {team!r}")
+        checked.add(team)
+        if rbac is None:
+            continue
+        try:
+            res = await _w(rbac.check_writes(team, stmts))
+        except ValueError as e:
+            raise PolicyError(str(e)) from e
+        if res:
+            raise PolicyError(f"writes outside the team's grants: {res}")
+
+
 async def apply(ctx: Any, plan: Plan, user: str, options: dict[str, Any]) -> dict[str, Any]:
     if ctx.registry.service("jobs") is None or ctx.registry.service("managed_mv") is None:
         raise Unavailable("the jobs and managed_mv services are required")
@@ -54,6 +91,7 @@ async def apply(ctx: Any, plan: Plan, user: str, options: dict[str, Any]) -> dic
     clash = await conflicts(ctx, plan)
     if clash:
         raise Conflict("already exists: " + "; ".join(clash))
+    await check_writes_policy(ctx, user, options, plan)
     batch = uuid.uuid4()
     created: dict[str, list[Any]] = {"mvs": [], "jobs": [], "dag": []}
     try:

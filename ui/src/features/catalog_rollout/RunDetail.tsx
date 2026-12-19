@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ConfirmDialog, DataTable, EmptyState, ErrorState, Gantt, KeyValueList, PageHeader, RelativeTime, Spinner, errorMessage, pushToast,
   type Column,
 } from '../../shell/components';
 import { useRollout, useRunAction } from './api';
 import { RunCharts } from './RunCharts';
-import { PHASE_ORDER, canAbort, canRollback, isActive, phaseItems, policyOf, rolloutTone } from './model';
+import { PHASE_ORDER, canAbort, canRollback, isActive, phaseItems, policyOf, rolloutTone, shortReason, versionsLabel, watchRemainingS, formatCountdown } from './model';
 import type { RolloutCheck, RolloutRun } from './types';
 
 type Row = { ts: string; phase: string; ok: boolean; wall_s: number | null; error_rate: number | null; p95_wall_s: number | null; error: string };
@@ -40,6 +40,13 @@ export default function RunDetail({ id, onBack }: { id: number; onBack: () => vo
   const abort = useRunAction(id, 'abort');
   const rollback = useRunAction(id, 'rollback');
   const [confirm, setConfirm] = useState<'abort' | 'rollback' | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const watching = q.data?.state === 'watching';
+  useEffect(() => {
+    if (!watching) return;
+    const t = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [watching]);
 
   if (q.isLoading) return <Spinner label="Loading rollout" />;
   if (q.error) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
@@ -62,7 +69,8 @@ export default function RunDetail({ id, onBack }: { id: number; onBack: () => vo
   };
 
   const currentIdx = PHASE_ORDER.indexOf(run.state as (typeof PHASE_ORDER)[number]);
-  const finishedLabel = run.finished_at ? <RelativeTime value={run.finished_at} /> : 'still running';
+  const remaining = watchRemainingS(run, nowMs);
+  const finishedLabel = run.finished_at ? <RelativeTime value={run.finished_at} refreshMs={5000} /> : 'still running';
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
@@ -71,7 +79,7 @@ export default function RunDetail({ id, onBack }: { id: number; onBack: () => vo
       </button>
       <PageHeader
         title={`Rollout #${run.id}: ${run.catalog}`}
-        subtitle={`v${run.from_version ?? '?'} to v${run.to_version ?? '?'} · connector ${run.connector ?? 'unknown'} · requested by ${run.requested_by ?? 'unknown'}`}
+        subtitle={`${versionsLabel(run)} · connector ${run.connector ?? 'unknown'} · requested by ${run.requested_by ?? 'unknown'}`}
         actions={
           <div style={{ display: 'flex', gap: 8 }}>
             {canAbort(run.state) && (
@@ -88,20 +96,23 @@ export default function RunDetail({ id, onBack }: { id: number; onBack: () => vo
           {run.state.replace('_', ' ')}
         </span>
         {isActive(run.state) && <span className="sk-muted">live, refreshing every 3s</span>}
-        {run.reason && <span>{run.reason}</span>}
+        {run.reason && <span title={run.reason}>{shortReason(run.reason, 200)}</span>}
+        {remaining != null && <span data-testid="watch-countdown">watch window: {formatCountdown(remaining)} left</span>}
         <span className="sk-muted">finished: {finishedLabel}</span>
       </div>
 
+      {run.state !== 'rolled_back' && (
       <button
         type="button"
         className="sk-btn sk-btn-danger"
         data-testid="rollback-button"
         disabled={!canRollback(run.state) || rollback.isPending}
         onClick={() => setConfirm('rollback')}
-        style={{ fontSize: 18, fontWeight: 700, padding: '14px 18px', width: '100%' }}
+        style={canRollback(run.state) ? { fontSize: 18, fontWeight: 700, padding: '14px 18px', width: '100%' } : { justifySelf: 'start' }}
       >
         Rollback to v{run.from_version ?? '?'}
       </button>
+      )}
 
       <section aria-label="Phase timeline" style={{ display: 'grid', gap: 8 }}>
         <h3 style={{ margin: 0 }}>Phases</h3>
@@ -134,6 +145,12 @@ export default function RunDetail({ id, onBack }: { id: number; onBack: () => vo
       </section>
 
       <section aria-label="Rollout properties" style={{ display: 'grid', gap: 8 }}>
+        {run.reason && run.reason.length > shortReason(run.reason, 200).length && (
+          <details>
+            <summary>Full failure detail</summary>
+            <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'var(--font-mono)' }}>{run.reason}</pre>
+          </details>
+        )}
         <h3 style={{ margin: 0 }}>Staged properties</h3>
         {Object.keys(run.props).length === 0 ? (
           <div className="sk-muted">No property changes (probes only).</div>

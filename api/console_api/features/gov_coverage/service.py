@@ -1,6 +1,7 @@
 """gov_coverage: pure coverage evaluation plus the three reads it needs (inventory, contacts, tags).
 
-Reads only: gov_inventory_objects (level='table', not dropped), gov_tags_contacts and gov_tags_tags (keys
+Reads only: gov_inventory_objects (tables and views, not dropped; MV backing tables __vN and sample
+catalogs excluded), gov_tags_contacts and gov_tags_tags (keys
 sensitivity and description). Inheritance is applied in Python with the same rule as gov_tags: the closest
 ancestor (table, schema, catalog) with a non-empty value wins.
 """
@@ -130,9 +131,16 @@ def gaps(
     return sorted(out, key=lambda g: g["fqn"])
 
 
+# Sample/scratch catalogs are out of scope unless asked for with an explicit catalog filter.
+EXCLUDED_CATALOGS = ("tpch", "tpcds", "memory", "system", "jmx")
+# Managed-MV physical backing tables (<mv>__v<N>) are implementation detail; the logical MV is the view.
+BACKING_TABLE_RE = r"__v[0-9]+$"
+
 OBJECTS_SQL = (
     "SELECT fqn, catalog, schema_name, table_name, trino_comment FROM gov_inventory_objects "
-    "WHERE level = 'table' AND NOT dropped AND (%s::text IS NULL OR catalog = %s) ORDER BY fqn"
+    "WHERE level IN ('table', 'view') AND NOT dropped "
+    "AND coalesce(table_name, '') !~ %s "
+    "AND ((%s::text IS NULL AND NOT (catalog = ANY(%s))) OR catalog = %s) ORDER BY fqn"
 )
 CONTACTS_SQL = "SELECT fqn, owner, team, oncall, support_channel FROM gov_tags_contacts"
 TAGS_SQL = "SELECT fqn, key, value FROM gov_tags_tags WHERE key = ANY(%s)"
@@ -141,7 +149,7 @@ TAGS_SQL = "SELECT fqn, key, value FROM gov_tags_tags WHERE key = ANY(%s)"
 async def load_rows(ctx: Any, catalog: str | None = None) -> list[dict[str, Any]]:
     """Read the three source relations and evaluate every table in scope."""
     cat = catalog.lower() if catalog else None
-    objects = await ctx.db.fetch(OBJECTS_SQL, cat, cat)
+    objects = await ctx.db.fetch(OBJECTS_SQL, BACKING_TABLE_RE, cat, list(EXCLUDED_CATALOGS), cat)
     contacts = await ctx.db.fetch(CONTACTS_SQL)
     tags = await ctx.db.fetch(TAGS_SQL, list(TAG_KEYS))
     return evaluate(objects, contacts, tags)

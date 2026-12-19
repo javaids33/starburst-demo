@@ -84,3 +84,11 @@ async def test_router_validation_and_targets() -> None:
         r2 = await c.get("/api/v1/schedules/")
         assert r1.status_code == 200 and r2.status_code == 200
         assert r1.json()["total"] == 0
+
+
+def test_mv_schedule_matches_job_run_finished() -> None:
+    from console_api.features.schedules import service
+
+    assert "mv" in service._schedule_types_for("job")
+    assert service._schedule_types_for("job")[0] == "job"
+    assert service._schedule_types_for("dag") == ["dag"]

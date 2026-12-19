@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from console_api.core import sqlsafe
@@ -13,7 +14,10 @@ MB = 1024**2
 AVG_FILE_BYTES = 32 * MB
 MIN_FILES = 20
 MIN_QUERIES = 3
-MAX_TABLES = 15
+# Trino metadata probes are cheap and run concurrently, so inspect many tables: ranking by query count with a
+# tiny cap hid fragmented but moderately used tables behind busier ones.
+MAX_TABLES = 200
+CONCURRENCY = 8
 
 TABLES_SQL = """
 SELECT t AS table_fqn, count(*)::int AS n
@@ -49,9 +53,16 @@ async def file_stats(ctx: Any, table_fqn: str) -> tuple[int, float] | None:
 
 async def evaluate(ctx: Any, window: Window) -> list[Finding]:
     out: list[Finding] = []
-    for r in await ctx.db.fetch(TABLES_SQL, window.seconds, MIN_QUERIES, MAX_TABLES):
+    rows = await ctx.db.fetch(TABLES_SQL, window.seconds, MIN_QUERIES, MAX_TABLES)
+    sem = asyncio.Semaphore(CONCURRENCY)
+
+    async def probe(tbl: str) -> tuple[int, float] | None:
+        async with sem:
+            return await file_stats(ctx, tbl)
+
+    all_stats = await asyncio.gather(*(probe(r["table_fqn"]) for r in rows))
+    for r, stats in zip(rows, all_stats, strict=True):
         tbl = r["table_fqn"]
-        stats = await file_stats(ctx, tbl)
         if stats is None:
             continue
         files, avg = stats

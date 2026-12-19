@@ -5,12 +5,19 @@ Every query runs through core Trino client as the current user with source `cons
 
 - GET /{c}/{s}/{t}/summary                    -> aggregate counts and sizes of the current snapshot
 - GET /{c}/{s}/{t}/snapshots/{id}/diff        -> summary-map comparison (`against` defaults to the parent)
+- GET /{c}/{s}/{t}/schema_history             -> column-level schema changes read from the metadata.json files
 - GET /{c}/{s}/{t}/{kind}                     -> {columns: [{name, type}], rows} from t$<kind>
 """
 
 from __future__ import annotations
 
+import asyncio
+import json
+import os
+import re
+from collections.abc import Awaitable, Callable
 from typing import Any
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -76,6 +83,55 @@ async def _require_iceberg(ctx: Ctx, user: str, catalog: str) -> None:
         raise HTTPException(404, f"catalog {catalog!r} is not an Iceberg catalog")
 
 
+NOT_ICEBERG = "Not an Iceberg table"
+_BACKING_RE = re.compile(r'(?:"[^"]+"\.|[\w$]+\.)*"?(?P<name>[\w$]+__v\d+)"?\s*$', re.IGNORECASE)
+
+
+async def _backing_table(ctx: Ctx, user: str, c: str, s: str, t: str) -> str | None | bool:
+    """For a view: the live `<name>__vN` table of a managed MV, else None. False when `t` is not a view at all."""
+    res = await _run(
+        ctx,
+        user,
+        f'SELECT table_type FROM "{c}".information_schema.tables '
+        f"WHERE table_schema = {sql_literal(s)} AND table_name = {sql_literal(t)}",
+    )
+    if not res.rows or str(res.rows[0][0]).upper() != "VIEW":
+        return False
+    vres = await _run(
+        ctx,
+        user,
+        f'SELECT view_definition FROM "{c}".information_schema.views '
+        f"WHERE table_schema = {sql_literal(s)} AND table_name = {sql_literal(t)}",
+    )
+    definition = str(vres.rows[0][0]) if vres.rows else ""
+    m = re.search(r"select\s+\*\s+from\s+(?P<ref>\S+)\s*$", definition.strip().rstrip(";"), re.IGNORECASE)
+    if m:
+        bm = _BACKING_RE.match(m.group("ref"))
+        if bm and bm.group("name").lower().startswith(t + "__v"):
+            return bm.group("name").lower()
+    return None
+
+
+async def _on_table(
+    ctx: Ctx, user: str, c: str, s: str, t: str, fn: Callable[[str], Awaitable[Any]]
+) -> tuple[Any, str | None]:
+    """Run `fn(table)`; if the metadata table is missing because `t` is a view, retry on the MV's live backing table.
+
+    Returns (result, backing_table_or_None). A plain view raises 404 "Not an Iceberg table"; a missing table re-raises
+    the original error."""
+    try:
+        return await fn(t), None
+    except HTTPException as e:
+        if e.status_code != 404:
+            raise
+        backing = await _backing_table(ctx, user, c, s, t)
+        if backing is False:
+            raise
+        if backing is None:
+            raise HTTPException(404, f"{NOT_ICEBERG}: {c}.{s}.{t} is a view") from e
+        return await fn(str(backing)), str(backing)
+
+
 JS_MAX_SAFE = 2**53 - 1
 
 
@@ -108,9 +164,18 @@ async def table_summary(
 ) -> dict[str, Any]:
     c, s, t = _ident(catalog), _ident(schema), _ident(table)
     await _require_iceberg(ctx, user, c)
+    try:
+        out, backing = await _on_table(ctx, user, c, s, t, lambda name: _summary(ctx, user, c, s, name))
+    except HTTPException as e:
+        if e.status_code == 404 and str(e.detail).startswith(NOT_ICEBERG):
+            return {"iceberg": False, "reason": str(e.detail)}
+        raise
+    return {"iceberg": True, "backing_table": backing, **out}
+
+
+async def _summary(ctx: Ctx, user: str, c: str, s: str, t: str) -> dict[str, Any]:
     snaps = _meta(c, s, t, "snapshots")
     files = _meta(c, s, t, "files")
-
     snap_res = await _run(
         ctx,
         user,
@@ -161,16 +226,20 @@ async def snapshot_diff(
     """Compare the summary maps of two snapshots. `from` is the `against` snapshot, `to` is the requested one."""
     c, s, t = _ident(catalog), _ident(schema), _ident(table)
     await _require_iceberg(ctx, user, c)
-    snaps = _meta(c, s, t, "snapshots")
     cols = "snapshot_id, parent_id, operation, committed_at, summary"
-    res = await _run(ctx, user, f"SELECT {cols} FROM {snaps} WHERE snapshot_id = {int(snapshot_id)}")
-    head = _snapshot_row(res, snapshot_id)
 
-    other_id = against if against is not None else head.get("parent_id")
-    other: dict[str, Any] | None = None
-    if other_id is not None:
-        res2 = await _run(ctx, user, f"SELECT {cols} FROM {snaps} WHERE snapshot_id = {int(other_id)}")
-        other = _snapshot_row(res2, int(other_id))
+    async def load(name: str) -> tuple[dict[str, Any], dict[str, Any] | None, int | None]:
+        snaps = _meta(c, s, name, "snapshots")
+        res = await _run(ctx, user, f"SELECT {cols} FROM {snaps} WHERE snapshot_id = {int(snapshot_id)}")
+        head = _snapshot_row(res, snapshot_id)
+        other_id = against if against is not None else head.get("parent_id")
+        other: dict[str, Any] | None = None
+        if other_id is not None:
+            res2 = await _run(ctx, user, f"SELECT {cols} FROM {snaps} WHERE snapshot_id = {int(other_id)}")
+            other = _snapshot_row(res2, int(other_id))
+        return head, other, other_id
+
+    (head, other, other_id), backing = await _on_table(ctx, user, c, s, t, load)
 
     to_map: dict[str, str] = dict(head.get("summary") or {})
     from_map: dict[str, str] = dict((other or {}).get("summary") or {})
@@ -178,6 +247,7 @@ async def snapshot_diff(
     removed = {k: from_map[k] for k in from_map if k not in to_map}
     changed = {k: {"from": from_map[k], "to": to_map[k]} for k in to_map if k in from_map and from_map[k] != to_map[k]}
     return {
+        "backing_table": backing,
         "snapshot_id": _js_safe(snapshot_id),
         "against": _js_safe(other_id),
         "from": from_map,
@@ -185,6 +255,119 @@ async def snapshot_diff(
         "added": added,
         "removed": removed,
         "changed": changed,
+    }
+
+
+SCHEMA_HISTORY_FILES = 30
+
+
+def _s3_client(ctx: Ctx) -> Any:
+    import boto3
+    from botocore.config import Config
+
+    return boto3.client(
+        "s3",
+        endpoint_url=ctx.settings.s3_endpoint,
+        region_name=os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "us-east-1",
+        config=Config(s3={"addressing_style": "path"}),
+    )
+
+
+def _read_metadata_json(client: Any, uri: str) -> dict[str, Any]:
+    u = urlparse(uri)
+    body = client.get_object(Bucket=u.netloc, Key=u.path.lstrip("/"))["Body"].read()
+    return json.loads(body)
+
+
+def _schema_fields(meta: dict[str, Any], schema_id: Any = None) -> tuple[Any, dict[int, tuple[str, str]]]:
+    """(schema id, {field id: (name, type)}) of the metadata file's current schema (or the given id)."""
+    want = meta.get("current-schema-id", schema_id)
+    schema = (
+        next((x for x in meta.get("schemas") or [] if x.get("schema-id") == want), None) or meta.get("schema") or {}
+    )
+    out: dict[int, tuple[str, str]] = {}
+    for f in schema.get("fields") or []:
+        typ = f.get("type")
+        out[int(f["id"])] = (str(f["name"]), typ if isinstance(typ, str) else json.dumps(typ, sort_keys=True))
+    return schema.get("schema-id", want), out
+
+
+def diff_schemas(old: dict[int, tuple[str, str]], new: dict[int, tuple[str, str]]) -> list[dict[str, Any]]:
+    """Column changes by Iceberg field id: renamed, type_changed, added, dropped."""
+    changes: list[dict[str, Any]] = []
+    for fid, (name, typ) in new.items():
+        if fid not in old:
+            changes.append({"change": "added", "column": name, "from": None, "to": typ})
+            continue
+        oname, otyp = old[fid]
+        if oname != name:
+            changes.append({"change": "renamed", "column": name, "from": oname, "to": name})
+        if otyp != typ:
+            changes.append({"change": "type_changed", "column": name, "from": otyp, "to": typ})
+    for fid, (name, typ) in old.items():
+        if fid not in new:
+            changes.append({"change": "dropped", "column": name, "from": typ, "to": None})
+    return changes
+
+
+def build_schema_events(versions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """versions: oldest first, each {at, file, schema_id, fields}. Returns one event per version with a schema change
+    (the first version is the baseline and is reported with an empty change list)."""
+    events: list[dict[str, Any]] = []
+    prev: dict[int, tuple[str, str]] | None = None
+    for v in versions:
+        if prev is None:
+            events.append({"at": v["at"], "file": v["file"], "schema_id": v["schema_id"], "changes": []})
+        else:
+            ch = diff_schemas(prev, v["fields"])
+            if ch:
+                events.append({"at": v["at"], "file": v["file"], "schema_id": v["schema_id"], "changes": ch})
+        prev = v["fields"]
+    return events
+
+
+@router.get("/{catalog}/{schema}/{table}/schema_history")
+async def schema_history(
+    catalog: str,
+    schema: str,
+    table: str,
+    ctx: Ctx = Depends(get_ctx),
+    user: str = Depends(current_user),
+) -> dict[str, Any]:
+    """Diff the schema of consecutive metadata.json files (a rename keeps the Iceberg schema id's field ids)."""
+    c, s, t = _ident(catalog), _ident(schema), _ident(table)
+    await _require_iceberg(ctx, user, c)
+    res, backing = await _on_table(
+        ctx,
+        user,
+        c,
+        s,
+        t,
+        lambda name: _run(
+            ctx,
+            user,
+            f"SELECT timestamp, file, latest_schema_id FROM {_meta(c, s, name, 'metadata_log_entries')} "
+            f"ORDER BY timestamp DESC LIMIT {SCHEMA_HISTORY_FILES}",
+        ),
+    )
+    rows = list(reversed(_dicts(res)))
+    client = _s3_client(ctx)
+    versions: list[dict[str, Any]] = []
+    try:
+        for r in rows:
+            meta = await asyncio.to_thread(_read_metadata_json, client, str(r["file"]))
+            sid, fields = _schema_fields(meta, r.get("latest_schema_id"))
+            versions.append({"at": r["timestamp"], "file": r["file"], "schema_id": sid, "fields": fields})
+    except Exception as e:
+        raise HTTPException(502, f"could not read Iceberg metadata files: {e}") from e
+    events = build_schema_events(versions)
+    changed = [e for e in events if e["changes"]]
+    return {
+        "backing_table": backing,
+        "files_scanned": len(versions),
+        "current_schema_id": versions[-1]["schema_id"] if versions else None,
+        "last_schema_change_at": changed[-1]["at"] if changed else None,
+        "events": list(reversed(events)),
     }
 
 
@@ -204,9 +387,16 @@ async def metadata_rows(
         raise HTTPException(400, f"invalid metadata kind: {kind!r}")
     await _require_iceberg(ctx, user, c)
     order = f" ORDER BY {ORDER_BY[kind]}" if kind in ORDER_BY else ""
-    sql = f"SELECT * FROM {_meta(c, s, t, kind)}{order} OFFSET {offset} LIMIT {limit}"
-    res = await _run(ctx, user, sql)
+    res, backing = await _on_table(
+        ctx,
+        user,
+        c,
+        s,
+        t,
+        lambda name: _run(ctx, user, f"SELECT * FROM {_meta(c, s, name, kind)}{order} OFFSET {offset} LIMIT {limit}"),
+    )
     return {
+        "backing_table": backing,
         "columns": [{"name": col.name, "type": col.type} for col in res.columns],
         "rows": [[_js_safe(v) for v in row] for row in res.rows],
     }

@@ -29,10 +29,25 @@ def normalize_weights(raw: dict[str, Any] | None) -> dict[str, float]:
     return {k: v / total for k, v in out.items()}
 
 
-def freshness_component(state: str | None) -> tuple[float, list[str]]:
+HELD_PENALTY = 15.0
+UPSTREAM_CAP = FRESHNESS_BY_STATE["at_risk"]
+
+
+def freshness_component(
+    state: str | None, upstream_breached: int = 0, held: bool = False
+) -> tuple[float, list[str]]:
     if state in FRESHNESS_BY_STATE:
-        return FRESHNESS_BY_STATE[state], []
-    return NEUTRAL, ["no_sla"] if state is None else ["freshness_unknown"]
+        score, flags = FRESHNESS_BY_STATE[state], []
+    else:
+        score, flags = NEUTRAL, ["no_sla"] if state is None else ["freshness_unknown"]
+    # A breached upstream SLA or a DAG node held for an upstream means this table is about to go (or is) stale.
+    if upstream_breached:
+        score = min(score, UPSTREAM_CAP)
+        flags.append("upstream_breached")
+    if held:
+        score = min(score, UPSTREAM_CAP)
+        flags.append("held_by_upstream")
+    return score, flags
 
 
 def quality_component(pass_rate: float | None, checks: int | None) -> tuple[float, list[str]]:
@@ -43,13 +58,17 @@ def quality_component(pass_rate: float | None, checks: int | None) -> tuple[floa
     return clamp(float(pass_rate)), []
 
 
-def reliability_component(writes: int, failed: int, open_incident: bool) -> tuple[float, list[str]]:
+def reliability_component(
+    writes: int, failed: int, open_incident: bool, held: bool = False
+) -> tuple[float, list[str]]:
     flags: list[str] = []
     ratio = (failed / writes) if writes else 0.0
     score = (1.0 - ratio) * 100.0
     if open_incident:
         score -= INCIDENT_PENALTY
         flags.append("open_incident")
+    if held:
+        score -= HELD_PENALTY
     if failed:
         flags.append("write_failures")
     return clamp(score), flags
@@ -70,10 +89,13 @@ def score_table(
     open_incident: bool,
     queries_30d: float,
     weights: dict[str, float],
+    upstream_breached: list[str] | None = None,
+    held: bool = False,
 ) -> dict[str, Any]:
-    f, ff = freshness_component(sla_state)
+    ub = list(upstream_breached or [])
+    f, ff = freshness_component(sla_state, len(ub), held)
     q, qf = quality_component(pass_rate, checks)
-    r, rf = reliability_component(writes, failed, open_incident)
+    r, rf = reliability_component(writes, failed, open_incident, held)
     flags = [*ff, *qf, *rf]
     return {
         "score": combine(f, q, r, weights),
@@ -89,6 +111,8 @@ def score_table(
             "writes_7d": writes,
             "failed_writes_7d": failed,
             "open_incident": open_incident,
+            "upstream_breached": ub,
+            "held": held,
             "weights": normalize_weights(weights),
         },
     }

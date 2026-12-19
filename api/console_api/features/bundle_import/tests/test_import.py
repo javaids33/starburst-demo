@@ -252,3 +252,17 @@ async def test_push_remote_rejects_tampered(ctx, monkeypatch):
             r = await c.post(f"{BASE}/push", json={"export_id": str(eid), "env": "prod"})
             assert r.status_code == 502 and "400" in r.json()["detail"]
         assert ctx.db.plans == {}
+
+
+def test_order_ddl_tables_before_views_and_views_after_their_views():
+    from console_api.core.bundles import PlanItem
+
+    def mk(name, kind, sql=""):
+        return PlanItem(f"ddl/{name}.sql", "ddl", kind, name, "create", payload={"sql": [sql]})
+
+    items = [
+        mk("c.s.a_view2", "view", "CREATE VIEW c.s.a_view2 AS SELECT * FROM c.s.b_view1"),
+        mk("c.s.b_view1", "view", "CREATE VIEW c.s.b_view1 AS SELECT * FROM c.s.z_tbl"),
+        mk("c.s.z_tbl", "table", "CREATE TABLE c.s.z_tbl (id bigint)"),
+    ]
+    assert [i.name for i in service.order_ddl(items)] == ["c.s.z_tbl", "c.s.b_view1", "c.s.a_view2"]

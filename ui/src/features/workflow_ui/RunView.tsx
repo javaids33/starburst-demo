@@ -5,7 +5,6 @@ import { getFeaturePanels } from '../../shell/extensions';
 import {
   DagView,
   ErrorState,
-  Gantt,
   KeyValueList,
   PageHeader,
   Spinner,
@@ -26,11 +25,12 @@ import {
   useSuggestions,
   type NodeRun,
 } from './api';
-import { waitingOn } from './graph';
+import { RunGantt } from './RunGantt';
+import { ellipsize, queryIdFrom, toneState, waitingOn } from './graph';
 
 const RETRYABLE = ['failed', 'upstream_failed', 'held'];
 
-function NodeDetail({ node }: { node: NodeRun }) {
+function NodeDetail({ node, upstream }: { node: NodeRun; upstream: string[] }) {
   const jr = useJobRun(node.job_run_id);
   const stmts = jr.data?.statements ?? [];
   return (
@@ -43,14 +43,35 @@ function NodeDetail({ node }: { node: NodeRun }) {
           {node.hold_reason}
         </div>
       )}
+      {node.state === 'held' && upstream.length > 0 && (
+        <div className="wf-note wf-hold-note" data-testid="held-upstream">
+          Held because upstream did not succeed: {upstream.join(', ')}. Retry failed upstreams to release it.
+        </div>
+      )}
       {(node.error || jr.data?.error) && <pre className="wf-error">{node.error || jr.data?.error}</pre>}
+      {(() => {
+        const qid = queryIdFrom(node.error ?? jr.data?.error);
+        return qid && !stmts.some((x) => x.trino_query_id === qid) ? (
+          <div>
+            Failing query: <Link to={`/insights/queries/${qid}`}>{qid}</Link>
+          </div>
+        ) : null;
+      })()}
       <h4>Statements</h4>
       {jr.isLoading && <Spinner />}
       <ul>
         {stmts.map((s) => (
           <li key={s.idx}>
             #{s.idx + 1} <StatusBadge state={s.state} />{' '}
-            {s.trino_query_id && <Link to={`/insights/queries/${s.trino_query_id}`}>{s.trino_query_id}</Link>}
+            {(() => {
+              const qid = s.trino_query_id ?? queryIdFrom(s.error);
+              return qid ? (
+                <Link to={`/insights/queries/${qid}`}>{qid}</Link>
+              ) : (
+                <span className="wf-muted">no Trino query id recorded</span>
+              );
+            })()}
+            {s.sql && <pre className="wf-sql">{s.sql}</pre>}
             {s.error && <div className="wf-error">{s.error}</div>}
           </li>
         ))}
@@ -127,10 +148,17 @@ export function RunView() {
   const edges = (spec?.edges ?? []).map((e) => ({ source: e.from, target: e.to }));
   const dagNodes = (spec?.nodes ?? nodeRuns.map((n) => ({ key: n.node_key }))).map((n) => {
     const nr = byKey.get(n.key);
-    return { id: n.key, label: n.key, kind: nr?.job_name ?? undefined, state: nr?.state };
+    return {
+      id: n.key,
+      label: n.key,
+      kind: nr?.job_name ? ellipsize(nr.job_name, 26) : undefined,
+      state: toneState(nr?.state),
+      badges: nr && ['held', 'failed', 'upstream_failed', 'skipped'].includes(nr.state) ? [nr.state.replace('_', ' ')] : undefined,
+    };
   });
   const waiting = waitingOn(spec?.edges ?? [], states);
   const heldNodes = nodeRuns.filter((n) => n.state === 'held');
+  const failedNodes = nodeRuns.filter((n) => n.state === 'failed');
   const running = !TERMINAL_RUN.includes(r.state);
   const canRetry = nodeRuns.some((n) => RETRYABLE.includes(n.state)) && r.state !== 'running';
   const selNode = selected ? byKey.get(selected) : undefined;
@@ -138,10 +166,6 @@ export function RunView() {
 
   const act = (m: typeof retry, ok: string) =>
     m.mutate(undefined, { onSuccess: () => toast.success(ok), onError: (e) => toast.error(errorMessage(e)) });
-
-  const gantt = nodeRuns
-    .filter((n) => n.started_at)
-    .map((n) => ({ id: n.node_key, label: n.node_key, start: n.started_at as string, end: n.finished_at, state: n.state }));
 
   return (
     <div className="wf-page">
@@ -176,6 +200,17 @@ export function RunView() {
           waiting on: {waiting.join(', ')}
         </div>
       )}
+      {failedNodes.length > 0 && (
+        <div className="wf-error" role="status" data-testid="failed-banner">
+          {failedNodes.map((n) => (
+            <div key={n.node_key}>
+              <strong>{n.node_key}</strong> failed
+              {heldNodes.length > 0 ? ` -> ${heldNodes.map((h) => h.node_key).join(', ')} held` : ''}
+              {n.error ? `: ${ellipsize(n.error.split(/\r?\n/)[0], 160)}` : ''}
+            </div>
+          ))}
+        </div>
+      )}
       {heldNodes.length > 0 && (
         <div className="wf-note" role="status">
           {heldNodes.map((n) => (
@@ -201,13 +236,13 @@ export function RunView() {
             content: (
               <div className="wf-editor wf-run">
                 <div className="wf-canvas">
-                  <DagView nodes={dagNodes} edges={edges} onNodeClick={setSelected} highlight={selected ? new Set([selected]) : undefined} height={460} />
+                  <DagView key={`${r.version}:${dagNodes.length}`} nodes={dagNodes} edges={edges} onNodeClick={setSelected} height={460} />
                 </div>
-                {selNode ? <NodeDetail node={selNode} /> : <aside className="wf-inspector wf-muted">Click a node for statements, errors and query links.</aside>}
+                {selNode ? <NodeDetail node={selNode} upstream={(spec?.edges ?? []).filter((e) => e.to === selNode.node_key && !['succeeded', 'skipped'].includes(states[e.from] ?? '')).map((e) => e.from)} /> : <aside className="wf-inspector wf-muted">Click a node for statements, errors and query links.</aside>}
               </div>
             ),
           },
-          { id: 'gantt', label: 'Gantt', content: <Gantt items={gantt} /> },
+          { id: 'gantt', label: 'Gantt', content: <RunGantt nodes={nodeRuns} edges={spec?.edges ?? []} onSelect={setSelected} /> },
         ]}
       />
       {panels.map((p) => (

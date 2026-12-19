@@ -397,3 +397,8 @@ async def test_feature_loads_after_gov_tags_and_registers_bundle_provider():
         assert status["gov_metadata_import"] == "ok", status
         assert c.ctx.registry.get("bundle_provider", "gov_tags_export") is not None
         assert (await c.get("/api/v1/gov_metadata_import/export")).status_code == 200
+
+
+def test_csv_rejects_bare_tags_column():
+    with pytest.raises(ParseError, match="tag.<key>"):
+        parse_document("csv", b"fqn,owner,tags\nc.s.a,alice,domain=sales;tier=gold\n")

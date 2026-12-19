@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { api, useFeatureInstalled } from '../../shell/api';
 import { EmptyState, ErrorState, PageHeader, Spinner, errorMessage, pushToast } from '../../shell/components';
 import {
-  COLLAPSE_PER_HOUR, COMMON_TIMEZONES, bucket, browserTimezone, daysOf, describeInterval, fmtTime, partsIn, rangeFor, shift,
+  COLLAPSE_PER_HOUR, COMMON_TIMEZONES, bucket, rollingWeek, totalRuns, browserTimezone, daysOf, describeInterval, fmtTime, partsIn, rangeFor, shift,
   stateCounts, type CalState, type Cell, type Conflict, type Detected, type ListOf, type Occurrence, type View,
 } from './lib';
 import './calendar.css';
@@ -15,7 +15,7 @@ const DOWS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export function Chips({ cell, tz }: { cell: Cell | undefined; tz: string }) {
   if (!cell || cell.items.length === 0) return null;
-  if (cell.items.length > COLLAPSE_PER_HOUR) {
+  if (totalRuns(cell.items) > COLLAPSE_PER_HOUR) {
     const counts = stateCounts(cell.items);
     return (
       <>
@@ -32,7 +32,7 @@ export function Chips({ cell, tz }: { cell: Cell | undefined; tz: string }) {
       {cell.items.map((o) => (
         <span key={`${o.schedule_id}-${o.start}`} className="cal-chip" data-state={o.state}
           title={`${o.name} (${o.target_type}) ${fmtTime(Date.parse(o.start), tz)} - ${fmtTime(Date.parse(o.end), tz)} ${o.state}`}>
-          {fmtTime(Date.parse(o.start), tz).slice(3)} {o.name}
+          {o.count && o.count > 1 ? `${o.count}x ` : `${fmtTime(Date.parse(o.start), tz).slice(3)} `}{o.name}
         </span>
       ))}
     </>
@@ -111,10 +111,14 @@ export default function CalendarPage() {
   const [view, setView] = useState<View>('week');
   const [tz, setTz] = useState(browserTimezone());
   const [anchor, setAnchor] = useState(() => Date.now());
+  const [rolling, setRolling] = useState(true); // default week = today + next 6 days so upcoming runs are visible
   const [owner, setOwner] = useState('');
   const [targetType, setTargetType] = useState('');
 
-  const { from, to } = useMemo(() => rangeFor(view, anchor, tz), [view, anchor, tz]);
+  const { from, to } = useMemo(
+    () => (rolling && view === 'week' ? rollingWeek(anchor, tz) : rangeFor(view, anchor, tz)),
+    [view, anchor, tz, rolling],
+  );
   const qs = new URLSearchParams({ from: new Date(from).toISOString(), to: new Date(to).toISOString() });
   if (owner.trim()) qs.set('owner', owner.trim());
   if (targetType) qs.set('target_type', targetType);
@@ -141,10 +145,10 @@ export default function CalendarPage() {
     <div>
       <PageHeader title="Calendar" subtitle="Planned and past schedule runs, overlaps, and recurring queries worth scheduling" />
       <div className="cal-toolbar">
-        <button className="sk-btn" onClick={() => setAnchor(shift(view, anchor, -1, tz))} aria-label="Previous">&lsaquo;</button>
-        <button className="sk-btn" onClick={() => setAnchor(Date.now())}>Today</button>
-        <button className="sk-btn" onClick={() => setAnchor(shift(view, anchor, 1, tz))} aria-label="Next">&rsaquo;</button>
-        <span className="cal-title">{title(view, from, to, tz)}</span>
+        <button className="sk-btn" onClick={() => { setRolling(false); setAnchor(shift(view, anchor, -1, tz)); }} aria-label="Previous">&lsaquo;</button>
+        <button className="sk-btn" onClick={() => { setRolling(true); setAnchor(Date.now()); }}>Today</button>
+        <button className="sk-btn" onClick={() => { setRolling(false); setAnchor(shift(view, anchor, 1, tz)); }} aria-label="Next">&rsaquo;</button>
+        <span className="cal-title">{title(view, from, to, tz)} <span className="cal-muted">{tz}</span></span>
         {(['day', 'week', 'month'] as View[]).map((v) => (
           <button key={v} className={`sk-btn${v === view ? ' sk-btn-primary' : ''}`} onClick={() => setView(v)} aria-pressed={v === view}>{v}</button>
         ))}
@@ -172,7 +176,7 @@ export default function CalendarPage() {
         </div>
         <div className="cal-side">
           <section className="cal-panel" aria-label="Up next">
-            <h3>Up next</h3>
+            <h3>Up next <span className="cal-muted">({tz})</span></h3>
             {next.data?.items.length ? (
               <ul className="cal-list">
                 {next.data.items.map((o) => (

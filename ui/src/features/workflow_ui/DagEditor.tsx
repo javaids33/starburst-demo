@@ -30,7 +30,7 @@ import {
   type JobRow,
   type TriggerRule,
 } from './api';
-import { uniqueKey, wouldCycle } from './graph';
+import { ellipsize, holdSummary, uniqueKey, wouldCycle } from './graph';
 
 const DRAG_TYPE = 'application/x-console-job';
 
@@ -82,6 +82,11 @@ function Inspector({
     <aside className="wf-inspector" aria-label="Inspector">
       <h3>{node.key}</h3>
       <div className="wf-muted">{node.job_name ?? node.job_id}</div>
+      {(node.hold_until_fresh || node.trigger_rule !== 'all_success' || mine.some((e) => e.to === node.key)) && (
+        <div className="wf-note" data-testid="hold-summary">
+          {holdSummary(node.key, edges, node.trigger_rule, node.hold_until_fresh)}
+        </div>
+      )}
       <label>
         Trigger rule
         <select
@@ -129,6 +134,7 @@ function Inspector({
 function RunsTab({ dagId }: { dagId: string }) {
   const nav = useNavigate();
   const runs = useDagRuns(dagId);
+  const sorted = [...(runs.data?.items ?? [])].sort((a, b) => Date.parse(b.started_at ?? '') - Date.parse(a.started_at ?? '') || 0);
   const columns: Column<DagRunRow & Record<string, unknown>>[] = [
     { key: 'state', label: 'State', render: (v) => <StatusBadge state={String(v)} /> },
     { key: 'version', label: 'Version', type: 'number' },
@@ -143,7 +149,7 @@ function RunsTab({ dagId }: { dagId: string }) {
   return (
     <DataTable
       columns={columns}
-      rows={(runs.data?.items ?? []) as (DagRunRow & Record<string, unknown>)[]}
+      rows={sorted as (DagRunRow & Record<string, unknown>)[]}
       onRowClick={(r) => nav(`/workflows/dags/${dagId}/runs/${r.run_id}`)}
       csvName={false}
       emptyText="No runs yet"
@@ -312,7 +318,7 @@ export function DagEditor() {
           <div className="wf-drop-hint">Drag jobs here, or click + in the palette</div>
         ) : (
           <DagView
-            nodes={withNames.map((n) => ({ id: n.key, label: n.key, kind: n.job_name, badges: n.hold_until_fresh ? ['hold'] : [n.trigger_rule] }))}
+            nodes={withNames.map((n) => ({ id: n.key, label: n.key, kind: n.job_name ? ellipsize(n.job_name, 26) : undefined, badges: n.hold_until_fresh ? ['hold'] : [n.trigger_rule] }))}
             edges={edges.map((e) => ({ source: e.from, target: e.to }))}
             editable={!readOnly}
             onConnect={connect}

@@ -58,3 +58,15 @@ async def test_catalog_selection_expands_schemas(ctx):
 async def test_bad_schema_ref(ctx):
     with pytest.raises(ValueError):
         await SchemasProvider().export(ctx, {"schemas": ["nodot"]})
+
+
+async def test_include_schemas_false_limits_catalogs_to_definitions(ctx):
+    from console_api.features.bundle_export import service
+
+    sel = service._clean_selection({"catalogs": ["iceberg"], "include_schemas": False,
+                                    "objects": {"jobs": ["nightly"]}})
+    assert sel["catalogs"] == ["iceberg"] and sel["jobs"] == ["nightly"] and "objects" not in sel
+    assert await DdlProvider().export(ctx, service._selection_for("ddl", sel)) == []
+    assert service._selection_for("catalogs", sel)["catalogs"] == ["iceberg"]
+    full = service._clean_selection({"catalogs": ["iceberg"]})
+    assert [f.path for f in await SchemasProvider().export(ctx, service._selection_for("schemas", full))]

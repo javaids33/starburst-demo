@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatCountdown,
+  shortReason,
+  versionsLabel,
+  watchRemainingS,
   DEFAULT_POLICY,
   approxP95Breach,
   canAbort,
@@ -78,5 +82,26 @@ describe('catalog_rollout model', () => {
   it('approximates the p95 breach line from the first watch sample', () => {
     expect(approxP95Breach([check({ phase: 'canary', p95_wall_s: 9 })], 2)).toBeNull();
     expect(approxP95Breach([check({ p95_wall_s: 1.5 }), check({ p95_wall_s: 3 })], 2)).toBe(3);
+  });
+});
+
+describe('rollout display helpers', () => {
+  it('trims a Trino config dump to the first error', () => {
+    const raw =
+      'promotion failed (previous version restored): update failed ... Configuration errors:\n\n 1) Error: Invalid configuration property connection-url: must not be null (for class BaseJdbcConfig.connectionUrl)\n\n1 error\n====== Full classname legend: ======';
+    expect(shortReason(raw)).toBe(
+      'promotion failed (previous version restored): Invalid configuration property connection-url: must not be null',
+    );
+    expect(shortReason('canary probes failed')).toBe('canary probes failed');
+    expect(shortReason(null)).toBe('');
+  });
+
+  it('labels versions and the watch countdown', () => {
+    expect(versionsLabel({ from_version: 1, to_version: null })).toBe('v1 to not created');
+    expect(versionsLabel({ from_version: 1, to_version: 2 })).toBe('v1 to v2');
+    const run = { state: 'watching', phase_started_at: '2026-01-01T00:00:00Z', policy: { watch_minutes: 2 } } as never;
+    expect(watchRemainingS(run, Date.parse('2026-01-01T00:00:30Z'))).toBe(90);
+    expect(watchRemainingS({ ...(run as object), state: 'succeeded' } as never, 0)).toBeNull();
+    expect(formatCountdown(90)).toBe('1m 30s');
   });
 });

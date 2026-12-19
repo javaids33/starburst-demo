@@ -201,3 +201,32 @@ async def test_real_trino_fixtures_open_write_failed(pg_db: Any) -> None:
         assert await rules.handle_query_event(svc, row) == "opened"
     n = await pg_db.fetchval("SELECT count(*) FROM incidents_incidents")
     assert n == len({r["dedup_key"] for r in await pg_db.fetch("SELECT dedup_key FROM incidents_incidents")})
+
+
+async def test_list_fqn_is_substring_and_sorted_by_severity() -> None:
+    db = FakeDb().when(r"count\(\*\)", [{"count": 0}])
+    async with app_client(["incidents"], ctx=make_ctx(db=db)) as c:
+        r = await c.get("/api/v1/incidents", params={"fqn": "iceberg.acme", "q": "failed"})
+        assert r.status_code == 200
+    sql, args = db.calls("FROM incidents_incidents WHERE")[0]
+    assert "position(lower(%s) in lower(coalesce(fqn" in sql
+    assert "fqn = %s" not in sql
+    assert "CASE severity WHEN 'critical'" in sql
+    assert args[:3] == ("iceberg.acme", "failed", "failed")
+
+
+async def test_get_incident_lists_related_by_run() -> None:
+    row = {
+        "id": 1, "fqn": "a.b.c", "kind": "run_failed", "severity": "warning", "title": "t",
+        "detail": {"run_id": "r1", "error": "x" * 300}, "status": "open",
+    }
+    db = (
+        FakeDb()
+        .when("WHERE id = %s", [row])
+        .when("detail->>'run_id'", [{"id": 2, "kind": "refresh_failed", "title": "u", "fqn": "a.b.d"}])
+    )
+    async with app_client(["incidents"], ctx=make_ctx(db=db)) as c:
+        r = await c.get("/api/v1/incidents/1")
+    body = r.json()
+    assert [x["id"] for x in body["related"]] == [2]
+    assert len(body["detail"]["error"]) == 300

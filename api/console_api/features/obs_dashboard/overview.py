@@ -13,7 +13,15 @@ from console_api.core.timeparse import parse_since
 MAX_RANGE_DAYS = 31
 TOP_N = 10
 
-_BASE = "FROM query_events_completed WHERE NOT internal AND end_time >= %s"
+# Platform self-traffic (tuning advisor, scheduler, UI...) is sent with a `console-` source prefix.
+_PLATFORM_FILTER = " AND coalesce(source, '') NOT LIKE 'console-%%'"
+
+
+def _scoped(sql: str, exclude_platform: bool) -> str:
+    return sql.replace("/*SCOPE*/", _PLATFORM_FILTER if exclude_platform else "")
+
+
+_BASE = "FROM query_events_completed WHERE NOT internal AND end_time >= %s/*SCOPE*/"
 
 KPI_SQL = (
     "-- obs:kpis\n"
@@ -100,7 +108,9 @@ def _hourly_series(rows: list[dict[str, Any]], start: datetime, end: datetime) -
     return out
 
 
-async def build_overview(ctx: Any, since: str, now: datetime | None = None) -> dict[str, Any]:
+async def build_overview(
+    ctx: Any, since: str, now: datetime | None = None, exclude_platform: bool = True
+) -> dict[str, Any]:
     """Raises ValueError for an unparseable or too-long range."""
     now = now or datetime.now(UTC)
     try:
@@ -110,18 +120,19 @@ async def build_overview(ctx: Any, since: str, now: datetime | None = None) -> d
     if start > now or now - start > timedelta(days=MAX_RANGE_DAYS):
         raise ValueError(f"invalid range {since!r}")
     db = ctx.db
-    kpi = (await db.fetch(KPI_SQL, start)) or [{}]
+    kpi = (await db.fetch(_scoped(KPI_SQL, exclude_platform), start)) or [{}]
     k = kpi[0]
     queries = int(k.get("queries") or 0)
     failed = int(k.get("failed") or 0)
-    hourly = await db.fetch(HOURLY_SQL, start)
-    errors = await db.fetch(ERRORS_SQL, start)
-    users = await db.fetch(USERS_SQL, start)
-    sources = await db.fetch(SOURCES_SQL, start)
-    recent = await db.fetch(RECENT_FAILURES_SQL, start)
+    hourly = await db.fetch(_scoped(HOURLY_SQL, exclude_platform), start)
+    errors = await db.fetch(_scoped(ERRORS_SQL, exclude_platform), start)
+    users = await db.fetch(_scoped(USERS_SQL, exclude_platform), start)
+    sources = await db.fetch(_scoped(SOURCES_SQL, exclude_platform), start)
+    recent = await db.fetch(_scoped(RECENT_FAILURES_SQL, exclude_platform), start)
 
     return {
         "since": since,
+        "exclude_platform": exclude_platform,
         "from": start.isoformat(),
         "to": now.isoformat(),
         "kpis": {

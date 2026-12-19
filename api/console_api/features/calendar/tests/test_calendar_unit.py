@@ -55,10 +55,23 @@ def test_created_at_excludes_earlier_slots():
 def test_cap():
     s = sched(cron="* * * * *")
     try:
-        engine.build_occurrences([s], [], datetime(2025, 1, 10, tzinfo=UTC), datetime(2025, 1, 15, tzinfo=UTC), NOW)
+        engine.build_occurrences([s], [], datetime(2025, 1, 10, tzinfo=UTC), datetime(2025, 1, 15, tzinfo=UTC), NOW,
+                                   cap=100)
     except engine.TooManyOccurrences:
         return
     raise AssertionError("expected cap")
+
+
+def test_every_minute_collapses_per_hour_and_keeps_others():
+    ss = [sched(name="mv", cron="* * * * *", dur=60), sched(name="daily", cron="0 6 * * *")]
+    a, b = datetime(2025, 1, 12, tzinfo=UTC), datetime(2025, 1, 19, tzinfo=UTC)
+    occ = engine.build_occurrences(ss, [], a, b, NOW, collapse_over=engine.COLLAPSE_OVER)
+    mv = [o for o in occ if o["name"] == "mv"]
+    assert len(mv) == 7 * 24 and all(o["count"] == 60 and o["collapsed"] for o in mv)
+    assert len([o for o in occ if o["name"] == "daily"]) == 7
+    # conflicts use raw expansion, so unaffected
+    raw = engine.build_occurrences(ss, [], a, b, NOW)
+    assert len(raw) == 7 * 24 * 60 + 7
 
 
 def test_three_simultaneous_jobs_one_conflict():
@@ -125,7 +138,16 @@ async def test_api_occurrences_conflicts_next_413_detected():
     async with app_client(["schedules", "calendar"], db=db, user="alice", run_migrations=False) as c:
         r = await c.get("/api/v1/calendar/occurrences", params={
             "from": "2030-01-01T00:00:00Z", "to": "2030-01-10T00:00:00Z"})
-        assert r.status_code == 413
+        assert r.status_code == 200
+        assert r.json()["total"] == 9 * 24 and r.json()["items"][0]["count"] == 60
+        old = engine.MAX_OCCURRENCES
+        engine.MAX_OCCURRENCES = 100
+        try:
+            r = await c.get("/api/v1/calendar/conflicts", params={
+                "from": "2030-01-01T00:00:00Z", "to": "2030-01-10T00:00:00Z"})
+            assert r.status_code == 413
+        finally:
+            engine.MAX_OCCURRENCES = old
 
     db = FakeDb().when(r"FROM query_events", _rows("hourly", [3600] * 8))
     async with app_client(["schedules", "calendar"], db=db, user="alice", run_migrations=False) as c:

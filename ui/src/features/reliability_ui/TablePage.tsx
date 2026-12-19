@@ -4,7 +4,7 @@ import { api } from '../../shell/api';
 import { DataTable, KeyValueList, PageHeader, StatusBadge, errorMessage, pushToast, type Column } from '../../shell/components';
 import { useBreaches, useChecks, useImpact, useSlaStatus, useTableHealth } from './api';
 import type { Avail } from './Overview';
-import { breakdown } from './lib';
+import { breakdown, filterImpact } from './lib';
 import { Gauge, QState } from './ui';
 
 export function TablePage({ fqn, on }: { fqn: string; on: Avail }) {
@@ -20,12 +20,20 @@ export function TablePage({ fqn, on }: { fqn: string; on: Avail }) {
   });
   const sla = (status.data?.items ?? []).find((s) => s.fqn === fqn);
   const h = health.data;
+  const imp = impact.data ? filterImpact(impact.data.downstream, impact.data.consumers) : null;
   const downCols: Column[] = [
     { key: 'fqn', label: 'Downstream', width: 300 },
     { key: 'kind', label: 'Kind', width: 80 },
     { key: 'distance', label: 'Dist', type: 'number', width: 60 },
     { key: 'owner', label: 'Owner', width: 120 },
     { key: 'queries_7d', label: 'Queries 7d', type: 'number', width: 90 },
+  ];
+  const consCols: Column[] = [
+    { key: 'name', label: 'Consumer', width: 220 },
+    { key: 'kind', label: 'Type', width: 90, render: (v) => (v === 'app' ? 'prod app' : String(v)) },
+    { key: 'owner', label: 'Owner / team', width: 140, render: (v) => (v ? String(v) : 'unowned') },
+    { key: 'last_seen', label: 'Last seen', type: 'time', width: 160 },
+    { key: 'url', label: 'Link', render: (v) => (v ? <a href={String(v)} target="_blank" rel="noreferrer">open</a> : '') },
   ];
   return (
     <div data-testid="table-page">
@@ -104,9 +112,14 @@ export function TablePage({ fqn, on }: { fqn: string; on: Avail }) {
       {on.impact && (
         <section>
           <h3>Impact</h3>
-          <QState q={impact} empty="Nothing downstream" isEmpty={!impact.data?.downstream.length}>
-            <DataTable columns={downCols} rows={(impact.data?.downstream ?? []) as unknown as Record<string, unknown>[]} height={220} csvName="impact" />
-            {impact.data && impact.data.consumers.length > 0 && <div>Consumers: {impact.data.consumers.map((c) => c.name).join(', ')}</div>}
+          <QState q={impact} empty="Nothing downstream" isEmpty={!imp?.downstream.length && !imp?.consumers.length}>
+            <DataTable columns={downCols} rows={(imp?.downstream ?? []) as unknown as Record<string, unknown>[]} height={220} csvName="impact" />
+            {imp && imp.consumers.length > 0 && (
+              <>
+                <h4>Consumers</h4>
+                <DataTable columns={consCols} rows={imp.consumers as unknown as Record<string, unknown>[]} height={180} csvName="consumers" />
+              </>
+            )}
           </QState>
         </section>
       )}

@@ -2,3 +2,5 @@
 .sk-stack { display: flex; flex-direction: column; gap: 10px; }
 .sk-stack label { display: flex; flex-direction: column; gap: 4px; }
 .sk-row-actions { white-space: nowrap; }
+
+.sk-warning { color: var(--warning, #b45309); margin: 4px 0; padding-left: 18px; }

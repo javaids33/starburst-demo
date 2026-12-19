@@ -11,6 +11,46 @@ export const FORMATS: { id: OutputFormat; label: string }[] = [
   { id: 'helm', label: 'Helm values' },
 ];
 
+export type PodTarget = 'starkey' | 'demo';
+export type PodMode = 'read-only' | 'read-write';
+export type PodEnvironment = 'dev' | 'staging' | 'prod';
+
+/** Sidecar-level options: the real Starkey env (STARKEY_*) or the example duck-sidecar. */
+export interface PodOptions {
+  target: PodTarget;
+  mode: PodMode;
+  environment: PodEnvironment;
+  /** comma-separated */
+  ownedNamespaces: string;
+  /** comma-separated */
+  s3Buckets: string;
+  starburstHost: string;
+  compaction: boolean;
+  snapshotExpiry: boolean;
+  orphanCleanup: boolean;
+  manifestRewrite: boolean;
+}
+
+export const DEFAULT_POD: PodOptions = {
+  target: 'starkey',
+  mode: 'read-only',
+  environment: 'dev',
+  ownedNamespaces: '',
+  s3Buckets: '',
+  starburstHost: '',
+  compaction: true,
+  snapshotExpiry: true,
+  orphanCleanup: true,
+  manifestRewrite: true,
+};
+
+export function splitList(text: string): string[] {
+  return text
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
+
 /** One table in the wizard. `columns: null` means every column (the field is then omitted from the request). */
 export interface TableDraft {
   key: string;
@@ -33,6 +73,13 @@ export interface GenerateBody {
   tables: TableBody[];
   refresh_seconds: number;
   format: OutputFormat;
+  target: PodTarget;
+  mode: PodMode;
+  environment: PodEnvironment;
+  owned_namespaces?: string[];
+  s3_buckets?: string[];
+  starburst_host?: string;
+  iceberg?: { compaction: boolean; snapshot_expiry: boolean; orphan_cleanup: boolean; manifest_rewrite: boolean };
 }
 
 let seq = 0;
@@ -73,12 +120,21 @@ export function generateBody(
   tables: TableDraft[],
   refreshSeconds: number,
   format: OutputFormat,
+  pod: PodOptions = DEFAULT_POD,
 ): { body: GenerateBody } | { error: string } {
   if (!TENANT_RE.test(tenant)) return { error: 'Tenant must start with a letter and use lowercase letters, digits or hyphens.' };
   if (!Number.isInteger(refreshSeconds) || refreshSeconds < 1 || refreshSeconds > 86400) {
     return { error: 'Refresh interval must be between 1 and 86400 seconds.' };
   }
   if (tables.length === 0) return { error: 'Add at least one table.' };
+  const namespaces = splitList(pod.ownedNamespaces);
+  const buckets = splitList(pod.s3Buckets);
+  const rw = pod.target === 'starkey' && pod.mode === 'read-write';
+  if (rw && namespaces.length === 0) return { error: 'Read-write mode needs at least one owned namespace.' };
+  if (rw && buckets.length === 0) return { error: 'Read-write mode needs at least one S3 bucket.' };
+  if (rw && pod.environment !== 'dev' && !pod.starburstHost.trim()) {
+    return { error: 'A Starburst host is required for read-write outside dev.' };
+  }
   const out: TableBody[] = [];
   for (const d of tables) {
     const parsed = parseFqn(d.fqn);
@@ -93,7 +149,29 @@ export function generateBody(
     if (filter) entry.filter = filter;
     out.push(entry);
   }
-  return { body: { tenant, tables: out, refresh_seconds: refreshSeconds, format } };
+  const body: GenerateBody = {
+    tenant,
+    tables: out,
+    refresh_seconds: refreshSeconds,
+    format,
+    target: pod.target,
+    mode: pod.mode,
+    environment: pod.environment,
+  };
+  if (pod.target === 'starkey') {
+    if (namespaces.length) body.owned_namespaces = namespaces;
+    if (buckets.length) body.s3_buckets = buckets;
+    if (rw) {
+      if (pod.starburstHost.trim()) body.starburst_host = pod.starburstHost.trim();
+      body.iceberg = {
+        compaction: pod.compaction,
+        snapshot_expiry: pod.snapshotExpiry,
+        orphan_cleanup: pod.orphanCleanup,
+        manifest_rewrite: pod.manifestRewrite,
+      };
+    }
+  }
+  return { body };
 }
 
 /** Best-effort clipboard write; resolves false when the browser refuses. */

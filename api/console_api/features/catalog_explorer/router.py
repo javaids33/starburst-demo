@@ -136,6 +136,13 @@ async def _table_comment(ctx: Ctx, c: str, s: str, t: str, user: str) -> str | N
     return res.rows[0][0] if res.rows else None
 
 
+def _visible(comment: str | None) -> str | None:
+    """Human text only: the `[console:...]` machine tail is never shown to clients."""
+    if comment is None:
+        return None
+    return strip_tail(comment) or None
+
+
 async def _columns(ctx: Ctx, c: str, s: str, t: str, user: str) -> list[dict[str, Any]]:
     res = await _read(
         ctx,
@@ -168,8 +175,8 @@ async def table_detail(c: str, s: str, t: str, ctx: Ctx = Depends(get_ctx), user
     return {
         "type": ttype,
         "connector": connector,
-        "comment": comment,
-        "columns": columns,
+        "comment": _visible(comment),
+        "columns": [{**c, "comment": _visible(c["comment"])} for c in columns],
         "ddl": ddl,
         "is_iceberg": connector in ("iceberg", "lakehouse"),
     }

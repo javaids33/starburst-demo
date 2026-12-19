@@ -27,6 +27,7 @@ class FakeSchedules:
     def __init__(self) -> None:
         self.upserts: list[tuple[Any, ...]] = []
         self.paused: list[Any] = []
+        self.deleted: list[Any] = []
 
     async def upsert_for_target(self, target_type: str, target_id: Any, cron: str, **opts: Any) -> dict[str, Any]:
         if cron == "bad":
@@ -40,6 +41,10 @@ class FakeSchedules:
 
     async def pause_for_target(self, target_type: str, target_id: Any, name: str | None = None) -> int:
         self.paused.append(target_id)
+        return 1
+
+    async def delete_for_target(self, target_type: str, target_id: Any) -> int:
+        self.deleted.append(target_id)
         return 1
 
 

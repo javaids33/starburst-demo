@@ -45,7 +45,7 @@ function registerProvider(monaco: Monaco) {
       const map = { catalog: kinds.Module, schema: kinds.Folder, table: kinds.Struct, column: kinds.Field, function: kinds.Function, keyword: kinds.Keyword };
       const items = await suggest(model.getValue(), model.getOffsetAt(position), envRef.current);
       return {
-        suggestions: items.map((s) => ({ label: s.label, kind: map[s.kind], insertText: s.insertText, detail: s.detail, range })),
+        suggestions: items.map((s, i) => ({ sortText: String(i).padStart(5, '0'), label: s.label, kind: map[s.kind], insertText: s.insertText, detail: s.detail, range })),
       };
     },
   });

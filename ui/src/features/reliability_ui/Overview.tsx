@@ -1,7 +1,8 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { DataTable, StatTile, StatusBadge, type Column } from '../../shell/components';
 import { useActiveIncidents, useBreaches, useLeaderboard, useSlaStatus, useTopUsage, type Incident, type Health } from './api';
-import { tableHref } from './lib';
+import { useState } from 'react';
+import { incidentTable, matchesScope, tableHref } from './lib';
 import { QState, ScoreBadge } from './ui';
 
 export interface Avail {
@@ -22,6 +23,7 @@ export function Overview({ on }: { on: Avail }) {
   const status = useSlaStatus(on.sla);
   const top = useTopUsage(on.usage);
 
+  const [scope, setScope] = useState('');
   const today = new Date().toISOString().slice(0, 10);
   const breachesToday = (breaches.data?.items ?? []).filter((b) => b.detected_at.slice(0, 10) === today || !b.resolved_at);
   // coverage gaps: most-used tables with no SLA status
@@ -38,7 +40,8 @@ export function Overview({ on }: { on: Avail }) {
   ];
   const incCols: Column<Incident & Record<string, unknown>>[] = [
     { key: 'kind', label: 'Kind', width: 120 },
-    { key: 'fqn', label: 'Table', width: 280 },
+    { key: 'fqn', label: 'Table / job', width: 300, render: (_v, r) => incidentTable(r) },
+    { key: 'title', label: 'Title', width: 260 },
     { key: 'severity', label: 'Severity', width: 90, render: (v) => <StatusBadge state={String(v)} /> },
     { key: 'status', label: 'Status', width: 90, render: (v) => <StatusBadge state={String(v)} /> },
     { key: 'last_seen_at', label: 'Last seen', type: 'time' },
@@ -46,6 +49,9 @@ export function Overview({ on }: { on: Avail }) {
 
   return (
     <div data-testid="overview">
+      <div className="sk-row" style={{ marginBottom: 8 }}>
+        <input className="sk-input" placeholder="Scope to schema / table / job (e.g. iceberg.acme)" aria-label="Scope" value={scope} onChange={(e) => setScope(e.target.value.trim())} style={{ width: 360 }} />
+      </div>
       <div className="sk-row" style={{ gap: 12, marginBottom: 12 }}>
         <StatTile label="Open incidents" value={on.incidents ? inc.data?.total ?? '-' : 'n/a'} />
         <StatTile label="SLA breaches today" value={on.sla ? breachesToday.length : 'n/a'} />
@@ -55,7 +61,7 @@ export function Overview({ on }: { on: Avail }) {
         <section>
           <h3>Health leaderboard (worst first)</h3>
           <QState q={lb} empty="No health scores yet" isEmpty={!lb.data?.items.length}>
-            <DataTable columns={cols} rows={(lb.data?.items ?? []) as (Health & Record<string, unknown>)[]} height={260} csvName="health" onRowClick={(r) => nav(tableHref(r.fqn))} />
+            <DataTable columns={cols} rows={(lb.data?.items ?? []).filter((h) => matchesScope(h.fqn, scope)) as (Health & Record<string, unknown>)[]} height={260} csvName="health" onRowClick={(r) => nav(tableHref(r.fqn))} />
           </QState>
         </section>
       )}
@@ -63,7 +69,7 @@ export function Overview({ on }: { on: Avail }) {
         <section>
           <h3>Open incidents</h3>
           <QState q={inc} empty="No open incidents" isEmpty={!inc.data?.items.length}>
-            <DataTable columns={incCols} rows={(inc.data?.items ?? []) as (Incident & Record<string, unknown>)[]} height={200} csvName="incidents" />
+            <DataTable columns={incCols} rows={(inc.data?.items ?? []).filter((i) => matchesScope(incidentTable(i), scope)) as (Incident & Record<string, unknown>)[]} height={200} csvName="incidents" />
           </QState>
         </section>
       )}

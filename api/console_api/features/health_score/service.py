@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -10,6 +11,7 @@ from typing import Any
 from .compute import DEFAULT_WEIGHTS, normalize_weights, product_score, score_table
 
 RETENTION_DAYS = 90
+log = logging.getLogger("console.health_score")
 
 
 class SettingsError(ValueError):
@@ -71,7 +73,7 @@ class HealthScoreService:
             return rows.setdefault(
                 fqn,
                 {"sla_state": None, "checks": 0, "pass_rate": None, "writes": 0, "failed": 0,
-                 "incident": False, "queries": 0.0},
+                 "incident": False, "queries": 0.0, "upstream_breached": [], "held": False},
             )
 
         for r in await db.fetch("SELECT fqn, state FROM freshness_sla_status_v WHERE enabled"):
@@ -96,7 +98,31 @@ class HealthScoreService:
         for r in await db.fetch("SELECT DISTINCT fqn FROM incidents_open WHERE fqn IS NOT NULL"):
             if r["fqn"] in rows:
                 rows[r["fqn"]]["incident"] = True
+        await self._upstream_inputs(rows)
         return rows
+
+    async def _upstream_inputs(self, rows: dict[str, dict[str, Any]]) -> None:
+        """Best effort: breached direct upstream SLAs (lineage) and DAG nodes held on a running DAG."""
+        db = self.ctx.db
+        try:
+            for r in await db.fetch(
+                "SELECT e.dst AS fqn, e.src AS upstream FROM lineage_edges e "
+                "JOIN freshness_sla_status_v s ON s.fqn = e.src AND s.enabled AND s.state = 'breached' "
+                "WHERE NOT e.stale AND e.src <> e.dst"
+            ):
+                if r["fqn"] in rows:
+                    rows[r["fqn"]]["upstream_breached"].append(r["upstream"])
+        except Exception:
+            log.warning("upstream breach lookup unavailable", exc_info=True)
+        try:
+            for r in await db.fetch(
+                "SELECT DISTINCT o AS fqn FROM dags_node_runs n JOIN dags_runs d ON d.id = n.dag_run_id, "
+                "unnest(n.outputs) o WHERE n.state = 'held' AND d.state = 'running'"
+            ):
+                if r["fqn"] in rows:
+                    rows[r["fqn"]]["held"] = True
+        except Exception:
+            log.warning("held node lookup unavailable", exc_info=True)
 
     def _score(self, i: dict[str, Any], weights: dict[str, float]) -> dict[str, Any]:
         return score_table(
@@ -108,15 +134,19 @@ class HealthScoreService:
             open_incident=i["incident"],
             queries_30d=i["queries"],
             weights=weights,
+            upstream_breached=sorted(set(i.get("upstream_breached") or [])),
+            held=bool(i.get("held")),
         )
 
-    async def compute_all(self, now: datetime | None = None) -> int:
+    async def compute_all(self, now: datetime | None = None, only: set[str] | None = None) -> int:
         """Snapshot every table that has an SLA, checks, usage or product membership. Returns rows written."""
         now = now or self.clock()
         weights = await self.get_weights()
         inputs = await self._inputs()
         n = 0
         for fqn, i in sorted(inputs.items()):
+            if only is not None and fqn not in only:
+                continue
             s = self._score(i, weights)
             await self.ctx.db.execute(
                 "INSERT INTO health_score_snapshots (fqn, computed_at, score, freshness_score, quality_score, "
@@ -129,6 +159,8 @@ class HealthScoreService:
                 s["usage_weight"], s["flags"], json.dumps(s["details"]),
             )
             n += 1
+        if only is not None:
+            return n
         await self.ctx.db.execute(
             "DELETE FROM health_score_snapshots WHERE computed_at < %s - make_interval(days => %s)", now, RETENTION_DAYS
         )
@@ -148,10 +180,16 @@ class HealthScoreService:
         )
         return [_shape(r) for r in rows]
 
-    async def leaderboard(self, worst: bool = False, limit: int = 50) -> list[dict[str, Any]]:
+    async def leaderboard(
+        self, worst: bool = False, limit: int = 50, q: str | None = None
+    ) -> list[dict[str, Any]]:
         order = "ASC" if worst else "DESC"
+        needle = (q or "").strip().lower()
+        like = "%" + needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         rows = await self.ctx.db.fetch(
-            f"SELECT * FROM health_score_latest ORDER BY score {order}, fqn LIMIT %s", limit  # noqa: S608
+            "SELECT * FROM health_score_latest WHERE (%s = '' OR fqn LIKE %s) "  # noqa: S608
+            f"ORDER BY score {order}, fqn LIMIT %s",
+            needle, like, limit,
         )
         return [_shape(r) for r in rows]
 

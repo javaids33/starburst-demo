@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import mod from '../index';
 import ChargebackPage from '../Page';
-import { budgetTone, budgetWidth, currentPeriod, displayRows, isValidPeriod, type Report } from '../model';
+import { budgetTone, budgetWidth, currentPeriod, displayRows, isValidPeriod, normalizeDrill, type Report } from '../model';
 
 const report: Report = {
   rows: [
@@ -147,6 +147,33 @@ describe('chargeback ui', () => {
     expect(within(section).getByText('q-alice-1')).toBeInTheDocument();
     const drillCall = calls.find((c) => c.path === '/api/v1/chargeback/teams/finance/drill');
     expect(drillCall?.search.get('period')).toBe('2026-11');
+  });
+
+  it('normalizes the real API drill payload (by_user, top_queries)', async () => {
+    const payload = {
+      team: 'data-eng',
+      period: '2026-12',
+      by_user: [{ key: 'eve.etl', queries: 239, cpu_s: 4.7, scan_bytes: 100, cost_usd: 0.0002 }],
+      by_workload_type: [],
+      by_catalog: [],
+      daily: [],
+      top_queries: [{ query_id: 'q1', end_time: '2026-12-19T15:34:21Z', user_name: 'eve.etl', cost_total_usd: 0.00001, sql: 'select 1' }],
+    };
+    const d = normalizeDrill(payload);
+    expect(d.users[0].user).toBe('eve.etl');
+    expect(d.users[0].items?.[0].query_id).toBe('q1');
+    expect(normalizeDrill({ team: 't', period: 'p' }).users).toEqual([]);
+  });
+
+  it('a malformed drill payload does not blank the page', async () => {
+    const orig = drill.users;
+    (drill as { users: unknown }).users = undefined;
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    render(wrap(<ChargebackPage />));
+    fireEvent.click(await screen.findByText('finance'));
+    await screen.findByText('No queries');
+    expect(screen.getByText('Chargeback')).toBeInTheDocument();
+    (drill as { users: unknown }).users = orig;
   });
 
   it('CSV button downloads the export with the selected period', async () => {

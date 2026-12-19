@@ -45,16 +45,30 @@ function Windows({ days, onChange }: { days: number; onChange: (d: number) => vo
 function UsersList() {
   const [days, setDays] = useState(30);
   const [q, setQ] = useState('');
+  const [wl, setWl] = useState('');
   const nav = useNavigate();
   const res = useUsers(days, q);
+  const profileLink = (u: unknown) => `/insights/users/${encodeURIComponent(String(u))}`;
+  const badge = (v: unknown, row: Row) =>
+    v ? (
+      <Link className="sk-badge" to={profileLink(row.user)} onClick={(e) => e.stopPropagation()}>
+        {String(v)}
+      </Link>
+    ) : (
+      ''
+    );
+  const all = res.data?.items ?? [];
+  const wlTypes = Array.from(new Set(all.map((u) => u.workload_type ?? 'unclassified'))).sort();
+  const items = wl ? all.filter((u) => (u.workload_type ?? 'unclassified') === wl) : all;
   const cols: Column[] = [
-    { key: 'user', label: 'User' },
+    { key: 'user', label: 'User', render: (v) => <Link to={profileLink(v)} onClick={(e) => e.stopPropagation()}>{String(v)}</Link> },
+    { key: 'workload_type', label: 'Workload', width: 110, render: badge },
     { key: 'queries', label: 'Queries', type: 'number', width: 90 },
     { key: 'cpu_s', label: 'CPU', type: 'duration', width: 90 },
     { key: 'wall_s', label: 'Wall', type: 'duration', width: 90 },
     { key: 'scan_bytes', label: 'Scanned', type: 'bytes', width: 100 },
     { key: 'failure_rate', label: 'Failure rate', width: 100, render: (v) => `${(Number(v) * 100).toFixed(1)}%` },
-    { key: 'top_source', label: 'Top source', width: 130 },
+    { key: 'top_source', label: 'Top source', width: 130, render: badge },
     { key: 'last_seen', label: 'Last seen', type: 'time', width: 120 },
   ];
   return (
@@ -62,10 +76,21 @@ function UsersList() {
       <PageHeader title="Users" subtitle="Per-user workload profile" actions={<Link to="/insights/users/mine">My queries</Link>} />
       <div className="sk-toolbar">
         <input placeholder="Filter users" aria-label="Filter users" value={q} onChange={(e) => setQ(e.target.value)} />
+        <label>
+          Workload{' '}
+          <select value={wl} onChange={(e) => setWl(e.target.value)} aria-label="Workload type">
+            <option value="">All</option>
+            {wlTypes.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </label>
         <Windows days={days} onChange={setDays} />
       </div>
       <Async q={res}>
-        <DataTable columns={cols} rows={asRows(res.data?.items ?? [])} csvName="users" emptyText="No users in this window"
+        <DataTable columns={cols} rows={asRows(items)} csvName="users" emptyText="No users in this window"
           onRowClick={(r) => nav(`/insights/users/${encodeURIComponent(String(r.user))}`)} />
       </Async>
     </div>

@@ -133,11 +133,13 @@ async def update_check(
 async def delete_check(
     check_id: int, ctx: Ctx = Depends(get_ctx), user: Any = Depends(require_admin)
 ) -> dict[str, Any]:
-    sched = ctx.registry.service("schedules")
-    if sched is not None:
-        await _maybe(sched.pause_for_target("check", check_id))
     if not await service.delete(ctx, check_id):
         raise HTTPException(404, f"check not found: {check_id}")
+    sched = ctx.registry.service("schedules")
+    if sched is not None:
+        # remove (not just pause) so the unique 'check:<name>' schedule name is freed for re-creation
+        remover = getattr(sched, "delete_for_target", None)
+        await _maybe(remover("check", check_id) if remover else sched.pause_for_target("check", check_id))
     return {"deleted": True, "id": check_id}
 
 

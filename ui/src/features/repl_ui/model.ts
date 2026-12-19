@@ -127,3 +127,15 @@ export function toJobBody(s: WizardState) {
     cursor_column: s.mode === 'incremental' ? s.cursor : null,
   };
 }
+
+/** Read probe run when a job is created, to catch permission errors early. */
+export function probeSql(table: string): string {
+  const q = table.split('.').map((p) => `"${p.replace(/"/g, '""')}"`).join('.');
+  return `SELECT 1 FROM ${q} LIMIT 1`;
+}
+
+/** Number from a count cell; tolerates a one-element array. */
+export function countValue(v: unknown): number | null {
+  const x = Array.isArray(v) ? v[0] : v;
+  return typeof x === 'number' ? x : typeof x === 'string' && x !== '' && !Number.isNaN(Number(x)) ? Number(x) : null;
+}

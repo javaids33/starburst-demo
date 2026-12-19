@@ -58,6 +58,8 @@ async def apply(body: dict[str, Any] = Body(...), ctx: Ctx = Depends(get_ctx),
         raise HTTPException(409, str(e)) from e
     except service.Unavailable as e:
         raise HTTPException(503, str(e)) from e
+    except service.PolicyError as e:
+        raise HTTPException(422, str(e)) from e
     except Exception as e:
         name = type(e).__name__
         if name in ("MvError", "JobError", "DagError"):

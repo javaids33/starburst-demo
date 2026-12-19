@@ -66,7 +66,7 @@ export function StoragePanel() {
           <BarList
             items={items.map((r) => ({
               label: String(r.fqn ?? r.table ?? '?'),
-              value: num(r.bytes),
+              value: num(r.total_bytes ?? r.bytes),
             }))}
             format={(n) => fmtBytes(n)}
           />

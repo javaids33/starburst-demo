@@ -45,6 +45,8 @@ async def test_crud_and_validation(ctx: Any) -> None:
         assert (await c.get("/api/v1/quality_checks/checks/999")).status_code == 404
         assert (await c.delete(f"/api/v1/quality_checks/checks/{chk['id']}")).status_code == 200
         assert (await c.get(f"/api/v1/quality_checks/checks/{chk['id']}")).status_code == 404
+        # the schedule is removed (not merely paused) so its unique name can be reused
+        assert ctx.registry.service("schedules").deleted == [chk["id"]]
 
 
 async def test_admin_guards(ctx: Any) -> None:

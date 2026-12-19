@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../shell/api';
 import { pushToast } from '../../shell/components';
-import type { Drill, Report, Snapshot, SnapshotSummary } from './model';
+import { normalizeDrill, type DrillPayload, type Report, Snapshot, SnapshotSummary } from './model';
 
 export function useReport(period: string, groupBy: string) {
   return useQuery({
@@ -14,7 +14,8 @@ export function useReport(period: string, groupBy: string) {
 export function useDrill(team: string | null, period: string) {
   return useQuery({
     queryKey: ['chargeback', 'drill', team, period],
-    queryFn: () => api.get<Drill>(`/chargeback/teams/${encodeURIComponent(team ?? '')}/drill`, { period }),
+    queryFn: async () =>
+      normalizeDrill(await api.get<DrillPayload>(`/chargeback/teams/${encodeURIComponent(team ?? '')}/drill`, { period })),
     enabled: !!team,
   });
 }

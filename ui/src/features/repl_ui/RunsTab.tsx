@@ -24,14 +24,12 @@ export default function RunsTab({ jobs, jobId, onJob }: { jobs: ReplJob[]; jobId
     { key: 'rows_read', label: 'Rows read', type: 'number', width: 100 },
     { key: 'rows_written', label: 'Rows written', type: 'number', width: 110 },
     {
-      key: 'trino_query_ids', label: 'Queries', width: 200,
+      key: 'trino_query_ids', label: 'Queries', width: 110,
       render: (v) =>
         Array.isArray(v) && v.length ? (
-          <span>
-            {(v as string[]).map((q) => (
-              <Link key={q} to={`/insights/queries/${q}`} style={{ marginRight: 6 }}>{q.slice(-8)}</Link>
-            ))}
-          </span>
+          <Link to={`/insights/queries/${(v as string[])[0]}`} title={(v as string[]).join('\n')}>
+            {v.length} {v.length === 1 ? 'query' : 'queries'}
+          </Link>
         ) : '-',
     },
     { key: 'error', label: 'Error', width: 320, render: (v) => (v ? <span title={String(v)}>{String(v)}</span> : '') },

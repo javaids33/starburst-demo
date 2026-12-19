@@ -34,7 +34,8 @@ def _window(frm: datetime | None, to: datetime | None) -> tuple[datetime, dateti
 
 
 async def _load(
-    ctx: Ctx, start: datetime, end: datetime, owner: str | None, target_type: str | None
+    ctx: Ctx, start: datetime, end: datetime, owner: str | None, target_type: str | None,
+    collapse: bool = False,
 ) -> list[dict[str, Any]]:
     where, args = ["enabled"], []
     if owner:
@@ -54,10 +55,13 @@ async def _load(
         start, end,
     )
     try:
-        return engine.build_occurrences(schedules, fires, start, end, datetime.now(UTC))
+        return engine.build_occurrences(
+            schedules, fires, start, end, datetime.now(UTC),
+            collapse_over=engine.COLLAPSE_OVER if collapse else None,
+        )
     except engine.TooManyOccurrences:
         raise HTTPException(
-            413, f"more than {engine.MAX_OCCURRENCES} occurrences in range; narrow the window or filters"
+            413, f"more than {engine.MAX_OCCURRENCES} raw occurrences in range; narrow the window or filters"
         ) from None
 
 
@@ -65,7 +69,7 @@ async def _occurrences(
     ctx: Ctx, frm: datetime | None, to: datetime | None, owner: str | None, target_type: str | None
 ) -> dict[str, Any]:
     start, end = _window(frm, to)
-    items = await _load(ctx, start, end, owner, target_type)
+    items = await _load(ctx, start, end, owner, target_type, collapse=True)
     return {"items": items, "total": len(items)}
 
 

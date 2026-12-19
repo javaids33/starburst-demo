@@ -115,6 +115,34 @@ describe('obs_dashboard page', () => {
     expect(screen.getByRole('button', { name: '7d' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('excludes console-* sources by default and lets the user include them', async () => {
+    const fetchFn = mockFetch({
+      '/api/v1/features': features(),
+      '/api/v1/obs_dashboard/overview': OVERVIEW,
+    });
+    renderPage();
+    await screen.findByTestId('kpis');
+    const box = screen.getByLabelText(/Exclude console-\* sources/);
+    expect(box).toBeChecked();
+    fireEvent.click(box);
+    await waitFor(() => {
+      const urls = fetchFn.mock.calls.map((c) => String(c[0]));
+      expect(urls.some((u) => u.includes('exclude_platform=false'))).toBe(true);
+    });
+  });
+
+  it('shows table sizes from total_bytes in the Largest tables panel', async () => {
+    mockFetch({
+      '/api/v1/features': [...features(), { id: 'storage_growth', title: 's', status: 'ok' }],
+      '/api/v1/obs_dashboard/overview': OVERVIEW,
+      '/api/v1/storage_growth/top': { items: [{ fqn: 'iceberg.m.t1', total_bytes: 7822020 }] },
+    });
+    renderPage();
+    const panel = await screen.findByLabelText('Largest tables');
+    await waitFor(() => expect(panel.textContent).not.toContain('0 B'));
+    expect(panel.textContent).toContain('iceberg.m.t1');
+  });
+
   it('shows the running-now tile and cluster panel only when cluster_overview is installed', async () => {
     mockFetch({
       '/api/v1/features': features(['cluster_overview']),

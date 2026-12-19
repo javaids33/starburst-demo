@@ -47,6 +47,9 @@ export default function Wizard({ onCreated, onCancel }: Props) {
     return v == null || typeof v === 'object' ? '' : String(v);
   };
 
+  const changed = changedProperties(def.data?.properties ?? {}, edited, secretKeys);
+  const changedKeys = Object.keys(changed);
+
   const canNext =
     step === 0 ? !!catalog && !!def.data : step === 3 ? policyErrors.length === 0 : step === 2 ? probes.length > 0 : true;
 
@@ -55,7 +58,7 @@ export default function Wizard({ onCreated, onCancel }: Props) {
     try {
       const run = await create.mutateAsync({
         catalog,
-        properties: changedProperties(def.data?.properties ?? {}, edited, secretKeys),
+        properties: changed,
         policy: { ...policy, probe_sql: probes },
         note: note.trim() || null,
       });
@@ -173,7 +176,22 @@ export default function Wizard({ onCreated, onCancel }: Props) {
           <div>
             <strong>{catalog}</strong>: v{def.data?.current_version} to canary, then promote.
           </div>
-          <div>Properties changed: {Object.keys(changedProperties(def.data?.properties ?? {}, edited, secretKeys)).join(', ') || 'none'}</div>
+          {changedKeys.length === 0 ? (
+            <div role="alert" style={{ color: 'var(--danger)' }}>No property changes. Edit at least one property to start a rollout.</div>
+          ) : (
+            <table aria-label="Property changes">
+              <thead><tr><th align="left">Property</th><th align="left">Before</th><th align="left">After</th></tr></thead>
+              <tbody>
+                {changedKeys.map((k) => (
+                  <tr key={k}>
+                    <td><code>{k}</code></td>
+                    <td>{secretKeys.has(k) ? '****' : String(def.data?.properties?.[k] ?? '(unset)')}</td>
+                    <td>{secretKeys.has(k) ? '****' : changed[k]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
           <div>Probes: {probes.length}; watch {policy.watch_minutes} min; max error rate {policy.max_error_rate}; max p95 ratio {policy.max_p95_wall_ratio}x.</div>
           <label style={{ maxWidth: 480 }}>
             Note (optional)
@@ -190,7 +208,7 @@ export default function Wizard({ onCreated, onCancel }: Props) {
           {step < STEPS.length - 1 ? (
             <button type="button" className="sk-btn" disabled={!canNext} onClick={() => setStep(step + 1)}>Next</button>
           ) : (
-            <button type="button" className="sk-btn sk-btn-primary" disabled={create.isPending || policyErrors.length > 0} onClick={() => void submit()}>
+            <button type="button" className="sk-btn sk-btn-primary" disabled={create.isPending || policyErrors.length > 0 || changedKeys.length === 0} onClick={() => void submit()}>
               {create.isPending ? 'Starting...' : 'Start rollout'}
             </button>
           )}

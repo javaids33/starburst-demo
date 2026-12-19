@@ -240,3 +240,16 @@ async def test_mv_over_mv_keeps_logical_view_edges(pg_db):
     assert edges == {(a1, b1, "write"), (a, b1, "write"), (b1, b, "view")}
     down = await LineageService(make_ctx(db=pg_db)).downstream(a, 5)
     assert [(d["fqn"], d["distance"]) for d in down] == [(b1, 1), (b, 2)]
+
+
+async def test_view_over_view_skips_transitive_base_edge(pg_db):
+    """CREATE VIEW top AS SELECT * FROM mid reports both mid and its base src; only mid is a direct source."""
+    src, mid, top = "iceberg.v.src", "iceberg.v.mid", "iceberg.v.top"
+    await ingest.apply_row(pg_db, row_from(make_trino_event(
+        "completed", "v1", sql=f"CREATE VIEW {mid} AS SELECT * FROM {src}", query_type="DATA_DEFINITION",
+        output=(mid, []), tables=[src], end_time=T0)))
+    await ingest.apply_row(pg_db, row_from(make_trino_event(
+        "completed", "v2", sql=f"CREATE VIEW {top} AS SELECT * FROM {mid}", query_type="DATA_DEFINITION",
+        output=(top, []), tables=[mid, src], end_time=T0)))
+    edges = {(r["src"], r["dst"]) for r in await pg_db.fetch("SELECT * FROM lineage_edges")}
+    assert edges == {(src, mid), (mid, top)}

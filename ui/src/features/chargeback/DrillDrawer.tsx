@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { DataTable, Drawer, EmptyState, ErrorState, Spinner, fmtBytes, fmtDuration, fmtNumber, fmtUsd, type Column } from '../../shell/components';
+import { ErrorBoundary } from '../../shell/layout/ErrorBoundary';
 import { useDrill } from './hooks';
 import type { DrillQuery, DrillUser } from './model';
 
@@ -14,13 +15,21 @@ const userColumns: Column<DrillUser>[] = [
 const queryColumns: Column<DrillQuery>[] = [
   { key: 'query_id', label: 'Query' },
   { key: 'end_time', label: 'Finished', type: 'time' },
-  { key: 'cpu_s', label: 'CPU', type: 'duration' },
-  { key: 'scan_bytes', label: 'Scanned', type: 'bytes' },
+  { key: 'cpu_s', label: 'CPU', type: 'duration', render: (v) => (v == null ? '-' : fmtDuration(v as number)) },
+  { key: 'scan_bytes', label: 'Scanned', type: 'bytes', render: (v) => (v == null ? '-' : fmtBytes(v as number)) },
   { key: 'cost_usd', label: 'Cost', type: 'number', render: (v) => fmtUsd(v as number) },
 ];
 
 /** Team -> users -> queries drill-down for one team and period. */
-export function DrillDrawer({ team, period, onClose }: { team: string | null; period: string; onClose: () => void }) {
+export function DrillDrawer(props: { team: string | null; period: string; onClose: () => void }) {
+  return (
+    <ErrorBoundary resetKey={`${props.team ?? ''}|${props.period}`}>
+      <DrillDrawerBody {...props} />
+    </ErrorBoundary>
+  );
+}
+
+function DrillDrawerBody({ team, period, onClose }: { team: string | null; period: string; onClose: () => void }) {
   const drill = useDrill(team, period);
   const [user, setUser] = useState<DrillUser | null>(null);
 
@@ -29,7 +38,7 @@ export function DrillDrawer({ team, period, onClose }: { team: string | null; pe
       {drill.isLoading && <Spinner label="Loading team detail" />}
       {drill.error && <ErrorState error={drill.error} onRetry={() => void drill.refetch()} />}
       {drill.data &&
-        (drill.data.users.length === 0 ? (
+        ((drill.data.users ?? []).length === 0 ? (
           <EmptyState title="No queries" description={`No cost recorded for ${team} in ${period}.`} />
         ) : (
           <div className="cb-drill">

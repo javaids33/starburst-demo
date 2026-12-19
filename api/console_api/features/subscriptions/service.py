@@ -131,3 +131,61 @@ async def on_incident_resolved(ctx: Any, evt: dict[str, Any]) -> list[int]:
         except Exception:
             ctx.log.warning("subscriptions: resolved notify failed for sub %s", s["id"], exc_info=True)
     return done
+
+
+async def _upstream_fqns(ctx: Any, fqn: str) -> dict[str, list[str]]:
+    """{upstream_fqn: path from upstream to fqn}; empty when lineage is unavailable."""
+    svc = _lineage(ctx)
+    if svc is None:
+        return {}
+    try:
+        rows = await svc.upstream(fqn, depth=DEPTH)
+    except Exception:
+        ctx.log.warning("subscriptions: lineage.upstream failed for %s", fqn, exc_info=True)
+        return {}
+    out: dict[str, list[str]] = {}
+    for r in rows:
+        f = str(r["fqn"]).lower()
+        if f != fqn:
+            out.setdefault(f, [str(p).lower() for p in (r.get("path") or [])])
+    return out
+
+
+async def enrich(ctx: Any, subs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Add `state` (ok | failed | upstream_failed), the open `incident`, and `last_notified_at`/`last_incident_id`."""
+    if not subs:
+        return []
+    ups = {s["subject_fqn"]: await _upstream_fqns(ctx, s["subject_fqn"]) if s.get("include_upstream", True) else {}
+           for s in subs}
+    fqns = sorted({f for s in subs for f in (s["subject_fqn"], *ups[s["subject_fqn"]])})
+    incidents = await ctx.db.fetch(
+        "SELECT id, fqn, kind, severity, title, opened_at FROM incidents_incidents "
+        "WHERE status <> 'resolved' AND lower(fqn) = ANY(%s) ORDER BY severity = 'critical' DESC, opened_at DESC",
+        fqns,
+    )
+    by_fqn: dict[str, dict[str, Any]] = {}
+    for i in incidents:
+        by_fqn.setdefault(str(i["fqn"]).lower(), i)
+    last = await ctx.db.fetch(
+        "SELECT DISTINCT ON (sub_id) sub_id, incident_id, sent_at FROM subscriptions_deliveries "
+        "WHERE sub_id = ANY(%s) ORDER BY sub_id, sent_at DESC",
+        [s["id"] for s in subs],
+    )
+    last_by = {r["sub_id"]: r for r in last}
+    out = []
+    for s in subs:
+        subj = s["subject_fqn"]
+        state, inc, cause = "ok", None, None
+        if subj in by_fqn:
+            state, inc, cause = "failed", by_fqn[subj], [subj]
+        else:
+            for f in ups[subj]:
+                if f in by_fqn:
+                    state, inc, cause = "upstream_failed", by_fqn[f], [f, subj]
+                    break
+        d = last_by.get(s["id"])
+        out.append({
+            **s, "state": state, "incident": inc, "cause_path": cause,
+            "last_notified_at": d["sent_at"] if d else None, "last_incident_id": d["incident_id"] if d else None,
+        })
+    return out

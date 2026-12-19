@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+import ast
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
 import httpx
 import pytest
 import yaml
@@ -55,7 +61,7 @@ async def client(trino, db):
 
 
 def _gen(tables=None, **extra):
-    body = {"tenant": "team-alpha", "tables": tables or [{"schema": "demo", "table": "t"}], **extra}
+    body = {"tenant": "team-alpha", "tables": tables or [{"schema": "demo", "table": "t"}], "target": "demo", **extra}
     return body
 
 
@@ -228,3 +234,140 @@ def test_parse_size():
     assert parse_size("1024") == 1024
     with pytest.raises(ValueError):
         parse_size("lots")
+
+
+# ---- real Starkey target ------------------------------------------------------------------
+
+SETTINGS_PY = Path(__file__).resolve().parents[5] / "sidecar" / "src" / "starkey" / "config.py"
+
+
+# read straight from the environment by starkey.console_reporter, not a Settings field
+ENV_ONLY = {"console_url"}
+
+
+def _starkey_fields() -> set[str]:
+    tree = ast.parse(SETTINGS_PY.read_text(encoding="utf-8"))
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Settings")
+    return {n.target.id for n in cls.body if isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name)}
+
+
+def _skgen(**extra):
+    return _gen(target="starkey", **extra)
+
+
+def _load_real_settings(env: dict[str, str]):
+    pytest.importorskip("pydantic_settings")
+    spec = importlib.util.spec_from_file_location("starkey_config_under_test", SETTINGS_PY)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod.Settings(
+        **{
+            k.removeprefix("STARKEY_").lower(): v
+            for k, v in env.items()
+            if k.startswith("STARKEY_") and k.removeprefix("STARKEY_").lower() not in ENV_ONLY
+        }
+    )
+
+
+async def test_starkey_is_default_target_and_read_only(client):
+    body = {"tenant": "team-alpha", "tables": [{"schema": "demo", "table": "t"}]}
+    r = await client.post(f"{BASE}/generate", json=body, headers=USER)
+    assert r.status_code == 200, r.text
+    cfg = yaml.safe_load(r.json()["output"])["config"]
+    assert cfg["tenant_id"] == "team-alpha" and cfg["mode"] == "dev"
+    assert cfg["starburst_enabled"] is False and cfg["iceberg_enabled"] is False
+    assert json.loads(cfg["policy_tables"]) == [{"schema": "demo", "table": "t"}]
+    assert cfg["console_url"] == "http://api:8700"
+
+
+@pytest.mark.parametrize("fmt", ["yaml", "compose", "helm"])
+async def test_starkey_keys_are_real_settings_fields(client, fmt):
+    fields = _starkey_fields()
+    r = await client.post(
+        f"{BASE}/generate",
+        json=_skgen(
+            format=fmt,
+            mode="read-write",
+            owned_namespaces=["team_alpha_db"],
+            s3_buckets=["team-alpha-lake"],
+            tables=[{"schema": "demo", "table": "t", "alias": "trips", "columns": ["id", "city"], "filter": "id > 1"}],
+        ),
+        headers=USER,
+    )
+    assert r.status_code == 200, r.text
+    doc = yaml.safe_load(r.json()["output"])
+    if fmt == "compose":
+        svc = doc["services"]["team-alpha-sidecar"]
+        env = svc["environment"]
+        assert "SIDECAR_CONFIG" not in env and "configs" not in svc
+        assert env["AWS_SECRET_ACCESS_KEY"] == "${AWS_SECRET_ACCESS_KEY}"
+        keys = {k.removeprefix("STARKEY_").lower() for k in env if k.startswith("STARKEY_")}
+        values = env
+    else:
+        cfg = doc["config"]
+        keys = set(cfg)
+        values = {f"STARKEY_{k.upper()}": v for k, v in cfg.items()}
+    assert keys - ENV_ONLY <= fields, keys - ENV_ONLY - fields
+    assert {"console_url", "tenant_id", "owned_namespaces", "policy_tables"} <= keys
+    if fmt == "helm":
+        assert doc["image"]["repository"] == "starkey" and doc["image"]["tag"] == "local"
+    pol = json.loads(values["STARKEY_POLICY_TABLES"])
+    assert pol == [{"schema": "demo", "table": "t", "alias": "trips", "select": "id, city", "filter": "id > 1"}]
+
+
+async def test_starkey_read_write_loads_in_real_settings(client):
+    r = await client.post(
+        f"{BASE}/generate",
+        json=_skgen(
+            format="compose",
+            mode="read-write",
+            owned_namespaces=["team_alpha_db"],
+            s3_buckets=["team-alpha-lake"],
+            iceberg={"compaction": False, "target_file_size_mb": 64},
+        ),
+        headers=USER,
+    )
+    assert r.status_code == 200, r.text
+    env = yaml.safe_load(r.json()["output"])["services"]["team-alpha-sidecar"]["environment"]
+    s = _load_real_settings(env)
+    assert s.tenant_id == "team-alpha" and s.owned_namespace_set == {"team_alpha_db"}
+    assert s.iceberg_enabled and s.iceberg_catalog_type == "rest" and not s.iceberg_compaction_enabled
+    assert s.iceberg_target_file_size_mb == 64 and s.iceberg_warehouse == "s3://team-alpha-lake/iceberg"
+    assert s.table_policies[0].table == "t"
+
+
+async def test_starkey_read_only_loads_in_real_settings(client):
+    body = _skgen(format="compose", s3_buckets=["team-alpha-data"])
+    r = await client.post(f"{BASE}/generate", json=body, headers=USER)
+    env = yaml.safe_load(r.json()["output"])["services"]["team-alpha-sidecar"]["environment"]
+    s = _load_real_settings(env)
+    assert not s.starburst_enabled and not s.iceberg_enabled and s.s3_bucket_list == ["team-alpha-data"]
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"mode": "read-write", "s3_buckets": ["b-lake"]},
+        {"mode": "read-write", "owned_namespaces": ["ns"]},
+        {"mode": "read-write", "owned_namespaces": ["ns"], "s3_buckets": ["b-lake"], "environment": "prod"},
+        {"s3_buckets": ["Bad_Bucket"]},
+    ],
+)
+async def test_starkey_read_write_validation(client, extra):
+    r = await client.post(f"{BASE}/generate", json=_skgen(**extra), headers=USER)
+    assert r.status_code == 422, r.text
+
+
+async def test_save_accepts_starkey_helm_yaml(client, db):
+    db.when(
+        "INSERT INTO pod_config_builder_configs",
+        rows=[{"id": 1, "tenant": "team-alpha", "yaml": "x", "created_by": "alice", "created_at": "t"}],
+    )
+    cfg = "config:\n  tenant_id: {}\n"
+    ok = await client.post(
+        f"{BASE}/configs", json={"tenant": "team-alpha", "yaml": cfg.format("team-alpha")}, headers=USER
+    )
+    assert ok.status_code == 201, ok.text
+    bad = await client.post(f"{BASE}/configs", json={"tenant": "team-alpha", "yaml": cfg.format("other")}, headers=USER)
+    assert bad.status_code == 422

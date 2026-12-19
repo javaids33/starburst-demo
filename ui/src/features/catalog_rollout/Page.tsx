@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { FEATURE_ID, useRollouts } from './api';
 import RunDetail from './RunDetail';
 import Wizard from './Wizard';
-import { rolloutTone } from './model';
+import { rolloutTone, shortReason, versionsLabel } from './model';
 import type { RolloutRun } from './types';
 
 type Row = {
@@ -24,7 +24,7 @@ const COLUMNS: Column<Row>[] = [
     key: 'state', label: 'State', width: 120,
     render: (v) => <span className="sk-badge" data-tone={rolloutTone(String(v))}>{String(v).replace('_', ' ')}</span>,
   },
-  { key: 'versions', label: 'Versions', width: 120 },
+  { key: 'versions', label: 'Versions', width: 150 },
   { key: 'started_at', label: 'Started', width: 110, render: (v) => <RelativeTime value={String(v)} /> },
   { key: 'requested_by', label: 'Requested by', width: 130 },
   { key: 'reason', label: 'Reason' },
@@ -35,10 +35,10 @@ function toRow(r: RolloutRun): Row {
     id: r.id,
     catalog: r.catalog,
     state: r.state,
-    versions: `v${r.from_version ?? '?'} to v${r.to_version ?? '?'}`,
+    versions: versionsLabel(r),
     started_at: r.started_at,
     requested_by: r.requested_by ?? '',
-    reason: r.reason ?? '',
+    reason: shortReason(r.reason),
   };
 }
 

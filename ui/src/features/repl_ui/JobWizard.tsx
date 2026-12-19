@@ -1,11 +1,52 @@
 import { useEffect, useState } from 'react';
-import { CronInput, FqnPicker, Modal } from '../../shell/components';
+import { CronInput, Modal, pushToast } from '../../shell/components';
 import { runSql } from '../../shell/trino';
 import { replApi, useCatalogs, useWrite } from './api';
-import { CRON_PRESETS, isJdbc, toJobBody, validateWizard, type ReplJob, type WizardState } from './model';
+import { CRON_PRESETS, isJdbc, probeSql, toJobBody, validateWizard, type ReplJob, type WizardState } from './model';
 
 const EMPTY: WizardState = { name: '', source: '', table: '', mode: 'incremental', pk: [], cursor: '', targetSchema: '', targetTable: '', cron: '' };
 const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
+
+const ident = (s: string) => `"${s.replace(/"/g, '""')}"`;
+
+function useList(sql: string | null): string[] {
+  const [items, setItems] = useState<string[]>([]);
+  useEffect(() => {
+    if (!sql) {
+      setItems([]);
+      return;
+    }
+    let live = true;
+    runSql(sql, { source: 'console-ui', maxRows: 1000 })
+      .then((r) => live && setItems(r.error ? [] : r.rows.map((x) => String(x[0]).toLowerCase())))
+      .catch(() => live && setItems([]));
+    return () => {
+      live = false;
+    };
+  }, [sql]);
+  return items;
+}
+
+/** Schema and table pickers scoped to the chosen source catalog only. */
+function SourceTablePicker({ source, value, onChange }: { source: string; value: string; onChange: (fqn: string) => void }) {
+  const [, schema = '', table = ''] = value.split('.');
+  const schemas = useList(`SELECT schema_name FROM ${ident(source)}.information_schema.schemata ORDER BY 1`);
+  const tables = useList(schema ? `SELECT table_name FROM ${ident(source)}.information_schema.tables WHERE table_schema = ${lit(schema)} ORDER BY 1` : null);
+  return (
+    <span style={{ display: 'inline-flex', gap: 6 }}>
+      <select className="sk-input" aria-label="Source schema" value={schema} onChange={(e) => onChange(e.target.value ? `${source}.${e.target.value}` : '')}>
+        <option value="">Select schema...</option>
+        {schemas.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+      {schema && (
+        <select className="sk-input" aria-label="Source table name" value={table} onChange={(e) => onChange(e.target.value ? `${source}.${schema}.${e.target.value}` : `${source}.${schema}`)}>
+          <option value="">Select table...</option>
+          {tables.map((o) => <option key={o} value={o}>{o}</option>)}
+        </select>
+      )}
+    </span>
+  );
+}
 
 function useColumns(table: string): string[] {
   const [cols, setCols] = useState<string[]>([]);
@@ -39,7 +80,15 @@ export default function JobWizard({ open, onClose }: { open: boolean; onClose: (
   const error = validateWizard(s);
 
   const create = useWrite(async (w: WizardState) => {
+    let probeError: string | null = null;
+    try {
+      const r = await runSql(probeSql(w.table), { source: 'console-ui', maxRows: 1 });
+      if (r.error) probeError = typeof r.error === 'string' ? r.error : (r.error as { message?: string }).message ?? 'query failed';
+    } catch (e) {
+      probeError = e instanceof Error ? e.message : String(e);
+    }
     const job = (await replApi.createJob(toJobBody(w))) as ReplJob;
+    if (probeError) pushToast(`Warning: the source table cannot be read, runs will fail: ${probeError}`, 'warn', 10000);
     if (w.cron) await replApi.createSchedule(job, w.cron);
     setS(EMPTY);
     onClose();
@@ -82,7 +131,7 @@ export default function JobWizard({ open, onClose }: { open: boolean; onClose: (
         </label>
         {s.source && (
           <div>
-            Source table <FqnPicker level="table" value={s.table || s.source} onChange={pickTable} />
+            Source table <SourceTablePicker source={s.source} value={s.table} onChange={pickTable} />
           </div>
         )}
         <label>
@@ -94,6 +143,7 @@ export default function JobWizard({ open, onClose }: { open: boolean; onClose: (
         </label>
         <fieldset>
           <legend>Primary key columns{s.mode === 'full' ? ' (optional)' : ''}</legend>
+          {s.pk.length === 0 && <div className="sk-muted" role="note">Without a primary key, reconcile "keys" mode is unavailable (counts only).</div>}
           {columns.length === 0 && <span className="sk-muted">Pick a source table first</span>}
           {columns.map((c) => (
             <label key={c} style={{ marginRight: 12 }}>

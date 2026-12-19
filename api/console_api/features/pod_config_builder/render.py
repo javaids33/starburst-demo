@@ -1,6 +1,11 @@
 """Pure rendering of pod tenant configs: Starkey sidecar YAML, docker compose and Helm values. No I/O.
 
-The YAML keys follow sidecar/examples/iceberg-sidecar/config/team-alpha.yaml exactly:
+Two targets: "starkey" (default) is the real sidecar (sidecar/src/starkey/config.py): it reads only
+STARKEY_* environment variables, and the Helm chart maps config.<key> to STARKEY_<KEY>. Output keys are
+Settings field names, with read-only / read-write presets taken from sidecar/deploy/examples. "demo" is the
+example duck-sidecar (SIDECAR_CONFIG + tenant YAML) and is only for the sidecar/examples/iceberg-sidecar image.
+
+The demo YAML keys follow sidecar/examples/iceberg-sidecar/config/team-alpha.yaml exactly:
 tenant, catalog.uri, s3.{endpoint,region,use_ssl,url_style}, refresh_interval_seconds,
 tables[{namespace, table, as, filter?}], plus console.api_url. `columns` is emitted only when
 the user selected a subset (team-alpha has no such key).
@@ -15,6 +20,7 @@ Credentials are never rendered: compose and Helm output reference host env / sec
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 import os
@@ -72,6 +78,119 @@ class TableSpec:
     alias: str
     columns: tuple[str, ...] | None = None
     filter: str | None = None
+
+
+READ_ONLY_PRESET: dict[str, Any] = {
+    "starburst_enabled": False,
+    "hms_enabled": False,
+    "iceberg_enabled": False,
+    "duckdb_mode": "memory",
+}
+
+
+@dataclass(frozen=True)
+class StarkeyOptions:
+    """Validated inputs for the real sidecar's settings."""
+
+    mode: str = "read-only"  # read-only | read-write
+    environment: str = "dev"  # STARKEY_MODE: dev | staging | prod
+    owned_namespaces: tuple[str, ...] = ()
+    s3_buckets: tuple[str, ...] = ()
+    starburst_host: str = ""
+    starburst_port: int | None = None
+    compaction: bool = True
+    snapshot_expiry: bool = True
+    orphan_cleanup: bool = True
+    manifest_rewrite: bool = True
+    target_file_size_mb: int = 128
+    snapshot_min_age_hours: int = 168
+
+
+def starkey_config(tenant: str, tables: list[TableSpec], opts: StarkeyOptions, settings: Settings) -> dict[str, Any]:
+    """Settings-field -> value for the real Starkey sidecar (keys are sidecar Settings field names)."""
+    raw = settings.s3_endpoint
+    cfg: dict[str, Any] = {
+        "mode": opts.environment,
+        "tenant_id": tenant,
+        "owned_namespaces": ",".join(opts.owned_namespaces),
+        "s3_buckets": ",".join(opts.s3_buckets),
+        "s3_region": os.environ.get("CONSOLE_POD_S3_REGION") or DEFAULT_REGION,
+        "s3_endpoint_url": raw,
+        "s3_path_style": True,
+    }
+    policies = []
+    for t in tables:
+        item: dict[str, Any] = {"schema": t.schema, "table": t.table}
+        if t.alias != t.table:
+            item["alias"] = t.alias
+        if t.columns:
+            item["select"] = ", ".join(t.columns)
+        if t.filter:
+            item["filter"] = t.filter
+        policies.append(item)
+    cfg["policy_tables"] = json.dumps(policies, separators=(",", ":"))
+    if opts.mode == "read-write":
+        warehouse = f"s3://{opts.s3_buckets[0]}/iceberg"
+        host = opts.starburst_host or settings.trino_host
+        cfg.update(
+            starburst_enabled=True,
+            starburst_host=host,
+            starburst_port=opts.starburst_port or (settings.trino_port if not opts.starburst_host else 8443),
+            starburst_tls_enabled=opts.environment != "dev" or bool(opts.starburst_host),
+            hms_enabled=False,
+            iceberg_enabled=True,
+            iceberg_catalog_type="rest",
+            iceberg_catalog_uri=settings.iceberg_rest_uri,
+            iceberg_warehouse=warehouse,
+            iceberg_namespace=opts.owned_namespaces[0],
+            iceberg_target_file_size_mb=opts.target_file_size_mb,
+            iceberg_compaction_enabled=opts.compaction,
+            iceberg_snapshot_expiry_enabled=opts.snapshot_expiry,
+            iceberg_snapshot_min_age_hours=opts.snapshot_min_age_hours,
+            iceberg_orphan_cleanup_enabled=opts.orphan_cleanup,
+            iceberg_manifest_rewrite_enabled=opts.manifest_rewrite,
+            duckdb_mode="memory",
+        )
+    else:
+        cfg.update(READ_ONLY_PRESET)
+    cfg["console_url"] = os.environ.get("CONSOLE_API_URL") or DEFAULT_API_URL
+    return cfg
+
+
+def _env_value(v: Any) -> str:
+    return str(v).lower() if isinstance(v, bool) else str(v)
+
+
+def render_starkey(fmt: str, tenant: str, cfg: dict[str, Any], budget: int) -> str:
+    """yaml = Helm-values file in the shape of sidecar/deploy/examples; compose = env block; helm = values.yaml."""
+    image = os.environ.get("CONSOLE_POD_IMAGE") or DEFAULT_IMAGE
+    if fmt == "yaml":
+        return dump_yaml({"config": cfg})
+    if fmt == "compose":
+        env = {f"STARKEY_{k.upper()}": _env_value(v) for k, v in cfg.items()}
+        env["AWS_ACCESS_KEY_ID"] = "${AWS_ACCESS_KEY_ID}"
+        env["AWS_SECRET_ACCESS_KEY"] = "${AWS_SECRET_ACCESS_KEY}"
+        doc = {
+            "services": {
+                f"{tenant}-sidecar": {
+                    "image": image,
+                    "command": ["python", "-m", "starkey.main"],
+                    "environment": env,
+                    "deploy": {"resources": {"limits": {"memory": _compose_mem(budget)}}},
+                }
+            }
+        }
+        return dump_yaml(doc)
+    if fmt == "helm":
+        repo, tag = _split_image(image)
+        mem = _helm_mem(budget)
+        values = {
+            "image": {"repository": repo, "tag": tag, "pullPolicy": "IfNotPresent"},
+            "resources": {"requests": {"memory": mem}, "limits": {"memory": mem}},
+            "config": cfg,
+        }
+        return dump_yaml(values)
+    raise ValueError(f"unknown format {fmt!r}")
 
 
 def sidecar_config(tenant: str, tables: list[TableSpec], refresh_seconds: int, settings: Settings) -> dict[str, Any]:

@@ -1,5 +1,6 @@
 import { DataTable, EmptyState, ErrorState, PageHeader, Spinner } from '../../shell/components';
-import { describeSub, type Sub } from './model';
+import { Link } from 'react-router-dom';
+import { describeState, describeSub, type Sub } from './model';
 import { useMySubs, useUnsubscribe } from './queries';
 
 export default function Page() {
@@ -28,7 +29,36 @@ export default function Page() {
           columns={[
             { key: 'subject_fqn', label: 'Subject' },
             { key: 'subscriber', label: 'Subscriber' },
-            { key: 'include_upstream', label: 'Scope', render: (_v, r) => describeSub(r) },
+            {
+              key: 'state',
+              label: 'Status',
+              render: (_v, r) => (
+                <span style={{ color: r.state && r.state !== 'ok' ? 'var(--danger, #c62828)' : undefined }}>
+                  {r.incident ? (
+                    <Link to={`/observability/incidents?id=${r.incident.id}`}>{describeState(r)}</Link>
+                  ) : (
+                    describeState(r)
+                  )}
+                </span>
+              ),
+            },
+            {
+              key: 'last_notified_at',
+              label: 'Last notified',
+              render: (_v, r) =>
+                r.last_notified_at ? (
+                  <Link to={`/observability/incidents?id=${r.last_incident_id}`}>
+                    {new Date(r.last_notified_at).toLocaleString()}
+                  </Link>
+                ) : (
+                  'never'
+                ),
+            },
+            {
+              key: 'include_upstream',
+              label: 'Scope',
+              render: (_v, r) => <span style={{ whiteSpace: 'normal', minWidth: 280, display: 'inline-block' }}>{describeSub(r)}</span>,
+            },
             {
               key: 'id',
               label: '',

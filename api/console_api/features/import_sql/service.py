@@ -83,6 +83,21 @@ def _dag_name(batch: dict[str, Any], explicit: Any) -> str:
     return f"import_{src or str(batch['id'])[:8]}"
 
 
+async def check_writes_policy(ctx: Any, user: str | None, team: str | None, statements: list[Any]) -> None:
+    """Same guard as POST /jobs and import_airflow: the team's workflow_rbac write grants."""
+    if not team:
+        return
+    authz = ctx.registry.get("authz", "workflow_rbac")
+    if authz is not None and not await _call(authz, user, "edit", {"type": "job", "team": team}):
+        raise P.ImportError_(f"not allowed to edit jobs of team {team!r}")
+    rbac = ctx.registry.service("workflow_rbac")
+    if rbac is None:
+        return
+    res = await _call(rbac.check_writes, team, statements)
+    if res:
+        raise P.ImportError_(f"writes outside the team's grants: {res}" if res is not True else "writes outside grants")
+
+
 async def apply(
     ctx: Any, batch_id: Any, renames: Any, user: str | None, team: str | None = None, dag_name: Any = None
 ) -> dict[str, Any]:
@@ -101,6 +116,8 @@ async def apply(
     for new in mapping.values():
         if await _call(jobs_svc.get_job, new) is not None:
             raise Conflict(f"a job named {new!r} already exists")
+    for j in jobs:
+        await check_writes_policy(ctx, user, team, j["statements"])
     claimed = await ctx.db.fetchrow(
         "UPDATE import_sql_batches SET applied = true WHERE id = %s AND NOT applied RETURNING id", batch["id"]
     )

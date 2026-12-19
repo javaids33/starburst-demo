@@ -11,11 +11,18 @@ import {
   StatusBadge,
   type Column,
 } from '../../shell/components';
-import { compareRuns, isRunning, pct, type CaseComparison, type EvalResult, type EvalRun, type EvalRunDetail } from './model';
+import { compareRuns, isRunning, pct, type CaseComparison, type EvalResult, type EvalRun, type EvalRunDetail, scored } from './model';
 
 interface RunPage {
   items: EvalRun[];
   total: number;
+}
+
+interface ProviderStatus {
+  configured: boolean;
+  provider: string | null;
+  model: string | null;
+  message: string | null;
 }
 
 const KEY = ['nl2sql_eval'] as const;
@@ -47,6 +54,12 @@ function EvalView() {
     refetchInterval: (q) => (q.state.data?.items.some((r) => isRunning(r.state)) ? 2000 : false),
   });
 
+  const provider = useQuery({
+    queryKey: [...KEY, 'status'],
+    queryFn: () => api.get<ProviderStatus>('/nl2sql_eval/status'),
+  });
+  const noProvider = provider.data !== undefined && !provider.data.configured;
+
   const items = useMemo(() => runs.data?.items ?? [], [runs.data]);
 
   // default selection: newest run as A, the one before it as B
@@ -71,11 +84,16 @@ function EvalView() {
         title="NL2SQL eval"
         subtitle="Asks the assistant every seeded question, runs gold and generated SQL read-only on tpch.tiny, and compares results"
         actions={
-          <button type="button" onClick={() => start.mutate()} disabled={start.isPending || anyRunning}>
+          <button type="button" onClick={() => start.mutate()} disabled={start.isPending || anyRunning || noProvider}>
             {anyRunning ? 'Run in progress\u2026' : 'Start run'}
           </button>
         }
       />
+      {noProvider && (
+        <p role="alert">
+          No LLM provider is configured, so runs cannot be started. {provider.data?.message ?? 'Set CONSOLE_LLM_PROVIDER.'}
+        </p>
+      )}
       {start.isError && <ErrorState error={start.error} />}
       {runs.isLoading && <Spinner label="Loading runs" />}
       {runs.isError && <ErrorState error={runs.error} onRetry={() => void runs.refetch()} />}
@@ -134,8 +152,8 @@ const RUN_COLUMNS: Column<EvalRun & Record<string, unknown>>[] = [
   { key: 'provider', label: 'Provider' },
   { key: 'model', label: 'Model' },
   { key: 'total', label: 'Cases', type: 'number' },
-  { key: 'accuracy', label: 'Accuracy', type: 'number', render: (v) => pct(v as number | null) },
-  { key: 'validated_rate', label: 'Validated', type: 'number', render: (v) => pct(v as number | null) },
+  { key: 'accuracy', label: 'Accuracy', type: 'number', render: (v, row) => pct(scored(row as unknown as EvalRun) ? (v as number | null) : null) },
+  { key: 'validated_rate', label: 'Validated', type: 'number', render: (v, row) => pct(scored(row as unknown as EvalRun) ? (v as number | null) : null) },
   { key: 'avg_latency_ms', label: 'Avg latency (ms)', type: 'number', render: (v) => (v == null ? '\u2014' : Math.round(v as number)) },
   { key: 'run_as', label: 'Run as' },
 ];
@@ -163,12 +181,12 @@ function Compare({ aId, bId }: { aId: string; bId: string }) {
   return (
     <div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, margin: '12px 0' }}>
-        <StatTile label="A accuracy" value={pct(a.data.accuracy)} />
-        <StatTile label="A validated" value={pct(a.data.validated_rate)} />
+        <StatTile label="A accuracy" value={pct(scored(a.data) ? a.data.accuracy : null)} />
+        <StatTile label="A validated" value={pct(scored(a.data) ? a.data.validated_rate : null)} />
         {bId && b.data && (
           <>
-            <StatTile label="B accuracy" value={pct(b.data.accuracy)} delta={delta(a.data.accuracy, b.data.accuracy)} />
-            <StatTile label="B validated" value={pct(b.data.validated_rate)} />
+            <StatTile label="B accuracy" value={pct(scored(b.data) ? b.data.accuracy : null)} delta={delta(a.data.accuracy, b.data.accuracy)} />
+            <StatTile label="B validated" value={pct(scored(b.data) ? b.data.validated_rate : null)} />
           </>
         )}
       </div>

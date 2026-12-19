@@ -83,6 +83,10 @@ async def test_failure_holds_target_with_reason(ctx: Any, jobs: FakeJobs) -> Non
     assert "refresh row error" in st["hold_reason"]
     tgt = next(n for n in st["nodes"] if n["is_target"])
     assert tgt["state"] == "held" and tgt["icon"] == "held"
+    s2 = next(n for n in st["nodes"] if n["mv"] == fq("s2"))
+    assert s2["stale"] is True and s2["last_refresh_state"] == "failed"
+    assert s2["last_refresh_error"] == "refresh row error"
+    assert st["dag_id"] == str(g["dag_id"])
 
 
 async def test_plan_omits_fresh_with_reason(ctx: Any, jobs: FakeJobs, mvs: FakeMv) -> None:
@@ -168,3 +172,12 @@ async def test_api(ctx: Any, jobs: FakeJobs) -> None:
         assert (await c.delete(f"/api/v1/mv_groups/groups/{gid}")).status_code == 403
     async with client(ctx) as c:
         assert (await c.delete(f"/api/v1/mv_groups/groups/{gid}")).status_code == 200
+
+
+def test_skipped_node_reason_says_fresh() -> None:
+    sel = "skipped: not selected (only_nodes)"
+    assert service._node_reason({"state": "skipped", "hold_reason": sel}) == "skipped: fresh"
+    assert service._node_reason({"state": "skipped", "hold_reason": None}) == "skipped: fresh"
+    assert service._node_reason({"state": "held", "hold_reason": "x"}) == "x"
+    assert service._node_reason({"state": "succeeded", "hold_reason": None}) is None
+    assert service._node_reason(None) is None

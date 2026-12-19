@@ -7,16 +7,38 @@ import {
 import { FindingDrawer } from './FindingDrawer';
 import { STATUSES, type Finding, type FindingList } from './types';
 
+export const RULE_NAMES: Record<string, string> = {
+  R1: 'Queueing',
+  R2: 'Spill',
+  R3: 'Limits',
+  R4: 'Planning',
+  R5: 'Small files',
+  R6: 'JDBC',
+  R7: 'Read/write',
+  R8: 'Snapshots',
+  R9: 'Partitioning',
+};
+
+export const ruleLabel = (id: string) => (RULE_NAMES[id] ? `${id} ${RULE_NAMES[id]}` : id);
+
 const COLUMNS: Column<Finding>[] = [
   { key: 'severity', label: 'Severity', width: 110, render: (v) => <StatusBadge state={String(v)} /> },
-  { key: 'rule_id', label: 'Rule', width: 70 },
-  { key: 'title', label: 'Finding' },
   {
-    key: 'scope_name', label: 'Scope', width: 200,
-    render: (v, row) => `${String((row as Finding).scope_type)}: ${String(v)}`,
+    key: 'rule_id', label: 'Rule', width: 130,
+    render: (v) => <span title={ruleLabel(String(v))}>{ruleLabel(String(v))}</span>,
   },
   {
-    key: 'evidence', label: 'Samples', type: 'number', width: 80,
+    key: 'title', label: 'Finding',
+    render: (v, row) => <span title={`${String(v)}
+
+${(row as Finding).recommendation}`}>{String(v)}</span>,
+  },
+  {
+    key: 'scope_name', label: 'Scope', width: 200,
+    render: (v, row) => <span title={`${(row as Finding).scope_type}: ${String(v)}`}>{String(v)}</span>,
+  },
+  {
+    key: 'evidence', label: 'Queries', type: 'number', width: 80,
     render: (v) => String(Array.isArray(v) ? v.length : 0),
   },
   { key: 'status', label: 'Status', width: 100 },

@@ -14,6 +14,10 @@ from console_api.core.context import Ctx
 SCHEMA = "console"
 VIEWS = ("jobs_runs_v", "jobs_run_statements", "managed_mv_refreshes_v", "dags_runs_v", "schedules_schedules")
 PER_SOURCE_LIMIT = 2000
+# Generated MV refresh jobs are named mv.<fqn>. A failed run has no outputs, so the target comes from the name.
+MV_TARGET_SQL = (
+    "coalesce(r.outputs[1], CASE WHEN r.generated AND r.job_name LIKE 'mv.%' THEN substr(r.job_name, 4) END, '')"
+)
 
 _STATUS = {
     "succeeded": "succeeded", "success": "succeeded", "finished": "succeeded", "ok": "succeeded", "done": "succeeded",
@@ -85,7 +89,7 @@ async def collect(ctx: Ctx, *, target: str | None = None, status: str | None = N
     out: list[dict[str, Any]] = []
 
     if "jobs_runs_v" in have:
-        cols = {"started": "coalesce(r.started_at, r.queued_at)", "target": "coalesce(r.outputs[1], '')",
+        cols = {"started": "coalesce(r.started_at, r.queued_at)", "target": MV_TARGET_SQL,
                 "name": "r.job_name", "state": "r.state"}
         w, a = _where(cols, target, status, since, smap)
         if "jobs_run_statements" in have:
@@ -95,14 +99,22 @@ async def collect(ctx: Ctx, *, target: str | None = None, status: str | None = N
             )
         else:
             qsql = "NULL::text[]"
+        rsql = (
+            "(SELECT sum(s.rows) FROM jobs_run_statements s WHERE s.run_id = r.run_id)"
+            if "jobs_run_statements" in have else "NULL::bigint"
+        )
         rows = await ctx.db.fetch(
             f"SELECT r.job_name, r.trigger, r.state, coalesce(r.started_at, r.queued_at) AS started_at, "
-            f"r.finished_at, r.duration_s, r.error, r.outputs, {qsql} AS query_ids "
+            f"r.finished_at, r.duration_s, r.error, r.outputs, r.generated, {rsql} AS rows_written, "
+            f"{qsql} AS query_ids "
             f"FROM jobs_runs_v r WHERE {w} ORDER BY 4 DESC LIMIT {PER_SOURCE_LIMIT}", *a)
         for r in rows:
             outs = r.get("outputs") or []
-            out.append(_run("job", r["job_name"], outs[0] if outs else None, r.get("trigger"), r.get("state"),
-                            r.get("started_at"), r.get("finished_at"), r.get("duration_s"), None,
+            name = r["job_name"]
+            is_mv = bool(r.get("generated")) and name.startswith("mv.")
+            tgt = outs[0] if outs else (name[3:] if is_mv else None)
+            out.append(_run("mv" if is_mv else "job", name, tgt, r.get("trigger"), r.get("state"),
+                            r.get("started_at"), r.get("finished_at"), r.get("duration_s"), r.get("rows_written"),
                             r.get("error"), r.get("query_ids")))
 
     if "managed_mv_refreshes_v" in have:

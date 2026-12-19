@@ -84,3 +84,32 @@ describe('gov_tags UI', () => {
     await waitFor(() => expect(screen.getByTestId('gt-contact-card').textContent).toContain('alice'));
   });
 });
+
+describe('suggestion queue', () => {
+  it('filters, bulk-accepts and shows the LLM-not-configured state', async () => {
+    const fetchFn = mockFetch({
+      '/api/v1/gov_ai_fill/status': { llm_available: false, llm: { configured: false } },
+      '/api/v1/gov_tags/suggestions/bulk': { done: [1, 2], missing: [] },
+      '/api/v1/gov_tags/suggestions': {
+        items: [
+          { id: 1, fqn: 'iceberg.demo.a', field: 'contact.team', value: 'x', source: 'inferred', confidence: 0.8, rationale: 'r', status: 'pending', created_at: '' },
+          { id: 2, fqn: 'iceberg.demo.b', field: 'contact.team', value: 'x', source: 'inferred', confidence: 0.6, rationale: 'r', status: 'pending', created_at: '' },
+        ],
+        total: 2,
+      },
+    });
+    const Page = (await import('../Page')).default;
+    wrap(<Page />);
+    expect(await screen.findByTestId('gt-ai-unconfigured')).toBeTruthy();
+    await userEvent.click(await screen.findByLabelText('select all'));
+    await userEvent.click(screen.getByText('Accept selected (2)'));
+    await waitFor(() => {
+      const post = fetchFn.mock.calls.find((c) => String(c[0]).endsWith('/suggestions/bulk'));
+      expect(JSON.parse(String((post?.[1] as RequestInit).body))).toEqual({ ids: [1, 2], verb: 'accept' });
+    });
+    await userEvent.type(screen.getByLabelText('filter schema'), 'iceberg.demo');
+    await waitFor(() =>
+      expect(fetchFn.mock.calls.some((c) => String(c[0]).includes('schema=iceberg.demo'))).toBe(true),
+    );
+  });
+});

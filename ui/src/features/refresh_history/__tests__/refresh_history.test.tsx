@@ -34,6 +34,14 @@ describe('refresh_history', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Refresh history' })).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText('nightly_mv')).toBeInTheDocument());
   });
+  it('labels the status filter and renders mv kind', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: [{ ...job, kind: 'mv', name: 'mv.iceberg.s.t' }], total: 1 }), { status: 200 })));
+    renderPage();
+    await waitFor(() => expect(screen.getByText('mv.iceberg.s.t')).toBeInTheDocument());
+    expect(screen.getByText('mv')).toBeInTheDocument();
+    expect(screen.getAllByText('Status').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Failed only', { selector: 'label' })).toBeNull();
+  });
   it('shows empty state with no sources', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 })));
     renderPage();

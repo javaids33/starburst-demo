@@ -35,3 +35,29 @@ describe('incidents', () => {
     await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
   });
 });
+
+describe('incident drawer links', () => {
+  it('links runs and shows the full error', async () => {
+    const { default: IncidentDrawer } = await import('../IncidentDrawer');
+    const err = 'node x failed: ' + 'y'.repeat(400) + ' Column s.acctbal cannot be resolved';
+    const inc = {
+      ...incident, kind: 'run_failed',
+      detail: { run_id: 'r1', target_type: 'dag', target_id: 'd1', error: err },
+      related: [{ id: 2, kind: 'refresh_failed', title: 'refresh failed', fqn: 'a.b.c' }],
+      impact: [{ fqn: 'iceberg.s.v', distance: 1 }],
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(inc), { status: 200 })));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <IncidentDrawer id={1} onClose={() => undefined} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const link = await screen.findByRole('link', { name: 'Run r1' });
+    expect(link).toHaveAttribute('href', '/workflows/dags/d1/runs/r1');
+    expect(screen.getByTestId('incident-error').textContent).toContain('cannot be resolved');
+    expect(screen.getByRole('link', { name: 'iceberg.s.v' })).toBeInTheDocument();
+    expect(screen.getByText('refresh failed')).toBeInTheDocument();
+  });
+});

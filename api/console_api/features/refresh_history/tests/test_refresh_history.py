@@ -72,3 +72,19 @@ async def test_mv_next_run_from_schedules() -> None:
         {"target_name": "iceberg.s.mv", "next_run_at": NOW + timedelta(hours=1)}])
     items = await service.jobs(make_ctx(db=db))
     assert items[0]["kind"] == "mv" and items[0]["last_status"] == "succeeded" and items[0]["next_run"] is not None
+
+
+async def test_generated_mv_job_is_mv_kind_with_target_rows_and_failed_target_filter() -> None:
+    base = {"trigger": "manual", "started_at": NOW, "finished_at": NOW, "duration_s": 1.0,
+            "generated": True, "query_ids": []}
+    db = _db(["jobs_runs_v"]).when("FROM jobs_runs_v", [
+        {**base, "job_name": "mv.iceberg.s.m", "state": "failed", "error": "boom", "outputs": [], "rows_written": None},
+        {**base, "job_name": "mv.iceberg.s.m", "state": "succeeded", "error": None, "outputs": ["iceberg.s.m"],
+         "rows_written": 5},
+    ])
+    ctx = make_ctx(db=db)
+    runs = await service.collect(ctx, target="iceberg.s.m")
+    assert {r["kind"] for r in runs} == {"mv"}
+    assert sorted((r["status"], r["target_fqn"], r["rows_written"]) for r in runs) == [
+        ("failed", "iceberg.s.m", None), ("succeeded", "iceberg.s.m", 5)]
+    assert "substr(r.job_name, 4)" in service.MV_TARGET_SQL

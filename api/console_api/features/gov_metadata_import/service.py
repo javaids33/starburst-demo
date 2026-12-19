@@ -133,6 +133,8 @@ def _parse_csv(data: bytes) -> list[tuple[int, Any]]:
     header = [(h or "").strip() for h in (reader.fieldnames or [])]
     if "fqn" not in header:
         raise ParseError("CSV needs a header row with an fqn column")
+    if "tags" in header:
+        raise ParseError("CSV has no 'tags' column; use one tag.<key> column per tag (for example tag.domain)")
     unknown = [h for h in header if h not in ROW_FIELDS and not h.startswith(TAG_COLUMN_PREFIX)]
     if unknown:
         raise ParseError(f"unknown CSV column(s): {', '.join(unknown)}")

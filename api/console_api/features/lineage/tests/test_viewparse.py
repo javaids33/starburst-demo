@@ -64,3 +64,22 @@ def test_star_expansion_and_union():
 def test_cte_name_is_not_a_table():
     r = parse_view("WITH x AS (SELECT 1 AS a FROM t) SELECT a FROM x", C, S)
     assert r.tables == ["iceberg.demo.t"]
+
+
+def test_ctas_sql_transforms_classify_aggregates_and_functions():
+    from console_api.features.lineage.ingest import merge_transform, sql_transforms
+
+    t = "iceberg.s.src"
+    row = {
+        "sql": f"CREATE TABLE iceberg.s.agg AS SELECT count(email) AS n, upper(email) AS u, email AS e, "
+               f"max(email) AS m FROM {t}",
+        "catalog": "iceberg", "schema_name": "s",
+    }
+    tr = sql_transforms(row, ["n", "u", "e", "m"])
+    assert merge_transform("passthrough", tr[(t, "email", "n")]) == "aggregate"
+    assert merge_transform("passthrough", tr[(t, "email", "m")]) == "aggregate"
+    assert merge_transform("passthrough", tr[(t, "email", "u")]) == "derived"
+    assert merge_transform("passthrough", tr[(t, "email", "e")]) == "passthrough"
+    assert merge_transform("derived", None) == "derived"
+    assert sql_transforms({"sql": "not sql ((("}, []) == {}
+    assert sql_transforms({"sql": "DROP TABLE x"}, []) == {}

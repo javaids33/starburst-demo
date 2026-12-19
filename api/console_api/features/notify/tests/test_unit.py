@@ -131,3 +131,91 @@ async def test_email_sent_through_smtp(monkeypatch):
     assert sent["kw"]["hostname"] == "mailpit" and sent["kw"]["port"] == 1025
     with pytest.raises(delivery.DeliveryError):
         await delivery.send_email({}, [], host="h", port=1)
+
+
+# ------------------------------------------------------------------ escalation target and ignored-contact warnings
+class _FakeDb:
+    def __init__(self, routes, channels):
+        self.routes, self.channels = routes, channels
+
+    async def fetch(self, sql, *args):
+        if "notify_routes" in sql:
+            return self.routes
+        if "team = %s" in sql:
+            return [c for c in self.channels if c["team"] == args[0] and c["enabled"]]
+        return []
+
+    async def fetchrow(self, sql, *args):
+        if "name = %s" in sql:
+            return next((c for c in self.channels if c["name"] == args[0] and c["enabled"]), None)
+        if "type = 'email'" in sql:
+            return next((c for c in self.channels if c["type"] == "email"), None)
+        return None
+
+
+class _Gov:
+    def __init__(self, contacts):
+        self.contacts = contacts
+
+    async def effective_contacts(self, fqn):
+        return {k: {"value": v} for k, v in self.contacts.items()}
+
+
+def _svc(target, contacts):
+    from types import SimpleNamespace
+
+    from console_api.features.notify.service import NotifyService
+
+    chans = [
+        {"id": 1, "name": "team:finance", "team": "finance", "type": "inapp", "config": {}, "enabled": True},
+        {"id": 2, "name": "fin-hook", "team": "finance", "type": "webhook", "config": {}, "enabled": True},
+        {
+            "id": 3,
+            "name": "fin-email",
+            "team": "finance",
+            "type": "email",
+            "config": {"recipients": ["fin@x.io"]},
+            "enabled": True,
+        },
+        {"id": 4, "name": "support-hook", "team": None, "type": "webhook", "config": {}, "enabled": True},
+    ]
+    route = {
+        "id": 9,
+        "priority": 1,
+        "match": {},
+        "target": target,
+        "channel_id": None,
+        "throttle_minutes": 30,
+        "enabled": True,
+    }
+    ctx = SimpleNamespace(
+        db=_FakeDb([route], chans),
+        registry=SimpleNamespace(service=lambda n: _Gov(contacts) if n == "gov_tags" else None),
+    )
+    return NotifyService(ctx)
+
+
+async def test_escalation_prefers_oncall_over_team():
+    tr = await _svc("escalation", {"oncall": "gina", "support_channel": "support-hook", "team": "finance"}).resolve(
+        "a.b.c", "k", "warning"
+    )
+    assert [(d["channel"], d["recipient"]) for d in tr["deliveries"]] == [(None, "gina")]
+    assert tr["warnings"] == []
+
+
+async def test_escalation_falls_back_support_then_team():
+    tr = await _svc("escalation", {"support_channel": "support-hook", "team": "finance"}).resolve("a.b.c", "k")
+    assert [d["channel"] for d in tr["deliveries"]] == ["support-hook"]
+    tr = await _svc("escalation", {"team": "finance"}).resolve("a.b.c", "k")
+    assert [d["channel"] for d in tr["deliveries"]] == ["fin-hook", "fin-email", "team:finance"]
+    assert tr["deliveries"][1]["display_recipient"] == "fin@x.io"
+
+
+async def test_team_route_warns_when_it_ignores_populated_contacts():
+    tr = await _svc("team", {"oncall": "gina", "support_channel": "support-hook", "team": "finance"}).resolve(
+        "a.b.c", "k"
+    )
+    assert len(tr["warnings"]) == 1
+    assert "oncall=gina" in tr["warnings"][0] and "escalation" in tr["warnings"][0]
+    assert (await _svc("team", {"team": "finance"}).resolve("a.b.c", "k"))["warnings"] == []
+    assert routing.validate_match({}) == {} and "escalation" in routing.TARGETS

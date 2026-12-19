@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from console_api.core.context import Ctx
 from console_api.core.deps import current_user, get_ctx, require_admin
 
-from .ingest import canon
+from .ingest import canon, logical, merge_versions, mv_names
 
 router = APIRouter()
 
@@ -58,6 +58,7 @@ async def tables_top(
     ctx: Ctx = Depends(get_ctx),
 ) -> dict[str, Any]:
     order = _BY[by]
+    await merge_versions(ctx)
     rows = await ctx.db.fetch(
         "SELECT fqn, sum(queries)::bigint AS queries, count(DISTINCT user_name)::bigint AS distinct_users, "
         "sum(bytes_read)::bigint AS bytes_read, sum(rows_read)::bigint AS rows_read, sum(failed)::bigint AS failed, "
@@ -75,6 +76,8 @@ async def tables_top(
 @router.get("/tables/{fqn:path}/usage")
 async def table_usage(fqn: str, days: int = Query(90, ge=1, le=400), ctx: Ctx = Depends(get_ctx)) -> dict[str, Any]:
     f = _norm_fqn(fqn)
+    f = logical(f, await mv_names(ctx.db))
+    await merge_versions(ctx)
     start = date.today() - timedelta(days=days)
     series = await ctx.db.fetch(
         "SELECT day, sum(queries)::bigint AS queries, count(DISTINCT user_name)::bigint AS users, "
@@ -134,6 +137,7 @@ async def columns(table: str, days: int = Query(30, ge=1, le=400), ctx: Ctx = De
 async def trending(
     window: int = Query(7, ge=1, le=90), limit: int = Query(20, ge=1, le=200), ctx: Ctx = Depends(get_ctx)
 ) -> dict[str, Any]:
+    await merge_versions(ctx)
     today = date.today()
     cur_start = today - timedelta(days=window - 1)
     prev_start = cur_start - timedelta(days=window)
@@ -177,18 +181,23 @@ async def unused(
     days: int = Query(30, ge=1, le=400), limit: int = Query(200, ge=1, le=2000), ctx: Ctx = Depends(get_ctx)
 ) -> dict[str, Any]:
     """Known tables (seen in usage history, product members, or written by queries) with no reads in `days`."""
+    await merge_versions(ctx)
     cutoff = date.today() - timedelta(days=days)
+    mvs = sorted(await mv_names(ctx.db))
     rows = await ctx.db.fetch(
         "WITH known AS ("
         " SELECT fqn FROM usage_table_daily"
         " UNION SELECT fqn FROM usage_product_members"
-        " UNION SELECT output_table FROM query_events WHERE output_table IS NOT NULL AND NOT internal"
+        " UNION SELECT CASE WHEN regexp_replace(output_table, '__v[0-9]+$', '') = ANY(%s)"
+        "   THEN regexp_replace(output_table, '__v[0-9]+$', '') ELSE output_table END"
+        "   FROM query_events WHERE output_table IS NOT NULL AND NOT internal"
         "   AND end_time >= now() - interval '400 days'"
         "), last AS (SELECT fqn, max(day) AS last_used FROM usage_table_daily GROUP BY fqn) "
         "SELECT k.fqn, l.last_used FROM known k LEFT JOIN last l ON l.fqn = k.fqn "
         "WHERE split_part(k.fqn, '.', 1) NOT IN ('system', 'jmx') "
         "AND split_part(k.fqn, '.', 2) <> 'information_schema' "
         "AND (l.last_used IS NULL OR l.last_used < %s) ORDER BY l.last_used NULLS FIRST, k.fqn LIMIT %s",
+        mvs,
         cutoff,
         limit,
     )

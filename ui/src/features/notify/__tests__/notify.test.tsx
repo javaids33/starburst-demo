@@ -17,6 +17,7 @@ import {
   emptyRouteForm,
   routeFormToInput,
   traceLines,
+  resolveAlertLink,
   unreadCountFrom,
   validateChannelForm,
   validateRouteForm,
@@ -168,10 +169,12 @@ describe('routing admin', () => {
       'GET /api/v1/features': features,
       'GET /api/v1/notify/channels': channels,
       'POST /api/v1/notify/simulate': {
-        trace: [
-          { step: 'route 4', message: 'team growth matched' },
-          { step: 'channel growth-slack', message: 'enabled' },
+        route_id: 4,
+        steps: [
+          { step: 'route', route_id: 4, priority: 10, matched: true, reason: 'all conditions match' },
+          { step: 'target', target: 'team', via: 'route:4', team: 'growth', channels: ['growth-slack'] },
         ],
+        deliveries: [{ channel: 'growth-slack', type: 'slack', recipient: null, via: 'route:4' }],
       },
     });
     wrap(<RoutingPage />);
@@ -182,9 +185,44 @@ describe('routing admin', () => {
 
     const list = await screen.findByLabelText('Simulation trace');
     const items = within(list).getAllByRole('listitem');
-    expect(items.map((li) => li.textContent)).toEqual(['route 4: team growth matched', 'channel growth-slack: enabled']);
+    expect(items.map((li) => li.textContent)).toEqual([
+      'Route 4 (priority 10) matched: all conditions match',
+      'Target team (team growth) via route:4: growth-slack',
+    ]);
+    const deliveries = within(screen.getByLabelText('Simulated deliveries')).getAllByRole('listitem');
+    expect(deliveries[0].textContent).toContain('growth-slack (slack)');
     const sent = calls.find((c) => c.method === 'POST' && c.path === '/api/v1/notify/simulate');
     expect(sent?.body).toEqual({ fqn: 'iceberg.sales.orders', kind: 'freshness.breach', severity: 'warning' });
+  });
+
+  it('simulate shows the resolved recipient and warns when a route ignores contacts', async () => {
+    stubApi({
+      'GET /api/v1/features': features,
+      'GET /api/v1/notify/channels': channels,
+      'POST /api/v1/notify/simulate': {
+        route_id: 3,
+        steps: [],
+        warnings: ["route 3 target 'team' ignores populated contact(s) oncall=gina; use target 'escalation'"],
+        deliveries: [
+          { channel: 'fin-email', type: 'email', recipient: null, display_recipient: 'fin@x.io', via: 'route:3' },
+          { channel: null, type: 'inapp', recipient: 'gina', via: 'route:3:oncall' },
+        ],
+      },
+    });
+    wrap(<RoutingPage />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Simulate' }));
+    fireEvent.change(screen.getByLabelText('FQN'), { target: { value: 'a.b.c' } });
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'k' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Simulate' }));
+    const warn = await screen.findByLabelText('Routing warnings');
+    expect(warn.textContent).toContain("ignores populated contact(s) oncall=gina");
+    const items = within(screen.getByLabelText('Simulated deliveries')).getAllByRole('listitem');
+    expect(items[0].textContent).toContain('fin-email (email) -> fin@x.io');
+    expect(items[1].textContent).toContain('inbox (inapp) -> gina');
+  });
+
+  it('new routes default to the escalation target', () => {
+    expect(emptyRouteForm().target).toBe('escalation');
   });
 
   it('channel form blocks saving without a name', async () => {
@@ -227,6 +265,12 @@ describe('pure helpers', () => {
     expect(unreadCountFrom({ count: 2 })).toBe(2);
     expect(unreadCountFrom({ unread: 7 })).toBe(7);
     expect(unreadCountFrom(undefined)).toBe(0);
+  });
+
+  it('maps legacy incident links to the UI route', () => {
+    expect(resolveAlertLink('/incidents/312')).toBe('/observability/incidents?id=312');
+    expect(resolveAlertLink('/observability/incidents?id=3')).toBe('/observability/incidents?id=3');
+    expect(resolveAlertLink(null)).toBeNull();
   });
 
   it('turns trace arrays into lines and leaves other shapes empty', () => {

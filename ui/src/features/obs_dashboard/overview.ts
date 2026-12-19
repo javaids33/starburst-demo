@@ -63,10 +63,10 @@ export interface Overview {
   recent_failures: RecentFailure[];
 }
 
-export function useOverview(range: Range) {
+export function useOverview(range: Range, excludePlatform = true) {
   return useQuery({
-    queryKey: ['obs_dashboard', 'overview', range],
-    queryFn: () => api.get<Overview>('/obs_dashboard/overview', { since: range }),
+    queryKey: ['obs_dashboard', 'overview', range, excludePlatform],
+    queryFn: () => api.get<Overview>('/obs_dashboard/overview', { since: range, exclude_platform: String(excludePlatform) }),
     refetchInterval: REFRESH_MS,
   });
 }

@@ -148,3 +148,15 @@ async def test_cache_60s(pg_db):
         assert (await c.get("/api/v1/user_profile/users/carol/profile")).json()["totals"]["queries"] == 1
         r.clear_cache()
         assert (await c.get("/api/v1/user_profile/users/carol/profile")).json()["totals"]["queries"] == 2
+
+
+async def test_users_workload_type_and_filter(pg_db):
+    await seed(pg_db)
+    async with app_client(["user_profile"], db=pg_db, user="admin", admins="admin") as c:
+        items = (await c.get("/api/v1/user_profile/users")).json()["items"]
+        assert all("workload_type" in u for u in items)
+        wt = next(u["workload_type"] for u in items if u["user"] == "alice")
+        only = (await c.get("/api/v1/user_profile/users", params={"workload": wt or "unclassified"})).json()["items"]
+        assert "alice" in [u["user"] for u in only]
+        none = (await c.get("/api/v1/user_profile/users", params={"workload": "no_such_type"})).json()["items"]
+        assert none == []

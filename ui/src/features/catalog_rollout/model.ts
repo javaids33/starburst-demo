@@ -141,6 +141,38 @@ export function approxP95Breach(checks: RolloutCheck[], ratio: number): number |
   return first.p95_wall_s * ratio;
 }
 
+/** First non-empty line of a (possibly multi-line Trino error dump), capped; full text belongs in the detail view. */
+export function shortReason(reason: string | null | undefined, max = 140): string {
+  const flat = (reason ?? '').replace(/\s+/g, ' ').trim();
+  // Trino dumps its whole config report; keep "<prefix> <first config error>" when present
+  const m = /^(.*?):[^:]*?Configuration errors:.*?Error:\s*(.*?)(?:\s+\(for class|\s+\d+ errors?(?=\s|$)|$)/.exec(flat);
+  const text = m ? `${m[1]}: ${m[2]}`.trim() : flat;
+  return text.length <= max ? text : `${text.slice(0, max - 3)}...`;
+}
+
+/** 'v1 to v2', or 'v1 to not created' when no new version exists yet / was never made. */
+export function versionsLabel(run: Pick<RolloutRun, 'from_version' | 'to_version'>): string {
+  const from = run.from_version == null ? 'unknown' : `v${run.from_version}`;
+  return `${from} to ${run.to_version == null ? 'not created' : `v${run.to_version}`}`;
+}
+
+/** Seconds left in the watch window, or null when the run is not watching. */
+export function watchRemainingS(
+  run: Pick<RolloutRun, 'state' | 'phase_started_at' | 'policy'>,
+  nowMs: number,
+): number | null {
+  if (run.state !== 'watching') return null;
+  const total = Number(policyOf(run).watch_minutes) * 60;
+  const start = Date.parse(run.phase_started_at);
+  if (Number.isNaN(start) || Number.isNaN(total)) return null;
+  return Math.max(0, Math.ceil(total - (nowMs - start) / 1000));
+}
+
+export function formatCountdown(s: number): string {
+  const m = Math.floor(s / 60);
+  return m > 0 ? `${m}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`;
+}
+
 export function policyOf(run: Pick<RolloutRun, 'policy'>): RolloutPolicy {
   return { ...DEFAULT_POLICY, ...run.policy } as RolloutPolicy;
 }

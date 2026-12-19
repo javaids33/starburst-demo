@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useFeatureInstalled } from '../../shell/api';
+import { useMemo } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useFeatureInstalled } from "../../shell/api";
 import {
   DataTable,
   ErrorState,
@@ -12,8 +12,8 @@ import {
   fmtDuration,
   fmtNumber,
   type Column,
-} from '../../shell/components';
-import { OptionalPanels, num } from './OptionalPanels';
+} from "../../shell/components";
+import { OptionalPanels, num } from "./OptionalPanels";
 import {
   RANGES,
   type Range,
@@ -23,48 +23,53 @@ import {
   type TopUser,
   useClusterSummary,
   useOverview,
-} from './overview';
-import './obs.css';
+} from "./overview";
+import "./obs.css";
 
 function parseRange(v: string | null): Range {
-  return (RANGES as readonly string[]).includes(v ?? '') ? (v as Range) : '24h';
+  return (RANGES as readonly string[]).includes(v ?? "") ? (v as Range) : "24h";
 }
 
 function pct(rate: number | null): string {
-  return rate == null ? '\u2014' : `${(rate * 100).toFixed(1)}%`;
+  return rate == null ? "\u2014" : `${(rate * 100).toFixed(1)}%`;
 }
 
 function hourLabel(iso: string, range: Range): string {
   const d = new Date(iso);
-  return range === '7d'
-    ? d.toLocaleString(undefined, { month: 'numeric', day: 'numeric', hour: '2-digit' })
-    : d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return range === "7d"
+    ? d.toLocaleString(undefined, {
+        month: "numeric",
+        day: "numeric",
+        hour: "2-digit",
+      })
+    : d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 }
 
 const ERROR_COLUMNS: Column<TopError & Record<string, unknown>>[] = [
-  { key: 'error_code', label: 'Error code' },
-  { key: 'error_type', label: 'Type' },
-  { key: 'count', label: 'Failures', type: 'number' },
+  { key: "error_code", label: "Error code" },
+  { key: "error_type", label: "Type" },
+  { key: "count", label: "Failures", type: "number" },
 ];
 
 const USER_COLUMNS: Column<TopUser & Record<string, unknown>>[] = [
-  { key: 'user_name', label: 'User' },
-  { key: 'cpu_s', label: 'CPU', type: 'duration' },
-  { key: 'queries', label: 'Queries', type: 'number' },
+  { key: "user_name", label: "User" },
+  { key: "cpu_s", label: "CPU", type: "duration" },
+  { key: "queries", label: "Queries", type: "number" },
 ];
 
 const SOURCE_COLUMNS: Column<TopSource & Record<string, unknown>>[] = [
-  { key: 'source', label: 'Source' },
-  { key: 'queries', label: 'Queries', type: 'number' },
-  { key: 'failed', label: 'Failed', type: 'number' },
+  { key: "source", label: "Source" },
+  { key: "queries", label: "Queries", type: "number" },
+  { key: "failed", label: "Failed", type: "number" },
 ];
 
 export default function Page() {
   const [params, setParams] = useSearchParams();
-  const range = parseRange(params.get('since'));
+  const range = parseRange(params.get("since"));
   const navigate = useNavigate();
-  const clusterInstalled = useFeatureInstalled('cluster_overview');
-  const overview = useOverview(range);
+  const clusterInstalled = useFeatureInstalled("cluster_overview");
+  const excludePlatform = params.get("platform") !== "show";
+  const overview = useOverview(range, excludePlatform);
   const cluster = useClusterSummary(clusterInstalled);
   const data = overview.data;
 
@@ -80,18 +85,20 @@ export default function Page() {
 
   const failureColumns: Column<RecentFailure & Record<string, unknown>>[] = [
     {
-      key: 'query_id',
-      label: 'Query',
+      key: "query_id",
+      label: "Query",
       render: (v) => (
-        <Link to={`/insights/queries/${encodeURIComponent(String(v))}`}>{String(v).slice(0, 12)}</Link>
+        <Link to={`/insights/queries/${encodeURIComponent(String(v))}`}>
+          {String(v).slice(0, 12)}
+        </Link>
       ),
     },
-    { key: 'end_time', label: 'Ended', type: 'time' },
-    { key: 'user_name', label: 'User' },
-    { key: 'source', label: 'Source' },
-    { key: 'error_code', label: 'Error' },
-    { key: 'wall_s', label: 'Wall', type: 'duration' },
-    { key: 'sql', label: 'SQL' },
+    { key: "end_time", label: "Ended", type: "time" },
+    { key: "user_name", label: "User" },
+    { key: "source", label: "Source" },
+    { key: "error_code", label: "Error" },
+    { key: "wall_s", label: "Wall", type: "duration" },
+    { key: "sql", label: "SQL" },
   ];
 
   return (
@@ -100,38 +107,88 @@ export default function Page() {
         title="Overview"
         subtitle="Query activity, failures and cluster health for the selected range. Refreshes every 30 seconds."
         actions={
-          <div className="obs-range" role="group" aria-label="Time range">
-            {RANGES.map((r) => (
-              <button
-                key={r}
-                type="button"
-                aria-pressed={r === range}
-                className="obs-range-btn"
-                onClick={() => setParams({ since: r }, { replace: true })}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
+          <>
+            <label className="obs-toggle">
+              <input
+                type="checkbox"
+                checked={excludePlatform}
+                onChange={(e) =>
+                  setParams(
+                    (prev) => {
+                      const next = new URLSearchParams(prev);
+                      if (e.target.checked) next.delete("platform");
+                      else next.set("platform", "show");
+                      return next;
+                    },
+                    { replace: true },
+                  )
+                }
+              />{" "}
+              Exclude console-* sources
+            </label>
+            <div className="obs-range" role="group" aria-label="Time range">
+              {RANGES.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  aria-pressed={r === range}
+                  className="obs-range-btn"
+                  onClick={() =>
+                    setParams(
+                      (prev) => {
+                        const next = new URLSearchParams(prev);
+                        next.set("since", r);
+                        return next;
+                      },
+                      { replace: true },
+                    )
+                  }
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+          </>
         }
       />
 
       {overview.isLoading && <Spinner label="Loading overview" />}
-      {overview.error != null && <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />}
+      {overview.error != null && (
+        <ErrorState
+          error={overview.error}
+          onRetry={() => void overview.refetch()}
+        />
+      )}
 
       {data && (
         <>
           <div className="obs-tiles" data-testid="kpis">
-            <StatTile label="Queries" value={fmtNumber(data.kpis.queries)} href="/insights/queries" />
+            <StatTile
+              label="Queries"
+              value={fmtNumber(data.kpis.queries)}
+              href="/insights/queries"
+            />
             <StatTile
               label="Failure rate"
               value={pct(data.kpis.failure_rate)}
               href="/insights/queries"
             />
-            <StatTile label="p95 wall time" value={fmtDuration(data.kpis.p95_wall_s)} href="/insights/queries" />
-            <StatTile label="Active users" value={fmtNumber(data.kpis.active_users)} href="/insights/queries" />
+            <StatTile
+              label="p95 wall time"
+              value={fmtDuration(data.kpis.p95_wall_s)}
+              href="/insights/queries"
+            />
+            <StatTile
+              label="Active users"
+              value={fmtNumber(data.kpis.active_users)}
+              href="/insights/queries"
+            />
             {clusterInstalled && (
-              <StatTile label="Running now" value={fmtNumber(num(cluster.data?.running))} href="/cluster" />
+              <StatTile
+                label="Running now"
+                value={fmtNumber(num(cluster.data?.running))}
+                href="/cluster"
+              />
             )}
           </div>
 
@@ -147,8 +204,12 @@ export default function Page() {
                 stacked
                 height={220}
                 series={[
-                  { key: 'succeeded', label: 'Succeeded', color: 'var(--accent)' },
-                  { key: 'failed', label: 'Failed', color: 'var(--danger)' },
+                  {
+                    key: "succeeded",
+                    label: "Succeeded",
+                    color: "var(--accent)",
+                  },
+                  { key: "failed", label: "Failed", color: "var(--danger)" },
                 ]}
               />
             )}
@@ -159,7 +220,9 @@ export default function Page() {
               <h2>Top error codes</h2>
               <DataTable
                 columns={ERROR_COLUMNS}
-                rows={data.top_error_codes as (TopError & Record<string, unknown>)[]}
+                rows={
+                  data.top_error_codes as (TopError & Record<string, unknown>)[]
+                }
                 height={240}
                 csvName="obs-top-errors"
                 emptyText="No failures in this range"
@@ -179,7 +242,9 @@ export default function Page() {
               <h2>Top sources</h2>
               <DataTable
                 columns={SOURCE_COLUMNS}
-                rows={data.top_sources as (TopSource & Record<string, unknown>)[]}
+                rows={
+                  data.top_sources as (TopSource & Record<string, unknown>)[]
+                }
                 height={240}
                 csvName="obs-top-sources"
                 emptyText="No activity in this range"
@@ -191,11 +256,18 @@ export default function Page() {
             <h2>Last 10 failed queries</h2>
             <DataTable
               columns={failureColumns}
-              rows={data.recent_failures as (RecentFailure & Record<string, unknown>)[]}
+              rows={
+                data.recent_failures as (RecentFailure &
+                  Record<string, unknown>)[]
+              }
               height={300}
               csvName="obs-recent-failures"
               emptyText="No failed queries in this range"
-              onRowClick={(row) => navigate(`/insights/queries/${encodeURIComponent(String(row.query_id))}`)}
+              onRowClick={(row) =>
+                navigate(
+                  `/insights/queries/${encodeURIComponent(String(row.query_id))}`,
+                )
+              }
             />
           </section>
 
@@ -205,4 +277,3 @@ export default function Page() {
     </div>
   );
 }
-

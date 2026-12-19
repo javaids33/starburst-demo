@@ -9,8 +9,21 @@ export interface ListResponse<T> {
 export const CHANNEL_TYPES = ['webhook', 'slack', 'email', 'inapp'] as const;
 export type ChannelType = (typeof CHANNEL_TYPES)[number];
 
-export const ROUTE_TARGETS = ['owner', 'oncall', 'support_channel', 'team', 'channel'] as const;
+export const ROUTE_TARGETS = ['escalation', 'owner', 'oncall', 'support_channel', 'team', 'channel'] as const;
 export type RouteTarget = (typeof ROUTE_TARGETS)[number];
+
+/** What each target resolves to, shown beside the route target. */
+export const TARGET_HINTS: Record<RouteTarget, string> = {
+  escalation: 'oncall, then support_channel, then owner, then team (first that resolves)',
+  owner: 'owner and the team channels; ignores oncall and support_channel',
+  oncall: 'the oncall contact only',
+  support_channel: 'the support_channel contact only',
+  team: 'the team channels only; ignores oncall, support_channel and owner contacts',
+  channel: 'one fixed channel; ignores every contact',
+};
+
+/** Targets that skip the oncall/support contacts set on tables. */
+export const CONTACT_BLIND_TARGETS: readonly RouteTarget[] = ['team', 'owner', 'channel'];
 
 export const OUTBOX_STATUSES = ['pending', 'sent', 'failed', 'dead', 'suppressed'] as const;
 export type OutboxStatus = (typeof OUTBOX_STATUSES)[number];
@@ -88,8 +101,48 @@ export interface SimulateInput {
   severity: string;
 }
 
+export interface SimulateStep {
+  step?: string;
+  matched?: boolean;
+  reason?: string;
+  route_id?: number;
+  target?: string;
+  team?: string;
+  channels?: string[];
+  [k: string]: unknown;
+}
+
+export interface SimulateDelivery {
+  channel: string;
+  type: string;
+  recipient: string | null;
+  /** Who receives it: the named person, else the channel's configured addresses. */
+  display_recipient?: string | null;
+  via?: string;
+}
+
+/** One line per delivery: channel (type) -> who receives it, and the route that chose it. */
+export function deliveryLabel(d: SimulateDelivery): string {
+  const who = d.display_recipient ?? d.recipient;
+  return `${d.channel ?? 'inbox'} (${d.type})${who ? ` -> ${who}` : ''}`;
+}
+
 export interface SimulateResult {
-  trace: unknown;
+  route_id?: number | null;
+  contacts?: Record<string, string | null>;
+  steps?: SimulateStep[];
+  warnings?: string[];
+  deliveries?: SimulateDelivery[];
+  /** Legacy shape, still rendered when present. */
+  trace?: unknown;
+}
+
+/** Incident links stored by older builds point at /incidents/<id>; the UI route is /observability/incidents. */
+export function resolveAlertLink(link: string | null | undefined): string | null {
+  if (!link) return null;
+  const m = /^\/incidents(?:\/(\d+))?\/?$/.exec(link);
+  if (m) return m[1] ? `/observability/incidents?id=${m[1]}` : '/observability/incidents';
+  return link;
 }
 
 export interface ChannelForm {
@@ -158,7 +211,7 @@ export interface RouteForm {
 
 export const emptyRouteForm = (): RouteForm => ({
   priority: '100',
-  target: 'owner',
+  target: 'escalation',
   channel_id: '',
   throttle_minutes: '30',
   enabled: true,
@@ -250,5 +303,19 @@ export function traceLines(trace: unknown): string[] {
       if (head != null || detail != null) return [head, detail].filter((x) => x != null).map(String).join(': ');
     }
     return JSON.stringify(step);
+  });
+}
+
+/** One readable line per simulation step from the API (`steps`). */
+export function stepLines(steps: SimulateStep[] | undefined): string[] {
+  return (steps ?? []).map((s) => {
+    if (s.step === 'route') {
+      return `Route ${s.route_id ?? '?'} (priority ${s.priority ?? '?'}) ${s.matched ? 'matched' : 'did not match'}${s.reason ? `: ${s.reason}` : ''}`;
+    }
+    if (s.step === 'target') {
+      const chans = s.channels?.length ? s.channels.join(', ') : 'no channels';
+      return `Target ${s.target ?? '?'}${s.team ? ` (team ${s.team})` : ''} via ${s.via ?? 'default'}: ${chans}`;
+    }
+    return traceLines([s])[0] ?? '';
   });
 }

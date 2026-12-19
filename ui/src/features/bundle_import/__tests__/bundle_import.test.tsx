@@ -242,3 +242,18 @@ describe('bundle_import page', () => {
     expect(await screen.findByText(/Pushed to prod \(plan remote-1\): planned/)).toBeInTheDocument();
   });
 });
+
+describe('API item shape', () => {
+  it('maps item_id/name/payload.sql and hides noop rows by default', async () => {
+    const { normalizePlan } = await import('../model');
+    const p = normalizePlan({
+      id: 'p', bundle_sha: 'x', source_env: null, created_at: '', status: 'planned',
+      items: [
+        { item_id: 'a', provider: 'ddl', kind: 'table', name: 'iceberg.demo.t', action: 'create', payload: { sql: ['CREATE TABLE t (a int)'] } },
+        { item_id: 'b', provider: 'jobs', kind: 'job', name: 'nightly', action: 'noop', summary: 'identical' },
+      ] as never,
+    });
+    expect(p.items[0]).toMatchObject({ id: 'a', fqn: 'iceberg.demo.t', sql: 'CREATE TABLE t (a int)' });
+    expect(defaultSelection(p.items)).toEqual(['a']);
+  });
+});

@@ -75,3 +75,10 @@ describe('freshness', () => {
     expect(getTableBadges()).toHaveLength(0);
   });
 });
+
+describe('freshness page helpers', () => {
+  it('builds the catalog link', async () => {
+    const { tableHref } = await import('../lib');
+    expect(tableHref({ catalog: 'iceberg', schema: 'acme', table: 'a b' })).toBe('/catalogs/iceberg/acme/a%20b');
+  });
+});

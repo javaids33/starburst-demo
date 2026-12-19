@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
 import yaml
@@ -12,7 +13,16 @@ from console_api.core.context import Ctx
 from console_api.core.deps import current_user, get_ctx
 
 from . import service
-from .render import TableSpec, budget_warnings, memory_budget_bytes, render, sidecar_config
+from .render import (
+    StarkeyOptions,
+    TableSpec,
+    budget_warnings,
+    memory_budget_bytes,
+    render,
+    render_starkey,
+    sidecar_config,
+    starkey_config,
+)
 
 router = APIRouter(tags=["pod_config_builder"])
 
@@ -31,11 +41,66 @@ class TableIn(BaseModel):
     filter: str | None = Field(default=None, max_length=1000)
 
 
+class IcebergIn(BaseModel):
+    """Iceberg lifecycle options, used in read-write mode."""
+
+    compaction: bool = True
+    snapshot_expiry: bool = True
+    orphan_cleanup: bool = True
+    manifest_rewrite: bool = True
+    target_file_size_mb: int = Field(default=128, ge=1, le=4096)
+    snapshot_min_age_hours: int = Field(default=168, ge=1, le=87600)
+
+
 class GenerateIn(BaseModel):
     tenant: str = Field(pattern=TENANT_RE)
     tables: list[TableIn] = Field(min_length=1, max_length=MAX_TABLES)
     refresh_seconds: int = Field(default=3, ge=1, le=86400)
     format: Literal["yaml", "compose", "helm"] = "yaml"
+    target: Literal["starkey", "demo"] = "starkey"
+    mode: Literal["read-only", "read-write"] = "read-only"
+    environment: Literal["dev", "staging", "prod"] = "dev"
+    owned_namespaces: list[str] = Field(default_factory=list, max_length=50)
+    s3_buckets: list[str] = Field(default_factory=list, max_length=50)
+    starburst_host: str = Field(default="", max_length=255)
+    starburst_port: int | None = Field(default=None, ge=1, le=65535)
+    iceberg: IcebergIn = Field(default_factory=IcebergIn)
+
+
+BUCKET_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
+
+
+def _starkey_options(body: GenerateIn) -> StarkeyOptions:
+    namespaces = tuple(dict.fromkeys(service.ident(n, "owned namespace") for n in body.owned_namespaces if n.strip()))
+    buckets = tuple(dict.fromkeys(b.strip() for b in body.s3_buckets if b.strip()))
+    for b in buckets:
+        if not BUCKET_RE.match(b):
+            raise HTTPException(422, f"invalid S3 bucket name {b!r}")
+    host = body.starburst_host.strip()
+    if host and not re.match(r"^[A-Za-z0-9.-]+$", host):
+        raise HTTPException(422, f"invalid Starburst host {host!r}")
+    if body.mode == "read-write":
+        if not namespaces:
+            raise HTTPException(422, "read-write mode needs at least one owned namespace")
+        if not buckets:
+            raise HTTPException(422, "read-write mode needs at least one S3 bucket")
+        if body.environment != "dev" and not host:
+            raise HTTPException(422, "a Starburst host is required for read-write outside dev")
+    ice = body.iceberg
+    return StarkeyOptions(
+        mode=body.mode,
+        environment=body.environment,
+        owned_namespaces=namespaces,
+        s3_buckets=buckets,
+        starburst_host=host,
+        starburst_port=body.starburst_port,
+        compaction=ice.compaction,
+        snapshot_expiry=ice.snapshot_expiry,
+        orphan_cleanup=ice.orphan_cleanup,
+        manifest_rewrite=ice.manifest_rewrite,
+        target_file_size_mb=ice.target_file_size_mb,
+        snapshot_min_age_hours=ice.snapshot_min_age_hours,
+    )
 
 
 class ConfigIn(BaseModel):
@@ -74,13 +139,19 @@ async def _validated_tables(ctx: Ctx, user: str, body: GenerateIn) -> list[Table
 
 @router.post("/generate")
 async def generate(body: GenerateIn, ctx: Ctx = Depends(get_ctx), user: str = Depends(current_user)) -> dict[str, Any]:
+    opts = _starkey_options(body) if body.target == "starkey" else None
     specs = await _validated_tables(ctx, str(user), body)
     total = 0
     for t in specs:
         total += await service.table_bytes(ctx, str(user), t.schema, t.table)
     budget = memory_budget_bytes()
-    cfg = sidecar_config(body.tenant, specs, body.refresh_seconds, ctx.settings)
-    output = render(body.format, body.tenant, cfg, budget)
+    if opts is not None:
+        output = render_starkey(
+            body.format, body.tenant, starkey_config(body.tenant, specs, opts, ctx.settings), budget
+        )
+    else:
+        cfg = sidecar_config(body.tenant, specs, body.refresh_seconds, ctx.settings)
+        output = render(body.format, body.tenant, cfg, budget)
     return {
         "output": output,
         "size_estimate_bytes": total,
@@ -118,8 +189,12 @@ async def save_config(body: ConfigIn, ctx: Ctx = Depends(get_ctx), user: str = D
         raise HTTPException(422, f"config is not valid YAML: {e}") from None
     if not isinstance(parsed, dict):
         raise HTTPException(422, "config must be a YAML mapping")
-    if parsed.get("tenant") != body.tenant:
-        raise HTTPException(422, f"config 'tenant' must equal {body.tenant!r}")
+    inner = parsed.get("config")
+    tenant = (
+        parsed.get("tenant") if "tenant" in parsed else (inner.get("tenant_id") if isinstance(inner, dict) else None)
+    )
+    if tenant != body.tenant:
+        raise HTTPException(422, f"config 'tenant' (or config.tenant_id) must equal {body.tenant!r}")
     row = await ctx.db.fetchrow(
         "INSERT INTO pod_config_builder_configs (tenant, yaml, created_by) VALUES (%s, %s, %s) "
         "RETURNING id, tenant, yaml, created_by, created_at",

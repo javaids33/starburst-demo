@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { wc, TYPE_LABEL, WORKLOAD_TYPES, type BreakdownRow, type RuleDraft, type SourceRow, type WorkloadType } from './api';
-import { pivotByType, totalsByApp, totalsByType } from './model';
+import { filterSources, matchesText, pivotByType, sourcesByType, totalsByApp, totalsByType } from './model';
 import { RulesDrawer } from './RulesDrawer';
 import {
   DataTable,
@@ -52,6 +52,9 @@ export default function WorkloadTypesPage() {
   const since = SINCE.some((s) => s.value === filters.since) ? filters.since : '24h';
   const bucket = filters.bucket === 'day' ? 'day' : 'hour';
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [srcType, setSrcType] = useState('');
+  const [srcQ, setSrcQ] = useState('');
+  const [appQ, setAppQ] = useState('');
   const [seed, setSeed] = useState<Partial<RuleDraft> | null>(null);
 
   const types = useQuery({
@@ -71,6 +74,9 @@ export default function WorkloadTypesPage() {
   const stacked = useMemo(() => pivotByType(typeRows), [typeRows]);
   const totals = useMemo(() => totalsByType(typeRows), [typeRows]);
   const appTotals = useMemo(() => totalsByApp(apps.data?.items ?? []), [apps.data]);
+  const srcRows = useMemo(() => filterSources(sources.data?.items ?? [], srcType, srcQ), [sources.data, srcType, srcQ]);
+  const srcSummary = useMemo(() => sourcesByType(sources.data?.items ?? []), [sources.data]);
+  const appRows = useMemo(() => appTotals.filter((a) => matchesText(a.app, appQ)), [appTotals, appQ]);
   const all = Object.values(totals).reduce((a, b) => a + b, 0);
   const share = (t: WorkloadType) => (all ? `${Math.round((totals[t] / all) * 100)}%` : '–');
 
@@ -113,17 +119,41 @@ export default function WorkloadTypesPage() {
 
       <h3>Apps</h3>
       {apps.error && <ErrorState error={apps.error} onRetry={() => void apps.refetch()} />}
+      <input type="search" className="sk-input" placeholder="Search apps" aria-label="Search apps" value={appQ} onChange={(e) => setAppQ(e.target.value)} />
       {apps.data && (
-        <DataTable columns={APP_COLUMNS} rows={appTotals} height={260} csvName="workload-apps" emptyText="No apps in this window" />
+        <DataTable columns={APP_COLUMNS} rows={appRows} height={260} csvName="workload-apps" emptyText="No apps in this window" />
       )}
 
       <h3>Source discovery</h3>
       <p className="sk-muted">Sources without a matching rule show as unknown. Click a row to add a rule for it.</p>
+      {sources.data && (
+        <div className="sk-row" style={{ flexWrap: 'wrap', gap: 12 }}>
+          {WORKLOAD_TYPES.map((t) => {
+            const e = srcSummary[t];
+            return (
+              <StatTile
+                key={t}
+                label={`${TYPE_LABEL[t]} sources${e ? ': ' + e.names.slice(0, 3).join(', ') : ''}`}
+                value={e ? `${e.sources} (${e.queries.toLocaleString()} queries)` : '0'}
+              />
+            );
+          })}
+        </div>
+      )}
+      <div className="sk-row" style={{ gap: 8 }}>
+        <select className="sk-select" aria-label="Filter by type" value={srcType} onChange={(e) => setSrcType(e.target.value)}>
+          <option value="">All types</option>
+          {[...WORKLOAD_TYPES, 'unknown'].map((t) => (
+            <option key={t} value={t}>{TYPE_LABEL[t as WorkloadType] ?? t}</option>
+          ))}
+        </select>
+        <input type="search" className="sk-input" placeholder="Search sources" aria-label="Search sources" value={srcQ} onChange={(e) => setSrcQ(e.target.value)} />
+      </div>
       {sources.error && <ErrorState error={sources.error} onRetry={() => void sources.refetch()} />}
       {sources.data && (
         <DataTable
           columns={SOURCE_COLUMNS}
-          rows={sources.data.items}
+          rows={srcRows}
           height={260}
           csvName="workload-sources"
           emptyText="No sources in this window"

@@ -10,6 +10,9 @@ export interface Occurrence {
   start: string;
   end: string;
   state: CalState;
+  /** Server-collapsed per-hour summary: number of runs this item stands for. */
+  count?: number;
+  collapsed?: boolean;
 }
 export interface Conflict {
   start: string;
@@ -108,6 +111,16 @@ export function rangeFor(view: View, anchor: number, tz: string): Range {
   return { from: zonedToUtc(p.y, p.m, 1 - first, tz), to: zonedToUtc(p.y, p.m, 1 - first + weeks * 7, tz) };
 }
 
+/** Rolling window: start of today (local) through the next 7 local days. */
+export function rollingWeek(anchor: number, tz: string): Range {
+  const p = partsIn(anchor, tz);
+  return { from: zonedToUtc(p.y, p.m, p.d, tz), to: zonedToUtc(p.y, p.m, p.d + 7, tz) };
+}
+
+export function totalRuns(items: Occurrence[]): number {
+  return items.reduce((n, o) => n + (o.count ?? 1), 0);
+}
+
 export function shift(view: View, anchor: number, dir: -1 | 1, tz: string): number {
   const p = partsIn(anchor, tz);
   if (view === 'day') return zonedToUtc(p.y, p.m, p.d + dir, tz, 12);
@@ -176,7 +189,7 @@ export function bucket(
 
 export function stateCounts(items: Occurrence[]): Partial<Record<CalState, number>> {
   const out: Partial<Record<CalState, number>> = {};
-  for (const o of items) out[o.state] = (out[o.state] ?? 0) + 1;
+  for (const o of items) out[o.state] = (out[o.state] ?? 0) + (o.count ?? 1);
   return out;
 }
 

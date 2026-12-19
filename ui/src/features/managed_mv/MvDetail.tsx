@@ -18,7 +18,7 @@ import {
   useToast,
   type Column,
 } from '../../shell/components';
-import { durationSeries, freshnessOf, mvFqn, REFRESH_MODE_LABEL, type Mv, type Refresh, type StalenessSource } from './lib';
+import { durationSeries, failureSummary, freshnessOf, mvFqn, REFRESH_MODE_LABEL, type Mv, type Refresh, type StalenessSource } from './lib';
 import { useMv, useRefreshNow, useRefreshes, useStaleness } from './api';
 import { ScheduleTab } from './ScheduleTab';
 
@@ -45,6 +45,7 @@ export function MvDetailView({ mv }: { mv: Mv }) {
   const schedulesOn = useFeatureInstalled('schedules');
   const panels = getFeaturePanels('mv.detail');
   const freshness = freshnessOf(staleness.data);
+  const failure = failureSummary(staleness.data, mv.live_version);
 
   const onRefresh = () =>
     refreshNow.mutate(undefined, {
@@ -86,6 +87,17 @@ export function MvDetailView({ mv }: { mv: Mv }) {
           updated <RelativeTime value={mv.updated_at} />
         </span>
       </div>
+      {failure && (
+        <div role="alert" className="sk-banner-error" style={{ margin: '0 0 12px', padding: '8px 12px', border: '1px solid var(--sk-danger, #c0392b)', borderRadius: 4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+          {failure}
+          {staleness.data?.last_failure?.at && (
+            <>
+              {' '}
+              (<RelativeTime value={staleness.data.last_failure.at} />)
+            </>
+          )}
+        </div>
+      )}
       <Tabs urlParam="tab" tabs={tabs} />
       {panels.map((p) => (
         <section key={p.id} style={{ marginTop: 16 }}>
@@ -100,7 +112,7 @@ export function MvDetailView({ mv }: { mv: Mv }) {
 
 function Overview({ mv, sources, sourcesError }: { mv: Mv; sources?: StalenessSource[]; sourcesError: unknown }) {
   const sourceCols: Column<StalenessSource>[] = [
-    { key: 'fqn', label: 'Source' },
+    { key: 'fqn', label: 'Source', render: (v) => <span style={{ overflowWrap: 'anywhere' }}>{String(v)}</span> },
     { key: 'stored', label: 'Stored snapshot' },
     { key: 'head', label: 'Head snapshot' },
   ];
@@ -110,7 +122,7 @@ function Overview({ mv, sources, sourcesError }: { mv: Mv; sources?: StalenessSo
         items={[
           { label: 'Refresh mode', value: REFRESH_MODE_LABEL[mv.refresh_mode] ?? mv.refresh_mode },
           { label: 'Incremental key', value: mv.incremental_key },
-          { label: 'Owner', value: mv.owner },
+          { label: 'Created by', value: mv.owner },
           { label: 'Team', value: mv.team },
           { label: 'Live version', value: mv.live_version },
           { label: 'Versions kept', value: mv.keep_versions },
@@ -146,7 +158,7 @@ function RefreshHistory({ mvId }: { mvId: number }) {
     { key: 'duration_s', label: 'Duration', type: 'duration', render: (v) => fmtDuration(typeof v === 'number' ? v : null) },
     { key: 'rows_written', label: 'Rows written', type: 'number' },
     { key: 'physical_table', label: 'Physical table' },
-    { key: 'error', label: 'Error' },
+    { key: 'error', label: 'Error', render: (v) => (v ? <span title={String(v)} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', minWidth: 280, display: 'inline-block' }}>{String(v)}</span> : '') },
   ];
   return (
     <div style={{ display: 'grid', gap: 12 }}>

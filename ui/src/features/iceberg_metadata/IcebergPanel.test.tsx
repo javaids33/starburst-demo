@@ -107,4 +107,49 @@ describe('iceberg_metadata UI', () => {
     renderApp([], '/', <IcebergPanel table={T} />);
     expect(await screen.findByText(/not an Iceberg catalog/)).toBeInTheDocument();
   });
+
+  it('shows 64-bit snapshot ids exactly and keeps both action buttons', async () => {
+    const big = '4004262296313936964';
+    mockFetch({
+      [`${BASE}/summary`]: summary,
+      [`${BASE}/schema_history`]: { files_scanned: 1, current_schema_id: 0, last_schema_change_at: null, events: [] },
+      [`${BASE}/snapshots`]: { ...snapshots, rows: [[big, null, '2026-01-02 10:00:00.000 UTC', 'append', {}]] },
+    });
+    renderApp([], '/', <IcebergPanel table={T} />);
+    expect(await screen.findByText(big)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Query as of' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Diff vs parent' })).toBeInTheDocument();
+  });
+
+  it('shows Not an Iceberg table for a plain view', async () => {
+    mockFetch({ [`${BASE}/summary`]: { iceberg: false, reason: 'Not an Iceberg table: iceberg.demo.t is a view' } });
+    renderApp([], '/', <IcebergPanel table={T} />);
+    expect(await screen.findByText('Not an Iceberg table')).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Snapshots' })).toBeNull();
+  });
+
+  it('notes the backing table and lists schema changes with a badge', async () => {
+    mockFetch({
+      [`${BASE}/summary`]: { ...summary, iceberg: true, backing_table: 't__v5' },
+      [`${BASE}/snapshots`]: snapshots,
+      [`${BASE}/schema_history`]: {
+        files_scanned: 6,
+        current_schema_id: 0,
+        last_schema_change_at: '2026-01-02 16:40:54.000 UTC',
+        events: [
+          {
+            at: '2026-01-02 16:40:54.000 UTC',
+            file: 's3://x',
+            schema_id: 0,
+            changes: [{ change: 'renamed', column: 'account_balance', from: 'acctbal', to: 'account_balance' }],
+          },
+        ],
+      },
+    });
+    renderApp([], '/', <IcebergPanel table={T} />);
+    expect((await screen.findAllByTestId('backing-note'))[0]).toHaveTextContent('t__v5');
+    expect(await screen.findByTestId('schema-changed-badge')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Schema history' }));
+    expect(await screen.findByText('acctbal')).toBeInTheDocument();
+  });
 });

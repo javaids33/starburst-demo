@@ -127,10 +127,10 @@ async def test_staleness(ctx: Any, trino: FakeTrino) -> None:
     await service.refresh_now(ctx, d["id"])
     st = await service.staleness(ctx, d["id"])
     assert st["stale"] is False
-    assert st["sources"] == [{"fqn": "iceberg.tpch_raw.nation", "stored": 111, "head": 111}]
+    assert st["sources"] == [{"fqn": "iceberg.tpch_raw.nation", "stored": "111", "head": "111"}]
     trino.when(r"\$snapshots", rows=[[222]])
     st = await service.staleness(ctx, d["id"])
-    assert st["stale"] is True and st["sources"][0]["head"] == 222
+    assert st["stale"] is True and st["sources"][0]["head"] == "222"
 
 
 async def test_io_inputs_snapshots_preferred(ctx: Any, trino: FakeTrino, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -230,3 +230,49 @@ async def test_depends_on_maps_physical_versions_to_mv_views(ctx: Any, trino: Fa
     d = await service.create_mv(ctx, {**SPEC, "name": "m2", "definition_sql": "SELECT * FROM iceberg.marts.m1"},
                                 "alice")
     assert d["depends_on"] == ["iceberg.marts.m1", "iceberg.raw.x__v2"]
+
+
+def test_logical_source_strips_version() -> None:
+    assert service.logical_source("iceberg.a.T__v12") == "iceberg.a.t"
+    assert service.logical_source("iceberg.a.t") == "iceberg.a.t"
+
+
+async def test_staleness_one_row_per_source_and_string_ids(ctx: Any, trino: FakeTrino) -> None:
+    d = await service.create_mv(ctx, SPEC, "alice")
+    big = 6947974771999644123
+    trino.when(r"\$snapshots", rows=[[big]])
+    await service.refresh_now(ctx, d["id"])
+    await ctx.db.execute(
+        "UPDATE managed_mv_refreshes SET source_snapshots = %s WHERE mv_id = %s",
+        service.Jsonb({"iceberg.tpch_raw.nation__v3": big}), d["id"],
+    )
+    st = await service.staleness(ctx, d["id"])
+    assert [s["fqn"] for s in st["sources"]] == ["iceberg.tpch_raw.nation"]
+    assert st["sources"][0]["stored"] == str(big) and st["sources"][0]["head"] == str(big)
+    assert st["last_failure"] is None
+
+
+async def test_staleness_reports_failed_refresh(ctx: Any, trino: FakeTrino) -> None:
+    d = await service.create_mv(ctx, SPEC, "alice")
+    await service.refresh_now(ctx, d["id"])
+    await ctx.db.execute(
+        "INSERT INTO managed_mv_refreshes (mv_id, state, finished_at, error) "
+        "VALUES (%s, 'failed', now(), 'boom')", d["id"],
+    )
+    st = await service.staleness(ctx, d["id"])
+    assert st["stale"] is True and st["last_failure"]["error"] == "boom"
+
+
+async def test_delete_removes_schedule_and_recreate_with_cron(ctx: Any, trino: FakeTrino) -> None:
+    from console_api.features.schedules import registry_hooks
+
+    if ctx.registry.service("schedules") is None:
+        await registry_hooks.startup(ctx)
+    spec = {**SPEC, "refresh_cron": "0 3 * * *"}
+    d = await service.create_mv(ctx, spec, "alice")
+    assert await ctx.db.fetchval("SELECT count(*) FROM schedules_schedules WHERE target_type = 'mv'") == 1
+    assert await service.delete_mv(ctx, d["id"])
+    assert await ctx.db.fetchval("SELECT count(*) FROM schedules_schedules WHERE target_type = 'mv'") == 0
+    d2 = await service.create_mv(ctx, spec, "alice")
+    assert d2["id"] != d["id"]
+    assert await ctx.db.fetchval("SELECT count(*) FROM schedules_schedules WHERE target_type = 'mv'") == 1

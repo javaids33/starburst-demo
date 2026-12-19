@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -124,11 +124,11 @@ describe('Replication page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New job' }));
     fireEvent.change(screen.getByLabelText('Job name'), { target: { value: 'new_job' } });
     fireEvent.change(screen.getByLabelText('Source catalog'), { target: { value: 'src_pg' } });
-    const picker = await screen.findByTestId('fqn-picker');
-    await waitFor(() => expect(within(picker).getByLabelText('schema').querySelectorAll('option').length).toBeGreaterThan(1));
-    fireEvent.change(within(picker).getByLabelText('schema'), { target: { value: 'public' } });
-    await waitFor(() => expect(within(picker).getByLabelText('table').querySelectorAll('option').length).toBeGreaterThan(1));
-    fireEvent.change(within(picker).getByLabelText('table'), { target: { value: 'orders' } });
+    await waitFor(() => expect(screen.getByLabelText('Source schema').querySelectorAll('option').length).toBeGreaterThan(1));
+    expect(screen.queryByLabelText('catalog')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Source schema'), { target: { value: 'public' } });
+    await waitFor(() => expect(screen.getByLabelText('Source table name').querySelectorAll('option').length).toBeGreaterThan(1));
+    fireEvent.change(screen.getByLabelText('Source table name'), { target: { value: 'orders' } });
     fireEvent.click(await screen.findByLabelText('pk id'));
     fireEvent.change(screen.getByLabelText('Cursor column'), { target: { value: 'updated_at' } });
     fireEvent.change(screen.getByLabelText('Schedule preset'), { target: { value: '0 2 * * *' } });
@@ -147,6 +147,18 @@ describe('Replication page', () => {
     await screen.findByText('orders_repl');
     fireEvent.click(screen.getByLabelText('Runs of orders_repl'));
     await screen.findByText('boom');
-    expect(screen.getByRole('link', { name: '01_abcde' }).getAttribute('href')).toBe('/insights/queries/20261201_000000_00001_abcde');
+    expect(screen.getByRole('link', { name: '1 query' }).getAttribute('href')).toBe('/insights/queries/20261201_000000_00001_abcde');
+  });
+});
+
+import { countValue, probeSql } from '../model';
+describe('repl_ui helpers', () => {
+  it('probeSql quotes each part', () => {
+    expect(probeSql('postgres.console.t"x')).toBe('SELECT 1 FROM "postgres"."console"."t""x" LIMIT 1');
+  });
+  it('countValue handles numbers, arrays and nulls', () => {
+    expect(countValue(6)).toBe(6);
+    expect(countValue([0])).toBe(0);
+    expect(countValue(null)).toBeNull();
   });
 });

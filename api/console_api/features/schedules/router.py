@@ -81,7 +81,13 @@ async def _list(
     w = f" WHERE {' AND '.join(where)}" if where else ""
     total = await ctx.db.fetchval(f"SELECT count(*) FROM schedules_schedules{w}", *args)
     items = await ctx.db.fetch(
-        "SELECT s.*, (SELECT f.state FROM schedules_fires f WHERE f.schedule_id = s.id "
+        "SELECT s.id, s.name, s.target_type, s.target_id, s.target_name, s.params, s.cron, s.timezone, s.enabled, "
+        "s.misfire_policy, s.max_concurrent, s.failure_limit, s.consecutive_failures, s.next_run_at, s.last_run_at, "
+        "s.owner, s.created_at, "
+        "COALESCE(s.est_duration_s, (SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY h.duration_s))::int "
+        "FROM (SELECT f.duration_s FROM schedules_fires f WHERE f.schedule_id = s.id AND f.duration_s IS NOT NULL "
+        "AND f.state IN ('succeeded', 'failed') ORDER BY f.fired_at DESC LIMIT 10) h)) AS est_duration_s, "
+        "(SELECT f.state FROM schedules_fires f WHERE f.schedule_id = s.id "
         "ORDER BY f.fired_at DESC LIMIT 1) AS last_state "
         f"FROM (SELECT * FROM schedules_schedules{w}) s ORDER BY s.name LIMIT %s OFFSET %s",
         *args, limit, offset,

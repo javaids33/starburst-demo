@@ -66,7 +66,8 @@ async def _lint(
         ctx.log.warning("sql_lint check failed", exc_info=True)
         return []
     if isinstance(res, dict):
-        res = res.get("warnings", [])
+        # sql_lint.check returns {"diagnostics": [...], "io": [...]}; legacy shape was {"warnings": [...]}
+        res = res.get("diagnostics", res.get("warnings", []))
     return list(res or [])
 
 

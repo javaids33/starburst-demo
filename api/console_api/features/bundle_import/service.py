@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import uuid
 from datetime import datetime
 from typing import Any
@@ -174,6 +175,37 @@ def _provider_list(manifest: dict[str, Any], files: dict[str, bytes]) -> list[tu
     return sorted((o, pid) for pid, o in out.items())
 
 
+def order_ddl(planned: list[PlanItem]) -> list[PlanItem]:
+    """Apply order for ddl items: tables first, then views after the views they read (stable otherwise)."""
+    base = [i for i in planned if i.kind != "view"]
+    views = [i for i in planned if i.kind == "view"]
+    text = {id(v): " ".join(v.payload.get("sql") or []).lower() for v in views}
+
+    def short(v: PlanItem) -> str:
+        return v.name.rsplit(".", 1)[-1].lower()
+
+    def deps(v: PlanItem) -> list[PlanItem]:
+        return [o for o in views if o is not v and re.search(rf"(?<![\w]){re.escape(short(o))}(?![\w])", text[id(v)])]
+
+    out: list[PlanItem] = []
+    done: set[int] = set()
+    visiting: set[int] = set()
+
+    def visit(v: PlanItem) -> None:
+        if id(v) in done or id(v) in visiting:
+            return
+        visiting.add(id(v))
+        for d in deps(v):
+            visit(d)
+        visiting.discard(id(v))
+        done.add(id(v))
+        out.append(v)
+
+    for v in views:
+        visit(v)
+    return [*base, *out]
+
+
 async def build_items(ctx: Any, manifest: dict[str, Any], files: dict[str, bytes]) -> list[dict[str, Any]]:
     """Run every provider's plan() in provider order. Read-only: no DDL is executed."""
     items: list[dict[str, Any]] = []
@@ -192,6 +224,8 @@ async def build_items(ctx: Any, manifest: dict[str, Any], files: dict[str, bytes
             it = PlanItem(f"{pid}/", pid, "provider", pid, "conflict", summary=f"plan failed: {e}")
             items.append(_store_item(len(items), it, seen))
             continue
+        if pid == "ddl":
+            planned = order_ddl(list(planned))
         for it in planned:
             await _refine(ctx, it)
             items.append(_store_item(len(items), it, seen))

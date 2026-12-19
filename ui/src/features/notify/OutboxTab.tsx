@@ -19,13 +19,14 @@ export default function OutboxTab() {
   const channelName = (id: number | null) => channels.data?.items.find((c) => c.id === id)?.name ?? (id == null ? '' : `#${id}`);
 
   const columns: Column[] = [
-    { key: 'created_at', label: 'Created', type: 'time', width: 140 },
+    { key: 'created_at', label: 'Created', type: 'time', width: 190 },
+    { key: 'payload', label: 'Alert', width: 320, render: (v) => String((v as { title?: string } | null)?.title ?? '') },
     { key: 'status', label: 'Status', width: 110, render: (v) => <StatusBadge state={v == null ? null : String(v)} /> },
     { key: 'channel_id', label: 'Channel', width: 160, render: (v) => channelName(v as number | null) },
     { key: 'recipient', label: 'Recipient', width: 200 },
     { key: 'attempts', label: 'Attempts', type: 'number', width: 90 },
     { key: 'last_error', label: 'Last error', width: 280 },
-    { key: 'sent_at', label: 'Sent', type: 'time', width: 140 },
+    { key: 'sent_at', label: 'Sent', type: 'time', width: 190 },
   ];
 
   const filterBar = <FilterBar fields={[STATUS_FIELD]} value={filters} onChange={setFilters} />;

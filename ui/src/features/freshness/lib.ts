@@ -12,6 +12,19 @@ export interface FreshnessItem {
   last_snapshot_id: number | null;
   last_checked_at: string | null;
   dropped: boolean;
+  internal?: boolean;
+}
+
+export interface SlaStatus {
+  fqn: string;
+  state: string;
+  due_at: string | null;
+  owner: string | null;
+}
+
+/** Catalog explorer page of a table. */
+export function tableHref(t: { catalog: string; schema: string; table: string }): string {
+  return ['/catalogs', t.catalog, t.schema, t.table].map((p, i) => (i === 0 ? p : '/' + encodeURIComponent(p))).join('');
 }
 
 export type FreshTone = 'success' | 'warn' | 'danger' | 'muted';

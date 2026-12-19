@@ -89,3 +89,28 @@ async def test_app_detail_404_and_ok():
     async with app_client(FEATS, db=db, run_migrations=False) as c:
         r = await c.get("/api/v1/workload_impact/apps/a")
     assert r.status_code == 200 and r.json()["status"] == "amber" and r.json()["failures_last_hour"] == 2
+
+
+def test_stale_reads_match_versioned_tables_and_narrow_tables():
+    from console_api.features.workload_impact.worker import STALE_CODE, norm_table, stale_reads
+
+    assert norm_table("Iceberg.Acme.exec_kpi__v6") == "iceberg.acme.exec_kpi"
+    rows = [
+        row("a", 1, app="exec.dash", tables=["iceberg.acme.exec_kpi__v6", "iceberg.acme.other"]),
+        row("b", 2, app="fine", tables=["iceberg.acme.other"]),
+    ]
+    out = stale_reads(rows, {"iceberg.acme.exec_kpi"})
+    assert [r["query_id"] for r in out] == ["a"]
+    assert out[0]["tables"] == ["iceberg.acme.exec_kpi__v6"] and out[0]["error_code"] == STALE_CODE
+    ws = group_windows(out, anomaly=True)
+    assert ws[0]["app_name"] == "exec.dash" and ws[0]["error_code"] == STALE_CODE and ws[0]["fingerprints"] == set()
+
+
+def test_group_windows_falls_back_to_sql_tables_for_analysis_failures():
+    r = row(
+        "a", 1, tables=[], code="COLUMN_NOT_FOUND",
+        sql="WITH c AS (SELECT 1 x) SELECT nope FROM accept_s3_impact_1 JOIN iceberg.other.t2 ON true JOIN c ON true",
+        catalog="iceberg", schema_name="accept_s3",
+    )
+    ws = group_windows([r])
+    assert ws[0]["tables"] == {"iceberg.accept_s3.accept_s3_impact_1", "iceberg.other.t2"}

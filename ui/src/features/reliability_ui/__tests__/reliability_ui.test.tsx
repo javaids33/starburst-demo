@@ -126,3 +126,23 @@ describe('reliability_ui components', () => {
     expect(await screen.findByText('a.b.v')).toBeTruthy();
   });
 });
+
+import { filterImpact, incidentTable, matchesScope } from '../lib';
+
+describe('reliability helpers (review fixes)', () => {
+  it('incidentTable falls back to job target', () => {
+    expect(incidentTable({ fqn: 'a.b.c' })).toBe('a.b.c');
+    expect(incidentTable({ fqn: null, title: 'job mv.iceberg.s.m failed' })).toBe('iceberg.s.m');
+    expect(incidentTable({ fqn: null, detail: { outputs: ['x.y.z'] } })).toBe('x.y.z');
+  });
+  it('filterImpact hides console clients and physical versions', () => {
+    const r = filterImpact([{ fqn: 'a.b.t__v2' }, { fqn: 'a.b.t' }], [{ name: 'console-ui/rid:1' }, { name: 'superset' }]);
+    expect(r.downstream.map((d) => d.fqn)).toEqual(['a.b.t']);
+    expect(r.consumers.map((c) => c.name)).toEqual(['superset']);
+  });
+  it('matchesScope is a case-insensitive substring', () => {
+    expect(matchesScope('iceberg.Acme.t', 'acme')).toBe(true);
+    expect(matchesScope(null, 'acme')).toBe(false);
+    expect(matchesScope(null, '')).toBe(true);
+  });
+});

@@ -124,3 +124,22 @@ async def test_create_and_delete_permissions() -> None:
         assert (await c.delete("/api/v1/subscriptions/subs/9")).status_code == 200
     async with app_client(FEATS, ctx=make_ctx(db=db), user="mallory") as c:
         assert (await c.delete("/api/v1/subscriptions/subs/9")).status_code == 403
+
+
+class UpLineage:
+    async def upstream(self, fqn: str, depth: int = 5) -> list[dict[str, Any]]:
+        return [{"fqn": T, "path": [T, V]}] if fqn == V else []
+
+
+async def test_enrich_state_and_last_notified() -> None:
+    db = FakeDb()
+    inc = {"id": 7, "fqn": T, "kind": "write_failed", "severity": "warning", "title": "x", "opened_at": "t"}
+    db.when("FROM incidents_incidents", [inc])
+    db.when("FROM subscriptions_deliveries", [{"sub_id": 1, "incident_id": 7, "sent_at": "2026-01-01"}])
+    ctx = make_ctx(db=db)
+    ctx.registry.register("service", "lineage", UpLineage())
+    out = await service.enrich(ctx, [sub(1, V), sub(2, T), sub(3, "iceberg.s.z")])
+    assert out[0]["state"] == "upstream_failed" and out[0]["incident"]["id"] == 7
+    assert out[0]["last_notified_at"] == "2026-01-01" and out[0]["cause_path"] == [T, V]
+    assert out[1]["state"] == "failed"
+    assert out[2]["state"] == "ok" and out[2]["incident"] is None and out[2]["last_notified_at"] is None

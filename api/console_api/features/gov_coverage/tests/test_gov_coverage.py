@@ -101,7 +101,7 @@ async def test_summary_endpoint_uses_inventory_contacts_and_tags():
         assert {i["schema_fqn"] for i in body["items"]} == {"iceberg.demo", "iceberg.sales", "hive.raw"}
         scoped = await c.get("/api/v1/gov_coverage/summary", params={"catalog": "hive"})
         assert scoped.status_code == 200
-    assert any("catalog = %s" in sql and args[0] == "hive" for sql, args in db.calls("gov_inventory_objects"))
+    assert any("catalog = %s" in sql and args[1] == "hive" for sql, args in db.calls("gov_inventory_objects"))
 
 
 async def test_gaps_endpoint_filters_and_validates():
@@ -139,3 +139,28 @@ async def test_fill_requires_admin_and_reports_absent_features():
         assert bad.status_code == 422
         empty = await c.post("/api/v1/gov_coverage/gaps/fill", json={"fqns": []})
         assert empty.status_code == 422
+
+
+async def test_load_rows_scopes_views_backing_tables_and_sample_catalogs():
+    from console_api.features.gov_coverage import service
+
+    seen: list[tuple] = []
+
+    class Db:
+        async def fetch(self, sql, *args):
+            seen.append((sql, args))
+            return []
+
+    class C:
+        db = Db()
+
+    await service.load_rows(C())
+    sql, args = seen[0]
+    assert "'view'" in sql and "'table'" in sql
+    assert args[0] == r"__v[0-9]+$"
+    assert args[1] is None and "tpch" in args[2] and "tpcds" in args[2]
+    seen.clear()
+    await service.load_rows(C(), "TPCH")
+    assert seen[0][1][1] == "tpch" and seen[0][1][3] == "tpch"
+    import re
+    assert re.search(args[0], "exec_kpi__v5") and not re.search(args[0], "exec_kpi")

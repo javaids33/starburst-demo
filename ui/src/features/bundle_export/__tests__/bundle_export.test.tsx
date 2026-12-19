@@ -85,4 +85,14 @@ describe('bundle_export', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Export bundle' }));
     expect(await screen.findByText(/provider ddl failed: boom/)).toBeInTheDocument();
   });
+
+  it('subtitle does not claim signing when the API has no key', async () => {
+    mockFetch({
+      '/api/v1/bundle_export/providers': { items: [{ id: 'ddl', order: 30 }], total: 1, signing: false },
+      '/api/v1/bundle_export/catalogs': { items: [], total: 0 },
+      '/api/v1/bundle_export/exports': { items: [], total: 0 },
+    });
+    renderPage();
+    expect(await screen.findByText(/unsigned until CONSOLE_BUNDLE_KEY/)).toBeInTheDocument();
+  });
 });

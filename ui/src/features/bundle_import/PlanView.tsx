@@ -8,6 +8,7 @@ export function PlanView({ planId }: { planId: string }) {
   const plan = usePlan(planId);
   const apply = useApply(planId);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [hideNoop, setHideNoop] = useState(true);
   const [onConflict, setOnConflict] = useState<OnConflict>('skip');
   const items = plan.data?.items ?? [];
 
@@ -28,6 +29,7 @@ export function PlanView({ planId }: { planId: string }) {
       else next.add(id);
       return next;
     });
+  const shown = hideNoop ? items.filter((i) => i.action !== 'noop') : items;
   const chosen = items.filter((i) => selected.has(i.id) && isSelectable(i)).map((i) => i.id);
 
   return (
@@ -44,6 +46,13 @@ export function PlanView({ planId }: { planId: string }) {
 
       {missing.length > 0 && <SecretsForm planId={planId} refs={missing} />}
 
+      {items.length > 0 && (
+        <label className="bi-field-inline">
+          <input type="checkbox" checked={hideNoop} onChange={(e) => setHideNoop(e.target.checked)} />
+          Hide unchanged (noop) rows
+        </label>
+      )}
+
       {items.length === 0 ? (
         <EmptyState title="Empty plan" description="The bundle contains no items." />
       ) : (
@@ -59,7 +68,7 @@ export function PlanView({ planId }: { planId: string }) {
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => (
+              {shown.map((item) => (
                 <PlanRow key={item.id} item={item} checked={selected.has(item.id)} onToggle={() => toggle(item.id)} />
               ))}
             </tbody>
@@ -96,7 +105,7 @@ export function PlanView({ planId }: { planId: string }) {
 }
 
 function PlanRow({ item, checked, onToggle }: { item: PlanItem; checked: boolean; onToggle: () => void }) {
-  const label = item.fqn ?? item.id;
+  const label = item.fqn || item.id;
   return (
     <tr data-action={item.action}>
       <td>
@@ -109,7 +118,10 @@ function PlanRow({ item, checked, onToggle }: { item: PlanItem; checked: boolean
         />
       </td>
       <td className="bi-mono">{item.provider}</td>
-      <td className="bi-mono">{label}</td>
+      <td className="bi-mono">
+        {label}
+        {item.kind && <span className="bi-hint"> {item.kind}</span>}
+      </td>
       <td>
         <span className="bi-chip" data-tone={actionTone(item.action)}>
           {item.action}

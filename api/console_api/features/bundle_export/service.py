@@ -22,16 +22,32 @@ class NotFound(Exception):
     pass
 
 
+_RESERVED = {"objects", "include_schemas"}
+_SCHEMA_PROVIDERS = {"schemas", "ddl", "comments"}
+
+
+def _selection_for(provider_id: str, sel: dict[str, Any]) -> dict[str, Any]:
+    """Catalogs normally expand to all their schemas; with include_schemas=False they only pick definitions."""
+    if provider_id in _SCHEMA_PROVIDERS and sel.get("include_schemas") is False:
+        return {**sel, "catalogs": []}
+    return sel
+
+
 def _clean_selection(raw: dict[str, Any]) -> dict[str, Any]:
     sel: dict[str, Any] = {
         "catalogs": sorted({validate_ident(str(c)).lower() for c in raw.get("catalogs") or []}),
         "providers": sorted({str(p) for p in raw.get("providers") or []}),
         "schemas": sorted({".".join(tu.check_schema_ref(str(s))) for s in raw.get("schemas") or []}),
     }
-    # extra keys (e.g. {"managed_mv": [...]}) are passed through for providers that understand them
-    for k, v in raw.items():
+    # per-provider filters (e.g. {"managed_mv": [...]}) are passed through for providers that understand them
+    for k, v in (raw.get("objects") or {}).items():
         if k not in sel:
+            sel[k] = [str(x) for x in v]
+    for k, v in raw.items():
+        if k not in sel and k not in _RESERVED:
             sel[k] = v
+    if raw.get("include_schemas") is False:
+        sel["include_schemas"] = False
     return sel
 
 
@@ -67,7 +83,7 @@ async def create_export(ctx: Any, selection: dict[str, Any], actor: str) -> dict
     files: dict[str, bytes] = {}
     for p in chosen:
         try:
-            produced = await p.export(ctx, sel)
+            produced = await p.export(ctx, _selection_for(p.id, sel))
         except Exception as e:  # noqa: BLE001
             ctx.log.exception("bundle_export: provider %s failed", p.id)
             raise ExportError(f"provider {p.id} failed: {e}") from e

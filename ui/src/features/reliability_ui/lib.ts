@@ -131,3 +131,24 @@ export function breakdown(h: { freshness_score: number; quality_score: number; r
 }
 
 export type CheckRow = Check & Record<string, unknown>;
+
+/** Table column for an incident: its fqn, else the job/MV it concerns (from detail or title). */
+export function incidentTable(i: { fqn: string | null; title?: string | null; detail?: Record<string, unknown> | null }): string {
+  if (i.fqn) return i.fqn;
+  const outs = i.detail?.outputs;
+  if (Array.isArray(outs) && typeof outs[0] === 'string') return outs[0];
+  const m = /^job\s+(?:mv\.)?(\S+)/.exec(i.title ?? '');
+  return m ? m[1] : (i.title ?? '');
+}
+
+/** Console's own query clients (console-<feature>/...) are not business consumers. */
+export const isInternalConsumer = (name: string) => name.startsWith('console-') || name === 'console';
+/** Physical versioned tables behind a managed MV (name__v2, ...). */
+export const isPhysicalVersion = (fqn: string) => /__v\d+$/.test(fqn);
+
+export function filterImpact<D extends { fqn: string }, C extends { name: string }>(downstream: D[], consumers: C[]) {
+  return { downstream: downstream.filter((d) => !isPhysicalVersion(d.fqn)), consumers: consumers.filter((c) => !isInternalConsumer(c.name)) };
+}
+
+/** Case-insensitive substring scope over fqn (empty filter keeps everything). */
+export const matchesScope = (fqn: string | null | undefined, q: string) => !q || (fqn ?? '').toLowerCase().includes(q.toLowerCase());

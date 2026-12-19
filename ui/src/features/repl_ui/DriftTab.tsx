@@ -43,8 +43,8 @@ export default function DriftTab({ jobs, jobId, onJob }: { jobs: ReplJob[]; jobI
           <button type="button" className="sk-btn sk-btn-primary" onClick={() => save.mutate(draft)}>Save policy</button>
         </div>
       )}
-      {events.isLoading ? <Spinner label="Loading drift events" /> : events.error ? <ErrorState error={events.error} /> : (events.data ?? []).length === 0 ? (
-        <EmptyState title="No schema drift detected" />
+      {jobId == null ? <EmptyState title="Select a job" description="Pick a job to see its schema drift events." /> : events.isLoading ? <Spinner label="Loading drift events" /> : events.error ? <ErrorState error={events.error} /> : (events.data ?? []).length === 0 ? (
+        <EmptyState title="No drift events recorded" description={jobs.find((j) => j.id === jobId)?.last_status === 'failed' ? 'The last run failed, so the schema may not have been compared. Use Check now once the job runs.' : undefined} />
       ) : (
         <DataTable columns={cols} rows={events.data ?? []} height={360} csvName="repl-drift" />
       )}

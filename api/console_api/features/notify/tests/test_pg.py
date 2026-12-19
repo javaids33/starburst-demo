@@ -216,7 +216,9 @@ async def test_incident_opened_and_resolved_send_with_dedup(env):
         rows = (await svc.list_outbox(limit=100))["items"]
         opened = [r for r in rows if r["dedup_key"] == "incident:7"]
         assert {r["status"] for r in opened} == {"pending", "suppressed"}
-        assert any(r["dedup_key"] == "incident:7:resolved" for r in rows)
+        resolved = [r for r in rows if r["dedup_key"] == "incident:7:resolved"]
+        assert resolved and all(r["payload"]["severity"] == "info" for r in resolved)
+        assert opened[0]["payload"]["link"] == "/observability/incidents?id=7"
     finally:
         await ctx.bus.stop()
 
@@ -252,6 +254,8 @@ async def test_api_admin_guard_masking_and_inbox(pg_db):
         assert (await c.get("/api/v1/notify/inbox/count")).json() == {"unread": 1}
         items = (await c.get("/api/v1/notify/inbox?unread=true")).json()
         assert items["total"] == 1 and items["items"][0]["title"] == "hi"
+        await NotifyService(ctx).add_inbox("eve", "Resolved: x", "ok", None, "info", None)
+        assert (await c.get("/api/v1/notify/inbox/count")).json() == {"unread": 1}  # recovery stored as read
         assert (await c.post(f"/api/v1/notify/inbox/{items['items'][0]['id']}/read")).status_code == 200
         assert (await c.get("/api/v1/notify/inbox/count")).json() == {"unread": 0}
         assert (await c.get("/api/v1/notify/outbox?status=pending")).status_code == 200

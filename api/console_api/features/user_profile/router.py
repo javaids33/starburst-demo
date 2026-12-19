@@ -77,19 +77,24 @@ async def _has_view(ctx: Ctx, name: str) -> bool:
 async def list_users(
     since: str | None = None,
     q: str | None = None,
+    workload: str | None = None,
     ctx: Ctx = Depends(get_ctx),
     caller: str = Depends(current_user),
 ) -> dict[str, Any]:
     start = _since(since)
     only = None if is_admin(caller, ctx.settings) else str(caller)
+    has_wl = await _has_view(ctx, "workload_classifier_v")
 
     async def run() -> list[dict[str, Any]]:
+        wl_col = "mode() WITHIN GROUP (ORDER BY w.workload_type)" if has_wl else "NULL::text"
+        wl_col += " AS workload_type, "
+        wl_join = "LEFT JOIN workload_classifier_v w ON w.query_id = e.query_id " if has_wl else ""
         rows = await ctx.db.fetch(
             "SELECT user_name AS \"user\", count(*)::bigint AS queries, coalesce(sum(cpu_s), 0) AS cpu_s, "
             "coalesce(sum(wall_s), 0) AS wall_s, coalesce(sum(physical_input_bytes), 0)::bigint AS scan_bytes, "
             "avg((state = 'FAILED')::int) AS failure_rate, max(end_time) AS last_seen, "
-            "mode() WITHIN GROUP (ORDER BY source) AS top_source "
-            f"FROM query_events_completed WHERE {BASE} AND user_name IS NOT NULL "
+            f"{wl_col}mode() WITHIN GROUP (ORDER BY source) AS top_source "
+            f"FROM query_events_completed e {wl_join}WHERE {BASE} AND user_name IS NOT NULL "
             "AND (%s::text IS NULL OR user_name = %s) "
             "AND (%s::text IS NULL OR user_name ILIKE '%%' || %s || '%%') "
             "GROUP BY user_name ORDER BY queries DESC, user_name",
@@ -105,11 +110,14 @@ async def list_users(
                 "failure_rate": _f(r["failure_rate"]),
                 "last_seen": _iso(r["last_seen"]),
                 "top_source": r["top_source"],
+                "workload_type": r["workload_type"],
             }
             for r in rows
         ]
 
-    items = await cached(("users", start.date(), q, only), run)
+    items = await cached(("users", start.date(), q, only, has_wl), run)
+    if workload:
+        items = [i for i in items if (i["workload_type"] or "unclassified") == workload]
     return {"items": items, "total": len(items)}
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any
 
 from console_api.core.sqlsafe import split_fqn
@@ -14,6 +15,14 @@ SENSITIVITIES = ("pii", "restricted", "internal", "public")
 LEVELS = {1: "catalog", 2: "schema", 3: "table", 4: "column"}
 RESEND_DAYS = 30
 CONTACT_PREFIX = "contact."
+
+
+def _consensus(values: list[str], majority: float = 0.5, minimum: int = 1) -> str | None:
+    """Most common value when it has at least `minimum` votes and more than `majority` of them."""
+    if len(values) < minimum:
+        return None
+    top, n = Counter(values).most_common(1)[0]
+    return top if n > len(values) * majority else None
 
 
 class InvalidFqn(ValueError):
@@ -287,15 +296,84 @@ class GovTagsService:
             rationale,
         )
 
-    async def list_suggestions(self, status: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
+    async def list_suggestions(
+        self,
+        status: str | None = None,
+        limit: int = 500,
+        schema: str | None = None,
+        field: str | None = None,
+        source: str | None = None,
+        min_confidence: float | None = None,
+    ) -> list[dict[str, Any]]:
+        """Suggestions, newest first. `schema` is a catalog.schema (or catalog) prefix; `min_confidence` is 0-1."""
+        prefix = canonical_fqn(schema) + ".%" if schema else None
         return await self.db.fetch(
             "SELECT id, fqn, field, value, source, confidence, rationale, status, created_at, decided_by, decided_at "
             "FROM gov_tags_suggestions WHERE (%s::text IS NULL OR status = %s) "
+            "AND (%s::text IS NULL OR fqn LIKE %s) AND (%s::text IS NULL OR field = %s) "
+            "AND (%s::text IS NULL OR source = %s) AND (%s::float8 IS NULL OR confidence >= %s) "
             "ORDER BY created_at DESC, id DESC LIMIT %s",
             status,
             status,
+            prefix,
+            prefix,
+            field,
+            field,
+            source,
+            source,
+            min_confidence,
+            min_confidence,
             limit,
         )
+
+    async def bulk_decide(self, ids: list[int], verb: str, actor: str) -> dict[str, Any]:
+        fn = self.accept_suggestion if verb == "accept" else self.reject_suggestion
+        done: list[int] = []
+        missing: list[int] = []
+        for sid in ids:
+            res = await fn(sid, actor)
+            (missing if res is None else done).append(sid)
+        return {"verb": verb, "done": done, "missing": missing}
+
+    async def derive_contact_suggestions(self, schema: str, limit: int = 200) -> dict[str, Any]:
+        """Heuristics for team / oncall / support_channel on tables in `schema` that have no value for the field.
+
+        1. Same owner: the owner's other tables in the schema agree on a value (strongest signal).
+        2. Schema siblings: a clear majority of the schema's tables share a value.
+        Queued as source='inferred' through add_suggestion (so pending/recently rejected values are skipped).
+        """
+        schema = canonical_fqn(schema)
+        if len(schema.split(".")) != 2:
+            raise ValueError("schema must be catalog.schema")
+        rows = await self.db.fetch(
+            "SELECT fqn, owner, team, oncall, support_channel FROM gov_tags_contacts WHERE fqn LIKE %s",
+            schema + ".%",
+        )
+        tables = [r for r in rows if len(split_fqn(r["fqn"])) == 3]
+        created = 0
+        for f in ("team", "oncall", "support_channel"):
+            for r in tables:
+                if r.get(f):
+                    continue
+                cand = (
+                    _consensus([t[f] for t in tables if t[f] and t["owner"] and t["owner"] == r.get("owner")])
+                    if r.get("owner")
+                    else None
+                )
+                why = f"Owner {r.get('owner')}'s other tables in {schema} use this {f}"
+                conf = 0.8
+                if cand is None:
+                    cand = _consensus([t[f] for t in tables if t[f]], majority=0.6, minimum=2)
+                    why = f"Most tables in {schema} use this {f}"
+                    conf = 0.6
+                if cand is None or created >= limit:
+                    continue
+                sid = await self.add_suggestion(
+                    r["fqn"], CONTACT_PREFIX + f, cand, "inferred", confidence=conf, rationale=why
+                )
+                if sid is not None:
+                    created += 1
+        return {"schema": schema, "created": created}
 
     async def accept_suggestion(self, sid: int, actor: str) -> dict[str, Any] | None:
         s = await self.db.fetchrow("SELECT * FROM gov_tags_suggestions WHERE id = %s", sid)

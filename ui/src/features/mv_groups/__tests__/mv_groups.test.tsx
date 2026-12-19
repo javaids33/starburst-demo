@@ -21,8 +21,9 @@ const status = {
   nodes: [
     node('iceberg.marts.final', 'held', { is_target: true, parents: ['iceberg.marts.s1', 'iceberg.marts.s2'] }),
     node('iceberg.marts.s1', 'ok'),
-    node('iceberg.marts.s2', 'failed'),
+    node('iceberg.marts.s2', 'failed', { stale: true, last_refreshed_at: null, last_refresh_state: 'failed' }),
   ],
+  dag_id: 'd',
   hold_reason: 'held: upstream iceberg.marts.s2 failed at 2026-01-01T00:00:00+00:00: boom',
 };
 const plan = {
@@ -80,5 +81,8 @@ describe('mv_groups', () => {
     cell.click();
     await waitFor(() => expect(screen.getByText('skipped: fresh')).toBeInTheDocument());
     expect(screen.getByText('Refresh stale')).toBeInTheDocument();
+    expect(await screen.findByText(/stale . never refreshed/)).toBeInTheDocument();
+    expect(screen.getByText('last refresh failed')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /view run/ })).toHaveAttribute('href', '/workflows/dags/d/runs/r');
   });
 });

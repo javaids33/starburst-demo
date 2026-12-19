@@ -27,12 +27,17 @@ export type StatusNode = {
   parents: string[];
   is_target: boolean;
   hold_reason: string | null;
+  stale?: boolean | null;
+  last_refreshed_at?: string | null;
+  last_refresh_state?: string | null;
+  last_refresh_error?: string | null;
 };
 export type Status = {
   group: Group;
   run: { run_id: string; state: string; started_at: string; finished_at: string | null } | null;
   nodes: StatusNode[];
   hold_reason: string | null;
+  dag_id?: string | null;
 };
 
 export const KEY = ['mv_groups'] as const;

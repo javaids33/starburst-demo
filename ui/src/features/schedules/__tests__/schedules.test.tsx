@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 import mod from '../index';
 import { emptyForm, toBody, validateForm } from '../types';
 import { ScheduleFormModal } from '../ScheduleFormModal';
-import Page from '../Page';
+import Page, { formatNextRun } from '../Page';
 
 describe('schedules feature', () => {
   it('exports a Workflows module', () => {
@@ -29,6 +29,11 @@ describe('schedules feature', () => {
     );
     expect(screen.getByRole('option', { name: 'DAG' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
+  });
+
+  it('formats the next run in the schedule timezone', () => {
+    expect(formatNextRun('2026-12-20T06:00:00Z', 'UTC')).toMatch(/20 Dec 2026.*06:00.*UTC/);
+    expect(formatNextRun('2026-12-20T06:00:00Z', 'Bogus/Zone')).toBe('2026-12-20T06:00:00.000Z');
   });
 
   it('lists schedules', async () => {

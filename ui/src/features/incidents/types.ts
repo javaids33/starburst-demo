@@ -17,6 +17,7 @@ export interface Incident extends Record<string, unknown> {
   acked_by: string | null;
   resolved_at: string | null;
   resolution: string | null;
+  related?: { id: number; kind: string; title: string; fqn: string | null }[];
   impact?: { fqn: string; kind?: string; distance?: number }[];
 }
 

@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getTableTabs } from '../../../shell/extensions';
 import mod from '../index';
-import { analyzeBroken, catalogHref, editorHref, freshTone, type LGraph, type LNode } from '../lib';
+import { analyzeBroken, catalogHref, neighbours, editorHref, freshTone, type LGraph, type LNode } from '../lib';
 import Page from '../Page';
 
 class RO {
@@ -53,6 +53,11 @@ const renderPage = (url: string) =>
   );
 
 describe('lineage_ui lib', () => {
+  it('neighbours lists direct upstream and downstream', () => {
+    const n = neighbours(MARTS, graph.nodes, graph.edges);
+    expect(n.builtFrom.map((x) => x.id)).toEqual([STG]);
+    expect(n.usedBy.map((x) => x.id)).toEqual([KPI]);
+  });
   it('freshness tones', () => {
     expect(freshTone(iso(1))).toBe('success');
     expect(freshTone(iso(30))).toBe('warn');
@@ -95,6 +100,16 @@ describe('lineage_ui page', () => {
     expect(side).toHaveTextContent('bob');
     expect(side).toHaveTextContent('Open in catalog');
     expect(screen.getByTestId(`lin-node-${MARTS}`)).toHaveAttribute('data-selected', 'true');
+  });
+
+  it('side panel shows built from, used by, serving version and definition link', async () => {
+    mockApi({ ...graph, nodes: graph.nodes.map((n) => (n.id === MARTS ? { ...n, kind: 'mv', serving_version: 5 } : n)) });
+    renderPage(`/?root=${MARTS}`);
+    const side = await screen.findByTestId('lineage-side');
+    expect(screen.getByTestId('lin-built-from')).toHaveTextContent('stg');
+    expect(screen.getByTestId('lin-used-by')).toHaveTextContent('kpi');
+    expect(side).toHaveTextContent('v5');
+    expect(side).toHaveTextContent('View definition');
   });
 
   it('clicking a node opens its panel with owner and incidents', async () => {

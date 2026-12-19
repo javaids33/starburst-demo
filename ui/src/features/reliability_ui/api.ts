@@ -44,6 +44,8 @@ export interface Check {
   owner: string | null;
   enabled: boolean;
   cron?: string | null;
+  last_status?: string | null;
+  last_run_at?: string | null;
 }
 export interface CheckRun {
   id: number;
@@ -85,6 +87,7 @@ export interface Incident {
   severity: string;
   status: string;
   title?: string | null;
+  detail?: Record<string, unknown> | null;
   last_seen_at: string;
 }
 export interface ProductSummary {
@@ -106,7 +109,7 @@ export interface ProductHealth {
 export interface Impact {
   root: string;
   downstream: { fqn: string; kind: string; distance: number; owner: string | null; team: string | null; queries_7d: number; last_read: string | null }[];
-  consumers: { name: string; kind: string; owner: string | null; last_seen: string | null; matched_by: string | null; discovered?: boolean }[];
+  consumers: { name: string; kind: string; owner: string | null; url?: string | null; last_seen: string | null; matched_by: string[] | string | null; discovered?: boolean }[];
   owners: string[];
 }
 

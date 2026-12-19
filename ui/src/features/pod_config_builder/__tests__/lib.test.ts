@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { effectiveAlias, generateBody, isChecked, newDraft, parseFqn, toggleColumn, TENANT_RE } from '../lib';
+import { DEFAULT_POD, effectiveAlias, generateBody, isChecked, newDraft, parseFqn, toggleColumn, TENANT_RE } from '../lib';
 import mod from '../index';
 
 describe('pod_config_builder lib', () => {
@@ -23,7 +23,7 @@ describe('pod_config_builder lib', () => {
 
   it('builds a minimal request body for the default table', () => {
     const r = generateBody('team-alpha', [newDraft('iceberg.demo.t')], 3, 'yaml');
-    expect(r).toEqual({ body: { tenant: 'team-alpha', tables: [{ schema: 'demo', table: 't' }], refresh_seconds: 3, format: 'yaml' } });
+    expect(r).toEqual({ body: { tenant: 'team-alpha', tables: [{ schema: 'demo', table: 't' }], refresh_seconds: 3, format: 'yaml', target: 'starkey', mode: 'read-only', environment: 'dev' } });
   });
 
   it('includes alias, columns and filter only when set', () => {
@@ -35,8 +35,28 @@ describe('pod_config_builder lib', () => {
         tables: [{ schema: 'demo', table: 't', alias: 'trips', columns: ['id'], filter: "city <> 'CHI'" }],
         refresh_seconds: 5,
         format: 'compose',
+        target: 'starkey',
+        mode: 'read-only',
+        environment: 'dev',
       },
     });
+  });
+
+  it('builds read-write STARKEY options and validates required fields', () => {
+    const pod = { ...DEFAULT_POD, mode: 'read-write' as const, ownedNamespaces: 'ns_a, ns_b', s3Buckets: 'lake', compaction: false };
+    const r = generateBody('team-alpha', [newDraft('iceberg.demo.t')], 3, 'helm', pod);
+    expect(r).toMatchObject({
+      body: {
+        mode: 'read-write',
+        owned_namespaces: ['ns_a', 'ns_b'],
+        s3_buckets: ['lake'],
+        iceberg: { compaction: false, snapshot_expiry: true },
+      },
+    });
+    const t = [newDraft('iceberg.demo.t')];
+    expect('error' in generateBody('team-alpha', t, 3, 'yaml', { ...pod, ownedNamespaces: '' })).toBe(true);
+    expect('error' in generateBody('team-alpha', t, 3, 'yaml', { ...pod, s3Buckets: '' })).toBe(true);
+    expect('error' in generateBody('team-alpha', t, 3, 'yaml', { ...pod, environment: 'prod' })).toBe(true);
   });
 
   it('reports the first problem instead of building a body', () => {

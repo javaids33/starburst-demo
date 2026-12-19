@@ -156,6 +156,8 @@ async def test_summary_aggregates_current_snapshot():
         r = await client.get(f"{PATH}/iceberg/demo/t/summary")
     assert r.status_code == 200
     assert r.json() == {
+        "iceberg": True,
+        "backing_table": None,
         "snapshot_count": 3,
         "last_commit_at": "2026-01-03 UTC",
         "last_data_commit_at": "2026-01-02 UTC",
@@ -256,3 +258,90 @@ async def test_snapshot_ids_above_js_safe_range_are_strings():
     small = _fake((r"\$snapshots", [("snapshot_id", "bigint")], [[42]]))
     async with app_client(["iceberg_metadata"], trino=small) as client:
         assert (await client.get(f"{PATH}/iceberg/demo/t/snapshots")).json()["rows"] == [[42]]
+
+
+def _mv_fake(definition: str = 'SELECT * FROM "iceberg"."acme"."exec_kpi__v5"') -> FakeTrino:
+    fake = _fake()
+    fake.when(r'"exec_kpi\$', error=TrinoError("Table does not exist", "TABLE_NOT_FOUND", "USER_ERROR"))
+    fake.when(r'"exec_kpi__v5\$snapshots"', [("snapshot_id", "bigint")], [[4004262296313936964]])
+    fake.when(r"information_schema\.tables", ["table_type"], [["VIEW"]])
+    fake.when(r"information_schema\.views", ["view_definition"], [[definition]])
+    return fake
+
+
+async def test_mv_view_resolves_to_live_backing_table():
+    fake = _mv_fake()
+    async with app_client(["iceberg_metadata"], trino=fake) as client:
+        r = await client.get(f"{PATH}/iceberg/acme/exec_kpi/snapshots")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["backing_table"] == "exec_kpi__v5"
+    assert body["rows"] == [["4004262296313936964"]]
+
+
+async def test_plain_view_summary_is_not_an_error():
+    fake = _mv_fake("SELECT a FROM iceberg.acme.other")
+    async with app_client(["iceberg_metadata"], trino=fake) as client:
+        r = await client.get(f"{PATH}/iceberg/acme/exec_kpi/summary")
+        r2 = await client.get(f"{PATH}/iceberg/acme/exec_kpi/files")
+    assert r.status_code == 200
+    assert r.json()["iceberg"] is False
+    assert r2.status_code == 404 and "Not an Iceberg table" in r2.json()["detail"]
+
+
+def test_diff_schemas_detects_rename_add_drop_and_type_change():
+    from console_api.features.iceberg_metadata.router import build_schema_events, diff_schemas
+
+    v1 = {1: ("acctbal", "double"), 2: ("name", "string"), 3: ("old", "int")}
+    v2 = {1: ("account_balance", "decimal(12, 2)"), 2: ("name", "string"), 4: ("new", "int")}
+    kinds = {(c["change"], c["column"]) for c in diff_schemas(v1, v2)}
+    assert kinds == {
+        ("renamed", "account_balance"),
+        ("type_changed", "account_balance"),
+        ("added", "new"),
+        ("dropped", "old"),
+    }
+    events = build_schema_events(
+        [
+            {"at": "t1", "file": "f1", "schema_id": 0, "fields": v1},
+            {"at": "t2", "file": "f2", "schema_id": 0, "fields": v1},
+            {"at": "t3", "file": "f3", "schema_id": 0, "fields": v2},
+        ]
+    )
+    assert [e["at"] for e in events] == ["t1", "t3"]
+    assert events[0]["changes"] == []
+
+
+async def test_schema_history_reads_metadata_files(monkeypatch):
+    import importlib
+
+    r = importlib.import_module("console_api.features.iceberg_metadata.router")
+
+    metas = {
+        "s3://w/a.json": {
+            "current-schema-id": 0,
+            "schemas": [{"schema-id": 0, "fields": [{"id": 1, "name": "acctbal", "type": "double"}]}],
+        },
+        "s3://w/b.json": {
+            "current-schema-id": 0,
+            "schemas": [{"schema-id": 0, "fields": [{"id": 1, "name": "account_balance", "type": "double"}]}],
+        },
+    }
+    monkeypatch.setattr(r, "_s3_client", lambda ctx: None)
+    monkeypatch.setattr(r, "_read_metadata_json", lambda client, uri: metas[uri])
+    fake = _fake(
+        (
+            r"metadata_log_entries",
+            [("timestamp", "varchar"), ("file", "varchar"), ("latest_schema_id", "integer")],
+            [["2026-01-02", "s3://w/b.json", 0], ["2026-01-01", "s3://w/a.json", 0]],
+        )
+    )
+    async with app_client(["iceberg_metadata"], trino=fake) as client:
+        resp = await client.get(f"{PATH}/iceberg/demo/t/schema_history")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["last_schema_change_at"] == "2026-01-02"
+    assert body["events"][0]["changes"] == [
+        {"change": "renamed", "column": "account_balance", "from": "acctbal", "to": "account_balance"}
+    ]
+    assert body["current_schema_id"] == 0

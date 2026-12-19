@@ -118,7 +118,21 @@ describe('nl2sql_ui Page', () => {
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText('Question'), 'anything');
     await user.click(screen.getByRole('button', { name: 'Ask' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('LLM gateway is not available');
+    expect((await screen.findAllByRole('alert'))[0]).toHaveTextContent('LLM gateway is not available');
+    expect(screen.getAllByText('anything').length).toBeGreaterThan(0);
+  });
+
+  it('warns on load and disables Ask when no provider is configured', async () => {
+    mockFetch({
+      '/api/v1/features': FEATURES,
+      '/api/v1/nl2sql_assistant/history': HISTORY,
+      '/api/v1/llm_gateway/status': { provider: 'none', configured: false, message: 'No LLM provider configured. Set CONSOLE_LLM_PROVIDER' },
+    });
+    renderPage();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Question'), 'anything');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No LLM provider configured');
+    expect(screen.getByRole('button', { name: 'Ask' })).toBeDisabled();
   });
 
   it('sends thumbs-up feedback for the answer', async () => {

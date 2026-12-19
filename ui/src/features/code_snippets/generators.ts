@@ -80,11 +80,37 @@ const baseUrl = (c: ConnInfo) => `${isHttps(c) ? 'https' : 'http'}://${c.host}:$
 const catalogOf = (c: ConnInfo) => c.catalog || 'iceberg';
 const schemaOf = (c: ConnInfo) => c.schema || 'default';
 
+export interface TableRef {
+  catalog?: string;
+  schema?: string;
+  table: string;
+}
+
+/** First table after FROM, split into catalog / schema / table (only the parts the SQL spells out). */
+export function firstFromRef(sql: string): TableRef | null {
+  const m = /\bfrom\s+((?:"[^"]+"|[\w$]+)(?:\s*\.\s*(?:"[^"]+"|[\w$]+))*)/i.exec(normalizeSql(sql));
+  if (!m) return null;
+  const parts = m[1].split('.').map((p) => p.trim().replace(/^"|"$/g, ''));
+  const table = parts[parts.length - 1];
+  if (!table) return null;
+  if (parts.length >= 3) return { catalog: parts[parts.length - 3], schema: parts[parts.length - 2], table };
+  if (parts.length === 2) return { schema: parts[0], table };
+  return { table };
+}
+
+/** Connection with catalog/schema taken from the table the query reads, when the SQL names them. */
+export function withQueryContext(sql: string, c: ConnInfo): ConnInfo {
+  const ref = firstFromRef(sql);
+  if (!ref) return c;
+  return { ...c, catalog: ref.catalog || c.catalog, schema: ref.schema || c.schema };
+}
+
 function pyLines(lines: (string | false)[]): string {
   return lines.filter((l): l is string => l !== false).join('\n');
 }
 
-export function genPythonTrino(sql: string, c: ConnInfo): GeneratedSnippet {
+export function genPythonTrino(sql: string, conn: ConnInfo): GeneratedSnippet {
+  const c = withQueryContext(sql, conn);
   const https = isHttps(c);
   const code = pyLines([
     '# pip install trino',
@@ -116,7 +142,8 @@ export function genPythonTrino(sql: string, c: ConnInfo): GeneratedSnippet {
   return { filename: 'trino_query.py', code };
 }
 
-export function genPandasSqlalchemy(sql: string, c: ConnInfo): GeneratedSnippet {
+export function genPandasSqlalchemy(sql: string, conn: ConnInfo): GeneratedSnippet {
+  const c = withQueryContext(sql, conn);
   const https = isHttps(c);
   const path = `${c.host}:${c.port}/${catalogOf(c)}/${schemaOf(c)}`;
   const urlLine = https
@@ -140,7 +167,8 @@ export function genPandasSqlalchemy(sql: string, c: ConnInfo): GeneratedSnippet 
   return { filename: 'trino_pandas.py', code };
 }
 
-export function genJdbcJava(sql: string, c: ConnInfo): GeneratedSnippet {
+export function genJdbcJava(sql: string, conn: ConnInfo): GeneratedSnippet {
+  const c = withQueryContext(sql, conn);
   const https = isHttps(c);
   const jdbcUrl = `jdbc:trino://${c.host}:${c.port}/${catalogOf(c)}/${schemaOf(c)}${https ? '?SSL=true' : ''}`;
   const body = indentBlock(escapeTripleQuoted(sql), ' '.repeat(12));
@@ -182,7 +210,8 @@ export function genJdbcJava(sql: string, c: ConnInfo): GeneratedSnippet {
   return { filename: 'ConsoleQuery.java', code };
 }
 
-export function genDbt(sql: string, c: ConnInfo): GeneratedSnippet {
+export function genDbt(sql: string, conn: ConnInfo): GeneratedSnippet {
+  const c = withQueryContext(sql, conn);
   const https = isHttps(c);
   const profile = [
     '# profiles.yml (dbt-trino). The profile name must match "profile:" in dbt_project.yml.',
@@ -204,11 +233,38 @@ export function genDbt(sql: string, c: ConnInfo): GeneratedSnippet {
   ]
     .filter((l): l is string => l !== false)
     .join('\n');
-  const model = ["{{ config(materialized='table') }}", '', normalizeSql(sql), ''].join('\n');
-  return { filename: 'profiles.yml', code: profile, companions: [{ filename: 'models/my_model.sql', code: model }] };
+  const ref = firstFromRef(sql);
+  const sourceName = ref?.schema || schemaOf(c);
+  const table = ref?.table;
+  // Replace the first FROM target with a source() call so dbt tracks lineage.
+  const body = table
+    ? normalizeSql(sql).replace(
+        /(\bfrom\s+)(?:"[^"]+"|[\w$]+)(?:\s*\.\s*(?:"[^"]+"|[\w$]+))*/i,
+        (_m, f: string) => `${f}{{ source('${sourceName}', '${table}') }}`,
+      )
+    : normalizeSql(sql);
+  const model = ["{{ config(materialized='table') }}", '', body, ''].join('\n');
+  const companions: SnippetFile[] = [{ filename: 'models/my_model.sql', code: model }];
+  if (table) {
+    companions.push({
+      filename: 'models/sources.yml',
+      code: [
+        'version: 2',
+        'sources:',
+        `  - name: ${sourceName}`,
+        `    database: ${catalogOf(c)}`,
+        `    schema: ${schemaOf(c)}`,
+        '    tables:',
+        `      - name: ${table}`,
+        '',
+      ].join('\n'),
+    });
+  }
+  return { filename: 'profiles.yml', code: profile, companions };
 }
 
-export function genCurlRest(sql: string, c: ConnInfo): GeneratedSnippet {
+export function genCurlRest(sql: string, conn: ConnInfo): GeneratedSnippet {
+  const c = withQueryContext(sql, conn);
   const url = baseUrl(c);
   const https = isHttps(c);
   const code = [
@@ -243,7 +299,8 @@ export function genCurlRest(sql: string, c: ConnInfo): GeneratedSnippet {
   return { filename: 'trino_query.sh', code };
 }
 
-export function genConsoleApiCurl(sql: string, c: ConnInfo): GeneratedSnippet {
+export function genConsoleApiCurl(sql: string, conn: ConnInfo): GeneratedSnippet {
+  const c = withQueryContext(sql, conn);
   const api = (c.apiBase ?? DEFAULT_API_BASE).replace(/\/+$/, '');
   const payload = JSON.stringify(
     { sql: normalizeSql(sql), catalog: catalogOf(c), schema: schemaOf(c), source: 'console-snippet' },
@@ -265,32 +322,42 @@ export function genConsoleApiCurl(sql: string, c: ConnInfo): GeneratedSnippet {
 
 /** First table referenced after FROM, as [schema, table] when it can be read from the SQL. */
 export function firstFromTable(sql: string): string | null {
-  const m = /\bfrom\s+((?:"[^"]+"|[\w$]+)(?:\s*\.\s*(?:"[^"]+"|[\w$]+))*)/i.exec(normalizeSql(sql));
-  if (!m) return null;
-  const parts = m[1].split('.').map((p) => p.trim().replace(/^"|"$/g, ''));
-  return parts[parts.length - 1] || null;
+  return firstFromRef(sql)?.table ?? null;
 }
 
-export function genSidecar(sql: string, c: ConnInfo): GeneratedSnippet {
-  const table = firstFromTable(sql) ?? 'my_table';
-  const tenantYaml = [
-    '# Add to the tenant config (config/<tenant>.yaml), like sidecar/examples/iceberg-sidecar/config/team-alpha.yaml.',
-    'tables:',
-    `  - namespace: ${schemaOf(c)}`,
-    `    table: ${table}`,
-    `    as: ${table}                  # the name the app queries`,
-    '    # filter: "city <> \'CHI\'"     # optional row filter applied at load time',
+export function genSidecar(sql: string, conn: ConnInfo): GeneratedSnippet {
+  const c = withQueryContext(sql, conn);
+  const ns = schemaOf(c);
+  const env = [
+    '# Starkey sidecar settings (STARKEY_* env vars, see sidecar/src/starkey/config.py).',
+    '# The REST API listens on STARKEY_REST_PORT (default 8765).',
+    '#',
+    '# Read-only (preset "minimal-readonly"): DuckDB in memory, no Starburst/HMS/Iceberg writes.',
+    '#   STARKEY_PRESET=minimal-readonly',
+    '#',
+    '# Read-write (preset "full-readwrite"): Trino + HMS + Iceberg enabled, so POST /push can write',
+    '# tables in the namespaces this pod owns.',
+    '#   STARKEY_PRESET=full-readwrite',
+    `#   STARKEY_OWNED_NAMESPACES=${ns}`,
+    '',
+    'STARKEY_MODE=dev',
+    `STARKEY_STARBURST_HOST=${c.host}`,
+    `STARKEY_STARBURST_PORT=${c.port}`,
+    `STARKEY_STARBURST_CATALOG=${catalogOf(c)}`,
+    `STARKEY_STARBURST_SCHEMA=${ns}`,
+    `STARKEY_STARBURST_TLS_ENABLED=${isHttps(c) ? 'true' : 'false'}`,
+    'STARKEY_REST_PORT=8765',
     '',
   ].join('\n');
   const query = [
-    '# The app shares the sidecar network namespace in a pod, so the sidecar answers on localhost:8080.',
-    '# Only read-only SQL is accepted (DuckDB dialect) against the table names given by "as:".',
-    "curl -sS -X POST localhost:8080/query -H 'Content-Type: application/json' --data-binary @- <<'CONSOLE_JSON'",
-    JSON.stringify({ sql: normalizeSql(sql) }, null, 2),
+    '# POST /query on the Starkey REST port. Response: columns, rows, row_count, engine, routing_reason.',
+    "# Add \"format\": \"arrow\" | \"parquet\" | \"csv\" for other encodings.",
+    "curl -sS -X POST localhost:8765/query -H 'Content-Type: application/json' --data-binary @- <<'CONSOLE_JSON'",
+    JSON.stringify({ sql: normalizeSql(sql), format: 'json' }, null, 2),
     'CONSOLE_JSON',
     '',
   ].join('\n');
-  return { filename: 'tenant.yaml', code: tenantYaml, companions: [{ filename: 'sidecar_query.sh', code: query }] };
+  return { filename: 'starkey.env', code: env, companions: [{ filename: 'starkey_query.sh', code: query }] };
 }
 
 export const GENERATORS: SnippetGenerator[] = [
@@ -300,7 +367,7 @@ export const GENERATORS: SnippetGenerator[] = [
   { id: 'dbt', label: 'dbt', gen: genDbt },
   { id: 'curl_rest', label: 'curl (Trino REST)', gen: genCurlRest },
   { id: 'console_api_curl', label: 'curl (Trino Console API)', gen: genConsoleApiCurl },
-  { id: 'sidecar', label: 'Starkey sidecar (DuckDB)', gen: genSidecar },
+  { id: 'sidecar', label: 'Starkey sidecar', gen: genSidecar },
 ];
 
 export function generate(id: GeneratorId, sql: string, conn: ConnInfo): GeneratedSnippet {

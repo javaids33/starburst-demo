@@ -37,7 +37,7 @@ async def startup(ctx: Any) -> None:
             body=str(body),
             severity=evt.get("severity") or "warning",
             fqn=evt.get("fqn"),
-            link=f"/incidents/{evt['id']}" if evt.get("id") is not None else None,
+            link=f"/observability/incidents?id={evt['id']}" if evt.get("id") is not None else None,
             dedup_key=f"incident:{evt.get('id')}",
         )
 
@@ -47,9 +47,9 @@ async def startup(ctx: Any) -> None:
             kind=evt.get("kind") or "incident",
             title=f"Resolved: {evt.get('title') or 'incident'}",
             body=str(evt.get("resolution") or "The incident was resolved."),
-            severity=evt.get("severity") or "info",
+            severity="info",  # recoveries are informational whatever the original severity
             fqn=evt.get("fqn"),
-            link=f"/incidents/{evt['id']}" if evt.get("id") is not None else None,
+            link=f"/observability/incidents?id={evt['id']}" if evt.get("id") is not None else None,
             dedup_key=f"incident:{evt.get('id')}:resolved",
         )
 

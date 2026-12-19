@@ -6,7 +6,7 @@ import { openInEditor } from '../../shell/trino';
 import type { TableRef } from '../../shell/types';
 import { DataTable, ErrorState, Spinner, TimeSeriesChart, type Column } from '../../shell/components';
 import { PAGE_SIZE, addedRecordsSeries, queryAsOfSql, tablePath, toObjects, type MetaResult, type SnapshotDiff } from './lib';
-import { metaColumns } from './MetaTable';
+import { BackingNote, metaColumns } from './MetaTable';
 
 /** Snapshot history: added-records chart, "query as of", and a summary diff against the parent. */
 export function SnapshotsView({ table }: { table: TableRef }) {
@@ -38,10 +38,11 @@ export function SnapshotsView({ table }: { table: TableRef }) {
     {
       key: 'actions',
       label: 'actions',
+      width: 260,
       render: (_v: unknown, row: Record<string, unknown>) => {
         const id = String(row.snapshot_id);
         return (
-          <span className="sk-row">
+          <span className="sk-iceberg-actions">
             <button
               type="button"
               className="sk-btn"
@@ -60,6 +61,7 @@ export function SnapshotsView({ table }: { table: TableRef }) {
 
   return (
     <div>
+      <BackingNote table={q.data.backing_table} />
       <TimeSeriesChart
         data={addedRecordsSeries(base).slice(-50)}
         series={[{ key: 'added', label: 'Added records' }]}

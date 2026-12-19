@@ -147,8 +147,36 @@ async def test_r9_skew_suggests_secondary_bucket():
     assert out[0].suggested_change["to"][0] == "day(orderdate)"
 
 
+async def test_r9_skips_unpartitionable_tables():
+    ctx = _r9()
+    ctx.db.when(r"unnest\(tables\)", [{"table_fqn": t, "n": 6} for t in (
+        "tpch.tiny.nation", "iceberg.information_schema.columns", "system.metadata.table_comments")])
+    assert await r9_partitioning.evaluate(ctx, W) == []
+    # a table whose DDL has no WITH (format = ..) is not Iceberg/Hive
+    ctx2 = _r9()
+    ctx2.trino = FakeTrino().when("SHOW CREATE TABLE", rows=[["CREATE TABLE iceberg.s.orders (orderdate date)"]])
+    assert await r9_partitioning.evaluate(ctx2, W) == []
+
+
 def test_predicate_columns_handles_joins_and_aliases():
     sql = ("SELECT * FROM iceberg.s.orders o JOIN iceberg.s.cust c ON o.custkey = c.id "
            "WHERE o.orderdate BETWEEN DATE '2024-01-01' AND DATE '2024-02-01' AND c.region = 'x'")
     assert r9_partitioning.predicate_columns(sql, "iceberg.s.orders") == {"custkey": "eq", "orderdate": "range"}
     assert r9_partitioning.predicate_columns("not sql ((", "iceberg.s.orders") == {}
+
+
+async def test_r5_r8_inspect_tables_beyond_the_busiest_few():
+    def tables(sql, args):
+        return [{"table_fqn": f"iceberg.s.t{i}", "n": 100 - i} for i in range(min(args[-1], 60))]
+
+    for mod, pat, row in ((r5_small_files, r"\$files", [24, 1024**2]), (r8_snapshots, r"\$snapshots", [500])):
+        db = FakeDb().when(r"unnest\(tables\)", tables).when("ORDER BY (wall_s|end_time) DESC", SAMPLES)
+        trino = FakeTrino().when(pat, rows=[row])
+        out = await mod.evaluate(make_ctx(db=db, trino=trino), W)
+        assert len(out) == 60, mod.__name__
+
+
+def test_r9_excludes_advisor_probes_and_scans_many_tables():
+    assert r9_partitioning.MAX_TABLES >= 100
+    for q in (r9_partitioning.TABLES_SQL, r9_partitioning.QUERIES_SQL):
+        assert "source IS DISTINCT FROM 'console-tuning_advisor'" in q

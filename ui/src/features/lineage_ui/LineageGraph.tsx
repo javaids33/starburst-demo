@@ -42,6 +42,7 @@ function LNodeView({ data }: NodeProps<NData>) {
         <span className="sk-badge" data-tone={tone} data-testid={`lin-fresh-${node.id}`}>
           {node.last_refreshed_at ? <RelativeTime value={node.last_refreshed_at} /> : 'unknown'}
         </span>
+        {node.serving_version ? <span className="lin-owner" title="serving version">v{node.serving_version}</span> : null}
         {node.owner && <span className="lin-owner">{node.owner}</span>}
       </div>
       <Handle type="source" position={Position.Right} />

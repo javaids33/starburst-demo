@@ -2,6 +2,7 @@ import {
   buildSaveAsMvBody,
   durationSeries,
   emptySaveAsMvForm,
+  failureSummary,
   freshnessOf,
   mvFqn,
   normalizeRefresh,
@@ -83,5 +84,12 @@ describe('managed_mv lib', () => {
   it('checks the cron field count', () => {
     expect(validateCron('0 * * * *')).toBeNull();
     expect(validateCron('* * *')).toMatch(/5 fields/);
+  });
+
+  it('summarises a failed refresh and keeps snapshot ids as strings', () => {
+    const st = { stale: true, sources: [], last_failure: { at: null, error: 'Column x missing' } };
+    expect(failureSummary(st, 5)).toBe('Last refresh failed: Column x missing. Still serving v5 (last good).');
+    expect(failureSummary({ stale: false, sources: [] }, 5)).toBeNull();
+    expect(freshnessOf(st)).toBe('STALE');
   });
 });

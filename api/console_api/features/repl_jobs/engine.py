@@ -70,10 +70,17 @@ class _Run:
             raise RunError(f"{res.error.message}")
         return res
 
-    async def dml_count(self, sql: str) -> int:
-        """Run DML; rows affected from query_events.written_rows when present, else the statement result."""
+    async def dml_count(self, sql: str, *, prefer_result: bool = False) -> int:
+        """Run DML; rows affected from query_events.written_rows when present, else the statement result.
+
+        prefer_result: use the statement's own affected-row count (MERGE reports merged rows; the event's
+        written_rows counts Iceberg delete + insert files rows, so an update would count twice).
+        """
         res = await self.sql(sql)
-        fallback = int(res.rows[0][0]) if res.rows and res.rows[0] and res.rows[0][0] is not None else 0
+        has = bool(res.rows and res.rows[0] and res.rows[0][0] is not None)
+        fallback = int(res.rows[0][0]) if has else 0
+        if prefer_result and has:
+            return fallback
         return await written_rows(self.ctx, res.query_id, fallback)
 
     async def scalar(self, sql: str) -> Any:
@@ -178,7 +185,7 @@ async def _run_incremental(r: _Run, cols: list[str]) -> None:
     where = sqlgen.window_where(job, wm, new_wm, cur_type)
     r.rows_read = int(await r.scalar(sqlgen.count_window_sql(job, where)) or 0)
     if r.rows_read > 0:
-        r.rows_written = await r.dml_count(sqlgen.merge_sql(job, cols, where))
+        r.rows_written = await r.dml_count(sqlgen.merge_sql(job, cols, where), prefer_result=True)
     # only after the MERGE succeeded
     await _save_state(r.ctx, job["id"], new_wm)
 

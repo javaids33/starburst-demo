@@ -271,3 +271,34 @@ async def test_empty_case_selection_is_rejected():
         r = await c.post("/api/v1/nl2sql_eval/runs", json={"case_ids": ["nope"]})
         assert r.status_code == 400
 
+
+
+class _NoLlm:
+    async def status(self):
+        return {"configured": False, "provider": "none", "model": None, "message": "No LLM provider configured."}
+
+
+@pytest.mark.asyncio
+async def test_start_run_refused_without_provider():
+    db = _api_db()
+    async with app_client(FEATURES, db=db, user="root", admins="root", trino=EchoTrino()) as c:
+        c.ctx.registry.register("service", "llm", _NoLlm())
+        r = await c.post("/api/v1/nl2sql_eval/runs", json={})
+        assert r.status_code == 409 and "No LLM provider" in r.json()["detail"]
+        assert not db.calls(r"INSERT INTO nl2sql_eval_runs")
+        st = (await c.get("/api/v1/nl2sql_eval/status")).json()
+        assert st["configured"] is False and st["provider"] == "none"
+
+
+@pytest.mark.asyncio
+async def test_run_where_assistant_never_answers_is_skipped_without_accuracy():
+    async def asker(ctx, question, catalog, schema, user):
+        raise RuntimeError("No LLM provider configured")
+
+    db = FakeDb()
+    ctx = make_ctx(db=db, trino=EchoTrino())
+    await db.execute("INSERT INTO nl2sql_eval_runs (id, run_as, state, total) VALUES ('r2', 'alice', 'running', 2)")
+    out = await execute_run(ctx, "r2", run_as="alice", asker=asker, cases=[_case(1), _case(2)])
+    assert out["state"] == "failed" and "No LLM provider" in out["error"]
+    assert not db.calls(r"UPDATE nl2sql_eval_runs SET .*accuracy")
+    assert assert_run_finished_once(ctx.bus, "r2")["state"] == "failed"

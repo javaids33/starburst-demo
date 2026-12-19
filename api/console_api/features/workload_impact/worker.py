@@ -7,8 +7,11 @@ depend on the classifier having run before this worker. Internal rows are exclud
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
+
+from console_api.core.event_mapping import fqn, strip_meta
 
 INTERVAL_S = 60.0
 LOOKBACK = "3 hours"
@@ -16,10 +19,12 @@ ACTIVE_WINDOW = "45 minutes"  # windows (15 min bins) overlapping the last 30 mi
 QUIET_MINUTES = 30
 MIN_FAILURES = 2
 ANOMALY_CODE = "SLOWER_THAN_BASELINE"
+STALE_CODE = "STALE_SOURCE"  # a consumer read a table that is held / failed upstream or past its freshness SLA
 RESOLVE_NOTE = "auto-resolved"
 
 _FAIL_SELECT = """
 SELECT e.query_id, e.end_time, e.user_name, e.tables, e.fingerprint,
+       e.sql, e.catalog, e.schema_name,
        COALESCE(v.app_name, e.source, 'unknown') AS app_name, v.workload_type,
        {code} AS error_code
   FROM query_events_completed e
@@ -40,6 +45,35 @@ def _bin(ts: datetime) -> datetime:
     return datetime.fromtimestamp(epoch - epoch % BIN.total_seconds(), tz=UTC)
 
 
+def tables_from_sql(sql: str | None, catalog: str | None, schema: str | None) -> list[str]:
+    """Table names referenced by a statement (sqlglot, trino dialect), qualified with the session catalog/schema.
+
+    Trino's event listener omits metadata.tables for queries that fail at analysis (e.g. COLUMN_NOT_FOUND),
+    so the SQL text is the only source of which tables a failed dashboard query touched.
+    """
+    if not sql:
+        return []
+    try:
+        import sqlglot
+        from sqlglot import exp
+
+        tree = sqlglot.parse_one(sql, read="trino")
+        ctes = {c.alias.lower() for c in tree.find_all(exp.CTE) if c.alias}
+        out: list[str] = []
+        for t in tree.find_all(exp.Table):
+            if not t.name or (not t.db and t.name.lower() in ctes):
+                continue
+            cat, sch = t.catalog or catalog, t.db or schema
+            if not cat or not sch:
+                continue
+            f = fqn(cat, sch, strip_meta(t.name)[0])
+            if f not in out:
+                out.append(f)
+        return out
+    except Exception:
+        return []
+
+
 def group_windows(rows: list[dict[str, Any]], anomaly: bool = False) -> list[dict[str, Any]]:
     """Group failed-query rows by (app, error, 15-min window)."""
     out: dict[tuple[str, str, datetime], dict[str, Any]] = {}
@@ -56,7 +90,8 @@ def group_windows(rows: list[dict[str, Any]], anomaly: bool = False) -> list[dic
         w["failures"] += 1
         if r.get("user_name"):
             w["users"].add(r["user_name"])
-        w["tables"].update(r.get("tables") or [])
+        tables = r.get("tables") or tables_from_sql(r.get("sql"), r.get("catalog"), r.get("schema_name"))
+        w["tables"].update(tables)
         if r.get("fingerprint") and not anomaly:
             w["fingerprints"].add(r["fingerprint"])
         if r["workload_type"] == "prod_app":
@@ -65,6 +100,49 @@ def group_windows(rows: list[dict[str, Any]], anomaly: bool = False) -> list[dic
             w["last_failure_at"] = r["end_time"]
             w["sample_query_id"] = r["query_id"]
     return list(out.values())
+
+
+_VERSION_SUFFIX = re.compile(r"__v\d+$")
+
+_STALE_SQL = (
+    "SELECT fqn FROM freshness_sla_status WHERE state = 'breached' "
+    "UNION SELECT o AS fqn FROM incidents_open i, jsonb_array_elements_text("
+    "CASE WHEN jsonb_typeof(i.detail -> 'outputs') = 'array' THEN i.detail -> 'outputs' ELSE '[]'::jsonb END) o "
+    "WHERE i.kind IN ('run_failed', 'refresh_failed')"
+)
+
+_CONSUMER_SELECT = """
+SELECT e.query_id, e.end_time, e.user_name, e.tables, e.fingerprint,
+       COALESCE(v.app_name, e.source, 'unknown') AS app_name, v.workload_type
+  FROM query_events_completed e
+  JOIN workload_classifier_v v ON v.query_id = e.query_id
+ WHERE NOT e.internal
+   AND v.workload_type IN ('dashboard', 'prod_app')
+   AND e.state = 'FINISHED'
+   AND e.end_time > now() - interval '{lookback}'
+ ORDER BY e.end_time
+"""
+
+
+def norm_table(fqn: str) -> str:
+    """Lower-case a table name and drop the managed-MV version suffix (exec_kpi__v6 -> exec_kpi)."""
+    return _VERSION_SUFFIX.sub("", fqn.strip().lower())
+
+
+def stale_reads(rows: list[dict[str, Any]], stale: set[str]) -> list[dict[str, Any]]:
+    """Successful consumer queries that read a stale table; each row's `tables` is narrowed to the stale ones."""
+    keys = {norm_table(t) for t in stale}
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        hit = [t for t in (r.get("tables") or []) if norm_table(t) in keys]
+        if hit:
+            out.append({**r, "tables": hit, "error_code": STALE_CODE})
+    return out
+
+
+async def stale_tables(db: Any) -> set[str]:
+    """Tables whose data is known stale: breached freshness SLAs and outputs of open failed runs / refreshes."""
+    return {str(r["fqn"]) for r in await db.fetch(_STALE_SQL)}
 
 
 UPSERT = """
@@ -106,9 +184,14 @@ async def rollup_windows(ctx: Any) -> int:
                 True,
             )
         )
+    batches = [group_windows(await db.fetch(sql), anomaly) for sql, anomaly in queries]
+    stale = await stale_tables(db)
+    if stale:  # consumers whose queries succeed but read held / stale data
+        rows = await db.fetch(_CONSUMER_SELECT.format(lookback=LOOKBACK))
+        batches.append(group_windows(stale_reads(rows, stale), anomaly=True))
     n = 0
-    for sql, anomaly in queries:
-        for w in group_windows(await db.fetch(sql), anomaly):
+    for windows in batches:
+        for w in windows:
             await db.execute(
                 UPSERT,
                 w["app_name"], w["error_code"], w["window_start"], w["failures"], sorted(w["users"]),
@@ -166,7 +249,7 @@ async def open_incidents(ctx: Any, svc: Any) -> list[str]:
             res = resolved_at.get((app, err))
             if res is not None and (r["last_failure_at"] is None or r["last_failure_at"] <= res):
                 continue  # only failures already seen before the incident resolved
-            threshold = 1 if (prod or err == ANOMALY_CODE) else MIN_FAILURES
+            threshold = 1 if (prod or err in (ANOMALY_CODE, STALE_CODE)) else MIN_FAILURES
             if total < threshold:
                 continue
             prior = 0
@@ -174,7 +257,12 @@ async def open_incidents(ctx: Any, svc: Any) -> list[str]:
         if delta <= 0:
             continue
         key = dedup_key(app, err)
-        title = f"{app} running slower than baseline" if err == ANOMALY_CODE else f"{app} failing: {err}"
+        if err == ANOMALY_CODE:
+            title = f"{app} running slower than baseline"
+        elif err == STALE_CODE:
+            title = f"{app} reading stale data: {', '.join(sorted(r['tables'])[:3])}"
+        else:
+            title = f"{app} failing: {err}"
         detail = {
             "failure_count": total,
             "affected_users": sorted(r["users"] or []),
@@ -224,7 +312,7 @@ async def resolve_quiet(ctx: Any, svc: Any) -> list[str]:
         )
         if quiet:
             reason = f"no failures for {QUIET_MINUTES} minutes"
-        elif err != ANOMALY_CODE:
+        elif err not in (ANOMALY_CODE, STALE_CODE):
             ok = await ctx.db.fetchval(
                 "SELECT EXISTS (SELECT 1 FROM query_events_completed e WHERE NOT e.internal AND e.state = 'FINISHED' "
                 "AND e.end_time > %s AND e.fingerprint IN (SELECT unnest(fingerprints) FROM workload_impact_windows "

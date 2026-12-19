@@ -36,8 +36,16 @@ export type Refresh = {
   duration_s: number | null;
 };
 
-export type StalenessSource = { fqn: string; stored: string | number | null; head: string | number | null };
-export type Staleness = { stale: boolean; sources: StalenessSource[] };
+/** Snapshot ids are int64: the API sends them as strings; never parse them into JS numbers. */
+export type StalenessSource = { fqn: string; stored: string | null; head: string | null };
+export type LastFailure = { at: string | null; error: string | null };
+export type Staleness = {
+  stale: boolean;
+  sources: StalenessSource[];
+  last_refreshed_at?: string | null;
+  live_version?: number | null;
+  last_failure?: LastFailure | null;
+};
 
 export type Freshness = 'FRESH' | 'STALE' | 'UNKNOWN';
 
@@ -82,6 +90,14 @@ export function durationSeries(refreshes: Refresh[], limit = 30): number[] {
     .sort((a, b) => Date.parse(a.started_at ?? '0') - Date.parse(b.started_at ?? '0'))
     .slice(-limit)
     .map((r) => r.duration_s as number);
+}
+
+/** Banner text when the latest refresh failed: the MV keeps serving its last good version. */
+export function failureSummary(s: Staleness | undefined, liveVersion: number | null | undefined): string | null {
+  const f = s?.last_failure;
+  if (!f) return null;
+  const serving = liveVersion ? ` Still serving v${liveVersion} (last good).` : '';
+  return `Last refresh failed: ${f.error ?? 'unknown error'}.${serving}`;
 }
 
 export function freshnessOf(s: Staleness | undefined): Freshness {

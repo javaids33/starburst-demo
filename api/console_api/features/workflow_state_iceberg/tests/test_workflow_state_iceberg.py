@@ -271,3 +271,20 @@ async def test_runs_mirrored_once_and_merge_by_run_id(pg_db: Any, mem: MemIceber
     assert r["runs"] == 2 and len(mem.runs) == 2  # the running one waits for its end
     assert {x["state"] for x in mem.runs.values()} == {"succeeded", "failed"}
     assert (await sync.sync_once(ctx))["runs"] == 0
+
+
+async def test_history_accepts_dag_uuid_and_maps_to_name() -> None:
+    class Db(FakeDb):
+        async def fetchrow(self, sql: str, *args: Any) -> Any:
+            return {"name": "etl_dag"} if "dags_dags" in sql else None
+
+    t = FakeTrino().when("workflow_definitions", columns=[
+        "workflow_id", "workflow_type", "version", "name", "definition_json", "author", "created_at",
+        "content_hash"], rows=[["etl_dag", "dag", 1, "etl_dag", "{}", "a", "2026-01-01T00:00:00Z", "h"]])
+    wid = "d9e78cea-3769-4c07-9150-88199bfacac4"
+    feats = ["jobs", "dags", "workflow_state_iceberg"]
+    async with app_client(feats, db=Db(), trino=t, user="bob", admins="admin") as c:
+        r = await c.get(f"/api/v1/workflow_state_iceberg/history/{wid}")
+        assert r.status_code == 200, r.text
+        assert r.json()["workflow_id"] == "etl_dag" and r.json()["total"] == 1
+        assert "etl_dag" in t.calls[-1]["sql"] and wid not in t.calls[-1]["sql"]

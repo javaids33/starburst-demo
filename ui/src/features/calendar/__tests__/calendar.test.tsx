@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
 import mod from '../index';
 import Page, { Chips } from '../Page';
-import { bucket, daysOf, describeInterval, rangeFor, zonedToUtc, type Occurrence } from '../lib';
+import { bucket, rollingWeek, daysOf, describeInterval, rangeFor, zonedToUtc, type Occurrence } from '../lib';
 
 const occ = (start: string, state: Occurrence['state'] = 'planned', name = 'j'): Occurrence => ({
   schedule_id: name, name, target_type: 'job', start, end: start, state,
@@ -44,7 +44,20 @@ describe('calendar lib', () => {
   });
 });
 
+describe('rolling week and collapsed items', () => {
+  it('rolling week starts today and spans 7 days', () => {
+    const r = rollingWeek(Date.parse('2026-12-19T15:00:00Z'), 'UTC');
+    expect(new Date(r.from).toISOString()).toBe('2026-12-19T00:00:00.000Z');
+    expect(new Date(r.to).toISOString()).toBe('2026-12-26T00:00:00.000Z');
+  });
+});
+
 describe('Chips', () => {
+  it('renders server-collapsed per-hour summaries as counts', () => {
+    const item = { ...occ('2025-01-10T03:00:00Z', 'succeeded', 'mv'), count: 60, collapsed: true };
+    render(<Chips cell={{ key: 'k', items: [item], conflict: 0 }} tz="UTC" />);
+    expect(screen.getByText('60 succeeded')).toBeInTheDocument();
+  });
   it('collapses more than 20 per hour into counts', () => {
     const items = Array.from({ length: 25 }, (_, i) => occ('2025-01-10T03:00:00Z', i < 5 ? 'failed' : 'succeeded', `n${i}`));
     render(<Chips cell={{ key: 'k', items, conflict: 0 }} tz="UTC" />);

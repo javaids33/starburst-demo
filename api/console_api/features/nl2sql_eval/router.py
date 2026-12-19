@@ -2,6 +2,7 @@
 
 GET  /cases                   seeded questions, {items, total}
 POST /runs {case_ids?}        start a background run, 202 {id, state, total}
+GET  /status                  {configured, provider, model, message}: whether an LLM provider is set up
 GET  /runs                    runs newest first, {items, total}
 GET  /runs/{id}               one run with its per-case results: {...run, results: [...], total_results}
 """
@@ -39,6 +40,24 @@ def _spawn(coro: Any) -> asyncio.Task[Any]:
     return task
 
 
+async def provider_status(ctx: Ctx) -> dict[str, Any]:
+    llm = ctx.registry.service("llm")
+    if llm is None:
+        return {"configured": False, "provider": None, "model": None,
+                "message": "llm_gateway is not available; set CONSOLE_LLM_PROVIDER"}
+    try:
+        st = await llm.status()
+    except Exception as e:  # an unreadable status is treated as unconfigured
+        return {"configured": False, "provider": None, "model": None, "message": f"LLM status failed: {e}"[:300]}
+    return {"configured": bool(st.get("configured")), "provider": st.get("provider"),
+            "model": st.get("model"), "message": st.get("message")}
+
+
+@router.get("/status")
+async def status(ctx: Ctx = Depends(get_ctx), _: User = Depends(require_admin)) -> dict[str, Any]:
+    return await provider_status(ctx)
+
+
 class RunIn(BaseModel):
     case_ids: list[str] | None = Field(default=None, max_length=500)
 
@@ -71,6 +90,12 @@ async def start_run(
         )
     if not cases:
         raise HTTPException(400, "no evaluation cases to run")
+    if _asker_override is None:
+        st = await provider_status(ctx)
+        if not st["configured"]:
+            raise HTTPException(
+                409, f"No LLM provider is configured, so nothing can be evaluated. {st['message'] or ''}".strip()
+            )
     run_id = uuid.uuid4().hex
     run_as = effective_run_as(user, None, ctx.settings)
     await ctx.db.execute(

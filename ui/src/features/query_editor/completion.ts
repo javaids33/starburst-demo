@@ -9,6 +9,8 @@ export interface Suggestion {
   insertText: string;
   detail?: string;
   kind: 'catalog' | 'schema' | 'table' | 'column' | 'function' | 'keyword';
+  /** Server popularity score, when known. */
+  score?: number;
 }
 export interface CompletionEnv {
   catalog?: string;
@@ -84,6 +86,7 @@ interface RemoteItem {
   label: string;
   insert_text?: string;
   detail?: string;
+  score?: number;
 }
 
 export async function remoteSuggest(sql: string, offset: number, env: Pick<CompletionEnv, 'catalog' | 'schema'>): Promise<Suggestion[]> {
@@ -95,7 +98,7 @@ export async function remoteSuggest(sql: string, offset: number, env: Pick<Compl
     catalog: env.catalog,
     schema: env.schema,
   });
-  return items.map((i) => ({ label: i.label, insertText: i.insert_text ?? i.label, detail: i.detail, kind: i.kind }));
+  return items.map((i) => ({ label: i.label, insertText: i.insert_text ?? i.label, detail: i.detail, kind: i.kind, score: i.score }));
 }
 
 /** Registered completion sources (registerCompletionSource) merged in. */
@@ -115,6 +118,27 @@ export async function extensionSuggest(sql: string, offset: number, env: Pick<Co
   return out;
 }
 
+/** Internal physical tables created by managed MVs (name__v4). */
+export const isVersionedTable = (label: string): boolean => /__v\d+$/i.test(label);
+
+const SELECT_LIST_RANK: Record<Suggestion['kind'], number> = { column: 0, table: 1, schema: 1, catalog: 1, keyword: 2, function: 3 };
+const TABLE_RANK: Record<Suggestion['kind'], number> = { table: 0, schema: 1, catalog: 2, column: 3, keyword: 4, function: 5 };
+
+/** Ranks suggestions: kind by context, then popularity score, internal __vN tables last, then alphabetical. Stable. */
+export function rankSuggestions(items: Suggestion[], sql: string, offset: number): Suggestion[] {
+  const tableCtx = isTableContext(sql.slice(0, offset));
+  const kindRank = tableCtx ? TABLE_RANK : SELECT_LIST_RANK;
+  const key = (s: Suggestion): [number, number, number] => [
+    kindRank[s.kind] ?? 9,
+    s.kind === 'table' && isVersionedTable(s.label) ? 1 : 0,
+    -(s.score ?? 0),
+  ];
+  return items
+    .map((s, i) => ({ s, i, k: key(s) }))
+    .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2] || a.s.label.localeCompare(b.s.label) || a.i - b.i)
+    .map((x) => x.s);
+}
+
 export async function suggest(sql: string, offset: number, env: CompletionEnv): Promise<Suggestion[]> {
   let base: Suggestion[] = [];
   if (env.remote) {
@@ -127,10 +151,11 @@ export async function suggest(sql: string, offset: number, env: CompletionEnv): 
   if (!base.length) base = await localSuggest(sql, offset, env);
   const ext = await extensionSuggest(sql, offset, env);
   const seen = new Set<string>();
-  return [...base, ...ext].filter((s) => {
+  const merged = [...base, ...ext].filter((s) => {
     const k = `${s.kind}:${s.label}`;
     if (seen.has(k)) return false;
     seen.add(k);
     return true;
   });
+  return rankSuggestions(merged, sql, offset);
 }

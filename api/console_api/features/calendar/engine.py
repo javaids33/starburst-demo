@@ -10,7 +10,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from croniter import croniter
 
-MAX_OCCURRENCES = 5000
+MAX_OCCURRENCES = 200_000  # hard ceiling on raw expansion (protects the API)
+COLLAPSE_OVER = 500  # a schedule with more occurrences than this in range is summarised per hour
 DEFAULT_DURATION_S = 300
 
 
@@ -57,13 +58,19 @@ def build_occurrences(
     start: datetime,
     end: datetime,
     now: datetime,
-    cap: int = MAX_OCCURRENCES,
+    cap: int | None = None,
+    collapse_over: int | None = None,
 ) -> list[dict[str, Any]]:
+    """Expand schedules into occurrences. With `collapse_over`, a schedule that fires more often than that in
+    the window is replaced by per-(hour, state) summary items carrying `count` and `collapsed: True`."""
     fmap: dict[tuple[Any, datetime], dict[str, Any]] = {}
     for f in fires:
         fmap[(str(f["schedule_id"]), _utc(f["scheduled_for"]))] = f
+    cap = MAX_OCCURRENCES if cap is None else cap
     out: list[dict[str, Any]] = []
+    total = 0
     for s in schedules:
+        mine: list[dict[str, Any]] = []
         sid = str(s["id"])
         dur = int(s.get("est_duration_s") or DEFAULT_DURATION_S)
         created = s.get("created_at")
@@ -79,14 +86,33 @@ def build_occurrences(
                 state, length = "planned", dur
             else:
                 state, length = "skipped", dur  # past slot with no fire record: missed
-            out.append({
+            mine.append({
                 "schedule_id": sid, "name": s["name"], "target_type": s["target_type"],
                 "start": t, "end": t + timedelta(seconds=length), "state": state,
             })
-            if len(out) > cap:
+            total += 1
+            if total > cap:
                 raise TooManyOccurrences
+        if collapse_over is not None and len(mine) > collapse_over:
+            mine = _collapse_hourly(mine)
+        out.extend(mine)
     out.sort(key=lambda o: (o["start"], o["name"]))
     return out
+
+
+def _collapse_hourly(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    groups: dict[tuple[datetime, str], dict[str, Any]] = {}
+    for o in items:
+        h = o["start"].replace(minute=0, second=0, microsecond=0)
+        g = groups.get((h, o["state"]))
+        if g is None:
+            groups[(h, o["state"])] = {
+                "schedule_id": o["schedule_id"], "name": o["name"], "target_type": o["target_type"],
+                "start": h, "end": h + timedelta(hours=1), "state": o["state"], "count": 1, "collapsed": True,
+            }
+        else:
+            g["count"] += 1
+    return list(groups.values())
 
 
 def find_conflicts(occurrences: Iterable[dict[str, Any]], min_concurrency: int = 3) -> list[dict[str, Any]]:

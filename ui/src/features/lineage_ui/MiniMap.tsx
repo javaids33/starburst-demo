@@ -7,7 +7,7 @@ import { useDecorated } from './Page';
 
 export default function MiniMap({ table }: { table: TableCtx }) {
   const fqn = `${table.catalog}.${table.schema}.${table.table}`.toLowerCase();
-  const q = useDecorated(fqn, 'both', 2, false);
+  const q = useDecorated(fqn, "both", 3, false);
   const [sel, setSel] = useState<string | null>(null);
   if (q.isLoading) return <Spinner label="Loading lineage" />;
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;

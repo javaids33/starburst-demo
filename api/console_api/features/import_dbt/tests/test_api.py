@@ -65,3 +65,14 @@ async def test_apply_creates_mvs_jobs_dag_and_conflicts(ctx: Any) -> None:
         pre = (await c.post(f"{BASE}/preview", json={"manifest": build()})).json()
         assert any("DAG dbt_jaffle" in x for x in pre["conflicts"])
         assert (await c.get("/api/v1/managed_mv/mvs")).json()["total"] == 3
+
+
+async def test_apply_respects_team_write_grants(ctx: Any) -> None:
+    class Rbac:
+        async def check_writes(self, team: Any, statements: Any) -> list[str]:
+            return ["iceberg.x.y"] if team == "locked" else []
+
+    ctx.registry.register("service", "workflow_rbac", Rbac())
+    async with _client(ctx) as c:
+        r = await c.post(f"{BASE}/apply", json={"manifest": build("v12"), "team": "locked"})
+        assert r.status_code == 422 and "grants" in r.text

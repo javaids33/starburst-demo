@@ -144,6 +144,13 @@ describe('Page', () => {
     expect(urls().some((u) => u === '/api/v1/tuning_advisor/findings?status=open')).toBe(true);
   });
 
+  it('names the rule and gives the finding a full-text tooltip', async () => {
+    setup([FINDING]);
+    const t = await screen.findByText(FINDING.title);
+    expect(t.getAttribute('title')).toContain(FINDING.recommendation);
+    expect(screen.getByText('R1 Queueing')).toBeInTheDocument();
+  });
+
   it('shows an empty state when there are no findings', async () => {
     setup([]);
     expect(await screen.findByText('No findings')).toBeInTheDocument();

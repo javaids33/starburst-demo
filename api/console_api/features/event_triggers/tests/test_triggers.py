@@ -90,7 +90,7 @@ async def test_five_rapid_inserts_one_run(env: Any) -> None:
     assert calls.calls == []
     await service.tick(ctx, False, T0 + timedelta(seconds=61))
     await service.tick(ctx, False, T0 + timedelta(seconds=300))
-    assert calls.calls == [("j1", {"snapshot_id": 105}, "data")]
+    assert calls.calls == [("j1", {}, "data")]
     row = await ctx.db.fetchrow("SELECT * FROM event_triggers_triggers WHERE id = %s", t["id"])
     assert row["pending_since"] is None and row["last_snapshot_id"] == 105 and row["last_run_id"] == "run-1"
     assert len(ctx.bus.published("event_trigger.fired")) == 1
@@ -145,7 +145,7 @@ async def test_external_snapshot_detected_by_polling(env: Any) -> None:
     await service.tick(ctx, True, T0 + timedelta(seconds=30))  # now settled -> pending
     assert (await ctx.db.fetchval("SELECT pending_since FROM event_triggers_triggers")) is not None
     await service.tick(ctx, True, T0 + timedelta(seconds=100))
-    assert calls.calls == [("j1", {"snapshot_id": 300}, "data")]
+    assert calls.calls == [("j1", {}, "data")]
     await service.tick(ctx, True, T0 + timedelta(seconds=400))
     assert len(calls.calls) == 1
 

@@ -30,6 +30,14 @@ function Badge({ children, tone }: { children: ReactNode; tone: 'danger' | 'warn
   );
 }
 
+function Empty() {
+  return (
+    <div role="note" style={{ border: '1px dashed var(--border)', borderRadius: 4, padding: 16, color: 'var(--text-muted, inherit)' }}>
+      No sensitive reads yet: no tagged column has been queried in this window. Tag columns under Governance, then run queries that select them.
+    </div>
+  );
+}
+
 function SummaryTable({ f, groupBy, label, flagged }: { f: Filters; groupBy: string; label: string; flagged?: Set<string> }) {
   const q = useSummary(groupBy, f);
   const cols: Column[] = [
@@ -146,29 +154,37 @@ export default function Page() {
           onChange={(e) => set({ column: e.target.value.toLowerCase() })}
         />
       </div>
-      <div className="sk-tiles">
+      <div className="sk-tiles" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12 }}>
         <StatTile label="Reads" value={fmtNumber(totals?.reads ?? 0)} />
         <StatTile label="Queries" value={fmtNumber(totals?.queries ?? 0)} />
         <StatTile label="Users" value={fmtNumber(totals?.users ?? 0)} />
         <StatTile label="Rows read" value={fmtNumber(totals?.rows_read ?? 0, { compact: true })} />
       </div>
-      <div className="sk-row-2">
+      <div className="sk-row-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
         <div>
           <h4>Reads per day by tool</h4>
           <Async q={perDay}>
-            <TimeSeriesChart
-              data={chart.data}
-              x="day"
-              kind="bar"
-              stacked
-              series={chart.tools.map((t) => ({ key: t, label: t }))}
-            />
+            {chart.data.length === 0 ? (
+              <Empty />
+            ) : (
+              <TimeSeriesChart
+                data={chart.data}
+                x="day"
+                kind="bar"
+                stacked
+                series={chart.tools.map((t) => ({ key: t, label: t }))}
+              />
+            )}
           </Async>
         </div>
         <div>
           <h4>Top users by rows read</h4>
           <Async q={users}>
-            <BarList items={topUsers.map((u) => ({ label: u.key, value: u.rows_read || u.reads }))} />
+            {topUsers.length === 0 ? (
+              <Empty />
+            ) : (
+              <BarList items={topUsers.map((u) => ({ label: u.key, value: u.rows_read || u.reads }))} />
+            )}
           </Async>
         </div>
       </div>

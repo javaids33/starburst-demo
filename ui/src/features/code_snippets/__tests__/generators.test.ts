@@ -118,7 +118,16 @@ describe('exact output (http, no password)', () => {
         '      threads: 4',
         '',
       ),
-      companions: [{ filename: 'models/my_model.sql', code: L("{{ config(materialized='table') }}", '', BODY, '') }],
+      companions: [
+        {
+          filename: 'models/my_model.sql',
+          code: L("{{ config(materialized='table') }}", '', BODY.replace('FROM t ', "FROM {{ source('demo', 't') }} "), ''),
+        },
+        {
+          filename: 'models/sources.yml',
+          code: L('version: 2', 'sources:', '  - name: demo', '    database: iceberg', '    schema: demo', '    tables:', '      - name: t', ''),
+        },
+      ],
     });
   });
 
@@ -175,20 +184,35 @@ describe('exact output (http, no password)', () => {
     );
   });
 
-  it('sidecar writes the tenant table entry and a DuckDB query', () => {
+  it('sidecar emits Starkey env (read-only and read-write) and a /query call on 8765', () => {
     const r = genSidecar(SQL, http);
-    expect(r.code).toBe(
-      L(
-        '# Add to the tenant config (config/<tenant>.yaml), like sidecar/examples/iceberg-sidecar/config/team-alpha.yaml.',
-        'tables:',
-        '  - namespace: demo',
-        '    table: t',
-        '    as: t                  # the name the app queries',
-        '    # filter: "city <> \'CHI\'"     # optional row filter applied at load time',
-        '',
-      ),
-    );
-    expect(r.companions?.[0].code).toContain('curl -sS -X POST localhost:8080/query');
+    expect(r.filename).toBe('starkey.env');
+    expect(r.code).toContain('STARKEY_PRESET=minimal-readonly');
+    expect(r.code).toContain('STARKEY_PRESET=full-readwrite');
+    expect(r.code).toContain('STARKEY_OWNED_NAMESPACES=demo');
+    expect(r.code).toContain('STARKEY_REST_PORT=8765');
+    expect(r.companions?.[0].code).toContain('curl -sS -X POST localhost:8765/query');
+    expect(r.companions?.[0].code).not.toContain('8080');
+  });
+
+  it('dbt uses source() plus a sources.yml stub from the query table', () => {
+    const r = genDbt('SELECT * FROM iceberg.acme.exec_kpi;', http);
+    expect(r.companions?.[0].code).toContain("FROM {{ source('acme', 'exec_kpi') }}");
+    expect(r.companions?.[0].code).not.toContain('iceberg.acme.exec_kpi');
+    expect(r.code).toContain('database: iceberg');
+    expect(r.code).toContain('schema: acme');
+    const src = r.companions?.[1];
+    expect(src?.filename).toBe('models/sources.yml');
+    expect(src?.code).toContain('  - name: acme');
+    expect(src?.code).toContain('      - name: exec_kpi');
+  });
+
+  it('connection catalog/schema follow the table named in the query', () => {
+    const sql = 'SELECT * FROM hive.sales.orders';
+    expect(genPythonTrino(sql, http).code).toContain('catalog="hive"');
+    expect(genPythonTrino(sql, http).code).toContain('schema="sales"');
+    expect(genJdbcJava(sql, http).code).toContain('/hive/sales"');
+    expect(genPythonTrino('SELECT * FROM orders', http).code).toContain('schema="demo"');
   });
 });
 

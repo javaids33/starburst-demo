@@ -14,6 +14,7 @@ export const KINDS = [
   { id: 'manifests', label: 'Manifests' },
   { id: 'refs', label: 'Refs' },
   { id: 'properties', label: 'Properties' },
+  { id: 'schema_history', label: 'Schema history' },
   { id: 'metadata_log_entries', label: 'Metadata log' },
   { id: 'entries', label: 'Entries' },
 ] as const;
@@ -25,8 +26,38 @@ export interface MetaColumn {
 export interface MetaResult {
   columns: MetaColumn[];
   rows: unknown[][];
+  backing_table?: string | null;
+}
+export interface SchemaChange {
+  change: 'added' | 'dropped' | 'renamed' | 'type_changed';
+  column: string;
+  from: string | null;
+  to: string | null;
+}
+export interface SchemaEvent {
+  at: string;
+  file: string;
+  schema_id: number | string | null;
+  changes: SchemaChange[];
+}
+export interface SchemaHistory {
+  backing_table?: string | null;
+  files_scanned: number;
+  current_schema_id: number | string | null;
+  last_schema_change_at: string | null;
+  events: SchemaEvent[];
+}
+
+/** Columns holding 64-bit ids (snapshot ids, sequence numbers): shown as exact text, never number-formatted. */
+export function isIdColumn(name: string): boolean {
+  return /(^|_)(id|sequence_number)$/.test(name) || name === 'snapshot_id';
 }
 export interface Summary {
+  /** false when the name is a plain view (no Iceberg metadata). */
+  iceberg?: boolean;
+  reason?: string;
+  /** For a managed MV: the live physical table the numbers come from. */
+  backing_table?: string | null;
   snapshot_count: number;
   last_commit_at: string | null;
   last_data_commit_at: string | null;

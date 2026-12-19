@@ -13,3 +13,22 @@
   margin: 0 0 6px;
   font-weight: 600;
 }
+.sk-iceberg-actions {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+}
+.sk-iceberg-pager {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+}
+.sk-iceberg-schema-badge {
+  margin: 8px 0;
+}
+.sk-iceberg-change-added { color: var(--ok, #2e7d32); }
+.sk-iceberg-change-dropped { color: var(--danger, #c62828); }
+.sk-iceberg-change-renamed, .sk-iceberg-change-type_changed { color: var(--warn, #b26a00); }

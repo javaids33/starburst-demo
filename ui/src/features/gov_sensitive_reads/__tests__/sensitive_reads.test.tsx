@@ -57,4 +57,14 @@ describe('gov_sensitive_reads', () => {
     await waitFor(() => expect(screen.getAllByText('alice').length).toBeGreaterThan(0));
     expect(screen.queryByText(/Identity is self-asserted/)).toBeNull();
   });
+  it('explains empty charts and lays tiles in a 4-column grid', async () => {
+    mockFetch({
+      '/settings/public': { auth_mode: 'session' },
+      '/gov_sensitive_reads/summary': { group_by: 'day', items: [], total: 0, totals: { reads: 0, queries: 0, users: 0, rows_read: 0 }, stacks: [] },
+      '/features': [],
+    });
+    const { container } = render(wrap(<Page />));
+    await waitFor(() => expect(screen.getAllByText(/no tagged column has been queried/).length).toBe(2));
+    expect((container.querySelector('.sk-tiles') as HTMLElement).style.gridTemplateColumns).toContain('repeat(4');
+  });
 });

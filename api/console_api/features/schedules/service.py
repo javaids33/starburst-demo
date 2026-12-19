@@ -168,6 +168,13 @@ async def pause_for_target(ctx: Any, target_type: str, target_id: Any, name: str
     )
 
 
+async def delete_for_target(ctx: Any, target_type: str, target_id: Any) -> int:
+    """Remove every schedule of a target (used when the target itself is deleted)."""
+    return await ctx.db.execute(
+        "DELETE FROM schedules_schedules WHERE target_type = %s AND target_id = %s", target_type, str(target_id)
+    )
+
+
 async def resume(ctx: Any, sid: Any) -> dict[str, Any] | None:
     row = await update_schedule(ctx, sid, {"enabled": True})
     if row is not None:
@@ -331,6 +338,15 @@ async def run_now(ctx: Any, sid: Any) -> dict[str, Any] | None:
 # ------------------------------------------------------------------ run.finished
 
 
+# Targets that run as another feature's run: run.finished is published by the underlying engine.
+RUN_EVENT_TYPE_ALIASES: dict[str, tuple[str, ...]] = {"job": ("mv",)}
+
+
+def _schedule_types_for(event_type: Any) -> list[str]:
+    t = str(event_type)
+    return [t, *RUN_EVENT_TYPE_ALIASES.get(t, ())]
+
+
 async def handle_finished(ctx: Any, evt: dict[str, Any]) -> bool:
     """Apply one run.finished event to its open fire. False when no matching fire exists (yet)."""
     state = evt.get("state")
@@ -342,8 +358,8 @@ async def handle_finished(ctx: Any, evt: dict[str, Any]) -> bool:
         f = await tx.fetchrow(
             "SELECT f.id, f.schedule_id, f.fired_at FROM schedules_fires f "
             "JOIN schedules_schedules s ON s.id = f.schedule_id "
-            "WHERE f.target_run_id = %s AND f.state = 'fired' AND s.target_type = %s FOR UPDATE OF f",
-            str(run_id), str(evt.get("target_type")),
+            "WHERE f.target_run_id = %s AND f.state = 'fired' AND s.target_type = ANY(%s) FOR UPDATE OF f",
+            str(run_id), _schedule_types_for(evt.get("target_type")),
         )
         if f is None:
             return False

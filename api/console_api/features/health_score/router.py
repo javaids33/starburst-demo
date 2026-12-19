@@ -47,8 +47,10 @@ async def product_score(product_id: int, ctx: Ctx = Depends(get_ctx)) -> dict[st
     return r
 
 
-async def _leaderboard(worst: bool = False, limit: int = 50, ctx: Ctx = Depends(get_ctx)) -> dict[str, Any]:
-    rows = await _svc(ctx).leaderboard(worst, max(1, min(limit, 500)))
+async def _leaderboard(
+    worst: bool = False, limit: int = 50, q: str | None = None, ctx: Ctx = Depends(get_ctx)
+) -> dict[str, Any]:
+    rows = await _svc(ctx).leaderboard(worst, max(1, min(limit, 500)), q)
     return {"items": rows, "total": len(rows)}
 
 

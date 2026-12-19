@@ -30,9 +30,11 @@ async def _list(
     schema: str | None = None,
     stale_minutes: float | None = None,
     include_dropped: bool = False,
+    include_internal: bool = False,
+    q: str | None = None,
     ctx: Ctx = Depends(get_ctx),
 ) -> dict[str, Any]:
-    items = await _svc(ctx).list(stale_minutes, catalog, schema, include_dropped)
+    items = await _svc(ctx).list(stale_minutes, catalog, schema, include_dropped, include_internal, q)
     return {"items": items, "total": len(items)}
 
 
@@ -60,7 +62,7 @@ async def put_settings(body: SettingsBody, ctx: Ctx = Depends(get_ctx)) -> dict[
 
 @router.get("/{catalog}/{schema}/{table}")
 async def get_one(catalog: str, schema: str, table: str, ctx: Ctx = Depends(get_ctx)) -> dict[str, Any]:
-    rows = await _svc(ctx).list(None, catalog, schema, True)
+    rows = await _svc(ctx).list(None, catalog, schema, True, True)
     for r in rows:
         if r["table"] == table.lower():
             return r

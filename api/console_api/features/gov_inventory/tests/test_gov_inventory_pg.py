@@ -69,6 +69,19 @@ async def test_untagged_view_and_api(pg_db):
         assert r.status_code == 200 and r.json()["total"] == 0
 
 
+async def test_cleared_contacts_row_counts_as_untagged(pg_db):
+    ctx = make_ctx(db=pg_db, trino=_trino([["demo", "t", "BASE TABLE"], ["demo", "u", "BASE TABLE"]]))
+    await crawl(ctx)
+    await pg_db.execute(
+        "INSERT INTO gov_tags_contacts (fqn, owner, team, oncall, support_channel, source) "
+        "VALUES ('iceberg.demo.u', NULL, NULL, NULL, NULL, NULL)")
+    untagged = {r["fqn"] for r in await pg_db.fetch("SELECT fqn FROM gov_inventory_untagged")}
+    assert "iceberg.demo.u" in untagged
+    await pg_db.execute("UPDATE gov_tags_contacts SET team = 'data' WHERE fqn = 'iceberg.demo.u'")
+    untagged = {r["fqn"] for r in await pg_db.fetch("SELECT fqn FROM gov_inventory_untagged")}
+    assert "iceberg.demo.u" not in untagged
+
+
 @pytest.mark.skipif(not os.environ.get("CONSOLE_TEST_TRINO_URL"), reason="CONSOLE_TEST_TRINO_URL not set")
 async def test_live_trino_iceberg_demo_t(pg_db):
     from console_api.core.trino import TrinoClient

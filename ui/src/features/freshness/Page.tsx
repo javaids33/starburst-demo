@@ -1,3 +1,5 @@
+import { useNavigate } from 'react-router-dom';
+import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../shell/api';
 import {
@@ -12,7 +14,7 @@ import {
   type Column,
   type Row,
 } from '../../shell/components';
-import { ageTone, type FreshnessItem } from './lib';
+import { ageTone, slaTone, tableHref, type FreshnessItem, type SlaStatus } from './lib';
 
 const STALE = [
   { value: '60', label: '> 1h' },
@@ -25,19 +27,20 @@ interface Settings {
   stamp_schemas: string[];
 }
 
-function SettingsPanel() {
+function SettingsPanel({ isAdmin }: { isAdmin: boolean }) {
   const qc = useQueryClient();
   const { data, error } = useQuery({
     queryKey: ['freshness', 'settings'],
     queryFn: () => api.get<Settings>('/freshness/settings'),
     retry: false,
+    enabled: isAdmin,
   });
   const save = useMutation({
     mutationFn: (s: Partial<Settings>) => api.put<Settings>('/freshness/settings', s),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['freshness', 'settings'] }),
     onError: (e: Error) => pushToast(e.message, 'error'),
   });
-  if (error || !data) return null; // admin only
+  if (!isAdmin || error || !data) return null; // admin only
   return (
     <details className="sk-card" style={{ margin: '8px 0' }}>
       <summary>Settings</summary>
@@ -62,14 +65,31 @@ function SettingsPanel() {
 }
 
 export default function Page() {
-  const [f, setF] = useUrlFilters({ catalog: '', schema: '', stale_minutes: '' });
+  const [f, setF] = useUrlFilters({ catalog: '', schema: '', q: '', stale_minutes: '', internal: '', mine: '' });
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const me = useQuery({
+    queryKey: ['freshness', 'me'],
+    queryFn: () => api.get<{ user?: string; is_admin?: boolean }>('/auth/me'),
+    retry: false,
+    staleTime: 300_000,
+  });
+  const isAdmin = !!me.data?.is_admin;
+  const sla = useQuery({
+    queryKey: ['freshness', 'sla-status'],
+    queryFn: () => api.get<{ items: SlaStatus[] }>('/freshness_sla/status'),
+    retry: false,
+    refetchInterval: 30_000,
+  });
+  const slaByFqn = useMemo(() => new Map((sla.data?.items ?? []).map((s) => [s.fqn, s])), [sla.data]);
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['freshness', 'list', f],
     queryFn: () =>
       api.get<{ items: FreshnessItem[]; total: number }>('/freshness', {
         catalog: f.catalog || undefined,
         schema: f.schema || undefined,
+        q: f.q || undefined,
+        include_internal: f.internal === 'show' ? true : undefined,
         stale_minutes: f.stale_minutes || undefined,
       }),
     refetchInterval: 30_000,
@@ -96,10 +116,36 @@ export default function Page() {
         </span>
       ),
     },
+    {
+      key: 'sla_state',
+      label: 'SLA',
+      width: 90,
+      render: (_v, r) => {
+        const s = slaByFqn.get((r as unknown as FreshnessItem).fqn);
+        return s ? (
+          <span className="sk-badge" data-tone={slaTone(s.state) ?? 'muted'}>
+            {s.state}
+          </span>
+        ) : (
+          <span className="sk-badge" data-tone="muted">
+            none
+          </span>
+        );
+      },
+    },
+    { key: 'sla_due', label: 'Due at', type: 'time', width: 140 },
+    { key: 'owner', label: 'Owner', width: 110 },
     { key: 'last_writer', label: 'Writer', width: 110 },
     { key: 'last_query_id', label: 'Query', width: 220 },
     { key: 'source', label: 'Source', width: 80 },
   ];
+  const user = me.data?.user;
+  const rows = (data?.items ?? [])
+    .map((i) => {
+      const s = slaByFqn.get(i.fqn);
+      return { ...i, sla_due: s?.due_at ?? null, owner: s?.owner ?? null };
+    })
+    .filter((i) => f.mine !== 'mine' || !user || i.last_writer === user || i.owner === user);
   return (
     <div>
       <PageHeader
@@ -115,18 +161,23 @@ export default function Page() {
         fields={[
           { key: 'catalog', label: 'Catalog', placeholder: 'iceberg' },
           { key: 'schema', label: 'Schema' },
+          { key: 'q', label: 'Search', placeholder: 'table name' },
+          { key: 'mine', label: 'Owner', type: 'select', options: [{ value: 'mine', label: 'My tables' }] },
+          { key: 'internal', label: 'Backing tables', type: 'select', options: [{ value: 'show', label: 'Show (__vN)' }] },
           { key: 'stale_minutes', label: 'Stale', type: 'select', options: STALE },
         ]}
         value={f}
         onChange={(v) => setF(v as typeof f)}
       />
-      <SettingsPanel />
+      <SettingsPanel isAdmin={isAdmin} />
       {isLoading && <Spinner />}
       {error && <ErrorState error={error} onRetry={() => refetch()} />}
       {data && (
         <DataTable
           columns={columns}
-          rows={data.items as unknown as Row[]}
+          rows={rows as unknown as Row[]}
+          height={Math.max(360, (typeof window === 'undefined' ? 900 : window.innerHeight) - 300)}
+          onRowClick={(r) => navigate(tableHref(r as unknown as FreshnessItem))}
           csvName="freshness"
           emptyText="No tables tracked yet"
         />

@@ -333,6 +333,14 @@ async def delete_mv(ctx: Any, mv_id: Any, drop_objects: bool = True, user: str |
             await sched.pause_for_target("mv", d["id"])
         except Exception:
             log.warning("pausing schedule of mv %s failed", d["id"], exc_info=True)
+        try:
+            # Remove (not just pause) the MV's schedules: their name is derived from the view fqn, so a
+            # leftover row would collide (unique name) when the MV is re-created with a new id.
+            await ctx.db.execute(
+                "DELETE FROM schedules_schedules WHERE target_type = 'mv' AND target_id = %s", str(d["id"])
+            )
+        except Exception:
+            log.warning("deleting schedule of mv %s failed", d["id"], exc_info=True)
     if drop_objects and ctx.trino is not None:
         kw = {"user": user or d.get("owner"), "source": SOURCE}
         try:
@@ -633,6 +641,29 @@ async def schedule_target(ctx: Any, target_id: Any, params: dict[str, Any] | Non
 
 
 # ------------------------------------------------------------------ staleness
+_PHYS_SUFFIX = re.compile(r"__v\d+$")
+
+
+def logical_source(fqn: str) -> str:
+    """iceberg.s.t__v5 -> iceberg.s.t: a source that is itself a managed MV is read through its versioned table."""
+    return _PHYS_SUFFIX.sub("", fqn.lower())
+
+
+def _sid(v: Any) -> str | None:
+    """Snapshot ids are int64: JSON numbers lose precision in JS, so they travel as strings."""
+    return None if v is None else str(v)
+
+
+async def _source_head(ctx: Any, name: str) -> int | None:
+    head = await head_snapshot(ctx, name)
+    if head is not None:
+        return head
+    up = await get_def(ctx.db, name)  # a managed MV: its logical name is a view, the data is the live version
+    if up is not None and int(up["live_version"]) >= 1:
+        return await head_snapshot(ctx, physical_fqn(up, int(up["live_version"])))
+    return None
+
+
 async def staleness(ctx: Any, mv_id: Any) -> dict[str, Any]:
     d = await require_def(ctx.db, mv_id)
     last = await ctx.db.fetchrow(
@@ -641,16 +672,31 @@ async def staleness(ctx: Any, mv_id: Any) -> dict[str, Any]:
     )
     stored: dict[str, Any] = {}
     if last:
-        stored = last["source_snapshots"] or {}
-        if isinstance(stored, str):
-            stored = json.loads(stored)
-    names = list(dict.fromkeys([*(d.get("depends_on") or []), *stored]))
-    heads = await _heads(ctx, names)
-    sources = [{"fqn": n, "stored": stored.get(n), "head": heads.get(n)} for n in names]
+        raw = last["source_snapshots"] or {}
+        if isinstance(raw, str):
+            raw = json.loads(raw)
+        stored = {logical_source(k): v for k, v in raw.items()}  # one row per source, not per physical version
+    names = list(dict.fromkeys([*(logical_source(n) for n in (d.get("depends_on") or [])), *stored]))
+    if ctx.trino is None:
+        heads: dict[str, int | None] = {n: None for n in names}
+    else:
+        vals = await asyncio.gather(*(_source_head(ctx, n) for n in names))
+        heads = dict(zip(names, vals, strict=True))
+    sources = [{"fqn": n, "stored": _sid(stored.get(n)), "head": _sid(heads.get(n))} for n in names]
     stale = last is None or any(
-        s["head"] is not None and (s["stored"] is None or str(s["stored"]) != str(s["head"])) for s in sources
+        s["head"] is not None and (s["stored"] is None or s["stored"] != s["head"]) for s in sources
     )
-    return {"stale": bool(stale), "sources": sources, "last_refreshed_at": last["finished_at"] if last else None}
+    latest = await ctx.db.fetchrow(
+        "SELECT state, finished_at, error FROM managed_mv_refreshes WHERE mv_id = %s ORDER BY id DESC LIMIT 1", d["id"],
+    )
+    last_failure = None
+    if latest and latest.get("state") == "failed":
+        last_failure = {"at": latest.get("finished_at"), "error": latest.get("error")}
+    return {
+        "stale": bool(stale or last_failure), "sources": sources,
+        "last_refreshed_at": last["finished_at"] if last else None,
+        "live_version": d.get("live_version"), "last_failure": last_failure,
+    }
 
 
 # ------------------------------------------------------------------ registry service

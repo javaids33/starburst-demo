@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../shell/api';
 import { runSql, openInEditor } from '../../shell/trino';
-import { getFeaturePanels, getTableBadges, TableExtensionsView } from '../../shell/extensions';
+import { getFeaturePanels, TableExtensionsView } from '../../shell/extensions';
 import {
   ConfirmDialog,
   DataTable,
@@ -42,7 +42,7 @@ function InlineComment({ value, onSave, label }: { value: string; onSave: (v: st
     return (
       <span className="ce-inline">
         <span>{value || <span className="sk-muted">(no comment)</span>}</span>
-        <button type="button" className="sk-btn" aria-label={`Edit ${label}`} onClick={() => { setText(value); setEditing(true); }}>
+        <button type="button" className="sk-btn ce-edit-btn" aria-label={`Edit ${label}`} onClick={() => { setText(value); setEditing(true); }}>
           Edit
         </button>
       </span>
@@ -329,9 +329,6 @@ export function TablePage({ catalog, schema, table }: Ref) {
           <span className="ce-badges">
             <span>{d.type}</span>
             <span className="sk-muted">connector: {d.connector}</span>
-            {getTableBadges().map((b) => (
-              <b.Component key={b.id} table={ctx} />
-            ))}
           </span>
         }
         actions={<Actions t={t} d={d} />}

@@ -76,6 +76,7 @@ export type JobRunStatement = {
   trino_query_id: string | null;
   state: string;
   rows?: number | null;
+  sql?: string | null;
   error?: string | null;
 };
 export type JobRunDetail = { error?: string | null; statements?: JobRunStatement[] };

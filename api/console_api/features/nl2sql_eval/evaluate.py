@@ -185,6 +185,10 @@ async def score_case(ctx: Any, case: dict[str, Any], asker: Asker, run_as: str) 
     return out
 
 
+class _NothingEvaluated(Exception):
+    """Control flow: every case failed before any SQL was produced."""
+
+
 def _now() -> datetime:
     return datetime.now(UTC)
 
@@ -220,6 +224,12 @@ async def execute_run(
                 run_id, r["case_id"], r["generated_sql"], r["validated"], r["match"], r["error"], r["latency_ms"],
             )
         total = len(results)
+        if total and all((r["error"] or "").startswith("assistant:") for r in results):
+            # the assistant never answered any case: nothing was evaluated, so report no accuracy
+            await _update_run(ctx, run_id, provider=provider, model=model, total=total)
+            state = "failed"
+            error = ("Nothing was evaluated: " + results[0]["error"])[:500]
+            raise _NothingEvaluated
         matched = sum(1 for r in results if r["match"])
         validated = sum(1 for r in results if r["validated"])
         lat = [r["latency_ms"] for r in results if r["latency_ms"] is not None]
@@ -230,6 +240,8 @@ async def execute_run(
             validated_rate=(validated / total) if total else 0.0,
             avg_latency_ms=(sum(lat) / len(lat)) if lat else 0.0,
         )
+    except _NothingEvaluated:
+        pass
     except Exception as e:
         log.exception("nl2sql_eval run %s failed", run_id)
         state, error = "failed", str(e)[:500]

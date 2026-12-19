@@ -30,8 +30,8 @@ export type DrillQuery = {
   query_id: string;
   user: string | null;
   end_time: string | null;
-  cpu_s: number;
-  scan_bytes: number;
+  cpu_s: number | null;
+  scan_bytes: number | null;
   cost_usd: number;
   sql?: string | null;
 };
@@ -46,6 +46,49 @@ export type DrillUser = {
 };
 
 export type Drill = { team: string; period: string; users: DrillUser[] };
+
+type ApiAgg = { key: string; queries: number; cpu_s: number; scan_bytes: number; cost_usd: number };
+type ApiTopQuery = {
+  query_id: string;
+  end_time?: string | null;
+  user_name?: string | null;
+  cost_total_usd?: number | null;
+  sql?: string | null;
+};
+
+/** Raw payload of GET /chargeback/teams/{team}/drill. */
+export type DrillPayload = {
+  team: string;
+  period: string;
+  by_user?: ApiAgg[] | null;
+  top_queries?: ApiTopQuery[] | null;
+  users?: DrillUser[] | null;
+};
+
+/** Maps the API drill payload (by_user, top_queries) to the Drill the drawer renders. */
+export function normalizeDrill(p: DrillPayload): Drill {
+  if (p.users) return { team: p.team, period: p.period, users: p.users };
+  const top = p.top_queries ?? [];
+  const users: DrillUser[] = (p.by_user ?? []).map((u) => ({
+    user: u.key,
+    queries: u.queries,
+    cpu_s: u.cpu_s,
+    scan_bytes: u.scan_bytes,
+    cost_usd: u.cost_usd,
+    items: top
+      .filter((q) => q.user_name === u.key)
+      .map((q) => ({
+        query_id: q.query_id,
+        user: q.user_name ?? null,
+        end_time: q.end_time ?? null,
+        cpu_s: null,
+        scan_bytes: null,
+        cost_usd: q.cost_total_usd ?? 0,
+        sql: q.sql ?? null,
+      })),
+  }));
+  return { team: p.team, period: p.period, users };
+}
 
 export type SnapshotSummary = {
   id: number;

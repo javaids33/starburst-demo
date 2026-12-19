@@ -21,24 +21,40 @@ from . import Finding, Window, change
 RULE_ID = "R9"
 MIN_QUERIES = 5
 MIN_SHARE = 0.5  # column must appear in the predicates of at least this share of the table's queries
-MAX_TABLES = 10
+MAX_TABLES = 200  # a tiny cap hid filter-heavy but moderately used tables behind busier ones (see r5)
 BUCKETS = 16
 SKEW_RATIO = 10.0
 MIN_PARTITIONS = 4
 SOURCE = "console-tuning_advisor"
 _DATE_TYPES = ("date", "timestamp")
+# Connectors that cannot be partitioned via ALTER TABLE .. SET PROPERTIES, and metadata schemas.
+SKIP_CATALOGS = frozenset({"system", "tpch", "tpcds", "jmx", "memory", "blackhole", "mysql", "postgresql"})
+SKIP_SCHEMAS = frozenset({"information_schema"})
+
+
+def partitionable(parts: tuple[str, ...]) -> bool:
+    """False for catalogs/schemas that can never hold a partitioned (Iceberg/Hive) table."""
+    return len(parts) == 3 and parts[0] not in SKIP_CATALOGS and parts[1] not in SKIP_SCHEMAS
 
 TABLES_SQL = """
 SELECT t AS table_fqn, count(*)::int AS n
   FROM query_events_completed, unnest(tables) AS t
- WHERE NOT internal AND state = 'FINISHED' AND query_type = 'SELECT' AND sql IS NOT NULL
+ WHERE NOT internal AND source IS DISTINCT FROM 'console-tuning_advisor'
+   AND state = 'FINISHED' AND query_type = 'SELECT' AND sql IS NOT NULL
    AND end_time > now() - make_interval(secs => %s)
  GROUP BY t HAVING count(*) >= %s
  ORDER BY count(*) DESC LIMIT %s
 """
+PURGE_SQL = r"""
+DELETE FROM tuning_advisor_findings
+ WHERE rule_id = 'R9' AND status = 'open'
+   AND (scope_name ~* '^"?(system|tpch|tpcds|jmx|memory|blackhole|mysql|postgresql)"?\.'
+        OR scope_name ~* '\."?information_schema"?\.')
+"""
 QUERIES_SQL = """
 SELECT query_id, sql FROM query_events_completed
- WHERE NOT internal AND state = 'FINISHED' AND query_type = 'SELECT' AND sql IS NOT NULL AND %s = ANY(tables)
+ WHERE NOT internal AND source IS DISTINCT FROM 'console-tuning_advisor'
+   AND state = 'FINISHED' AND query_type = 'SELECT' AND sql IS NOT NULL AND %s = ANY(tables)
    AND end_time > now() - make_interval(secs => %s)
  ORDER BY end_time DESC LIMIT 200
 """
@@ -119,6 +135,8 @@ async def current_partitioning(ctx: Any, parts: tuple[str, ...]) -> list[str] | 
     if res.error or not res.rows:
         return None
     ddl = str(res.rows[0][0])
+    if not re.search(r"\bWITH\s*\(.*\bformat\s*=", ddl, re.I | re.S):
+        return None  # no file format property: not an Iceberg/Hive table (tpch, jdbc, views)
     m = re.search(r"partitioning\s*=\s*ARRAY\[(.*?)\]", ddl, re.I | re.S)
     if not m:
         return []
@@ -155,10 +173,12 @@ def transform_for(col: str, kind: str, dtype: str) -> str:
 
 async def evaluate(ctx: Any, window: Window) -> list[Finding]:
     out: list[Finding] = []
+    # Drop open findings written by earlier versions for tables that cannot be partitioned.
+    await ctx.db.execute(PURGE_SQL)
     for r in await ctx.db.fetch(TABLES_SQL, window.seconds, MIN_QUERIES, MAX_TABLES):
         tbl = r["table_fqn"]
         parts = sqlsafe.split_fqn(tbl)
-        if len(parts) != 3:
+        if not partitionable(parts):
             continue
         qrows = await ctx.db.fetch(QUERIES_SQL, tbl, window.seconds)
         counts: Counter[str] = Counter()

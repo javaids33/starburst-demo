@@ -69,6 +69,7 @@ async def mine(ctx: Ctx = Depends(get_ctx), user: str = Depends(current_user)) -
         "SELECT * FROM subscriptions_subs WHERE subscriber = ANY(%s) ORDER BY subject_fqn, id",
         await _my_subscribers(ctx, user),
     )
+    rows = await service.enrich(ctx, rows)
     return {"items": rows, "total": len(rows)}
 
 

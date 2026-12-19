@@ -12,14 +12,14 @@ const COLUMNS: Column<Incident>[] = [
   { key: 'severity', label: 'Severity', width: 100, render: (v) => <StatusBadge state={String(v)} /> },
   { key: 'status', label: 'Status', width: 100, render: (v) => <StatusBadge state={String(v)} /> },
   { key: 'kind', label: 'Kind', width: 150, render: (v) => <span className="sk-badge" data-tone="muted">{String(v)}</span> },
-  { key: 'title', label: 'Title' },
-  { key: 'fqn', label: 'Object', render: (v) => (v ? String(v) : '-') },
+  { key: 'title', label: 'Title', width: 440 },
+  { key: 'fqn', label: 'Object', width: 320, render: (v) => (v ? String(v) : '-') },
   { key: 'count', label: 'Count', type: 'number', width: 70 },
   { key: 'last_seen_at', label: 'Last seen', width: 110, render: (v) => <RelativeTime value={String(v)} /> },
 ];
 
 export default function Page() {
-  const [filters, setFilters] = useUrlFilters({ status: 'active', kind: '', severity: '', fqn: '' });
+  const [filters, setFilters] = useUrlFilters({ status: 'active', kind: '', severity: '', fqn: '', q: '' });
   const [selected, setSelected] = useState<number | null>(null);
   const q = useQuery({
     queryKey: ['incidents', 'list', filters],
@@ -42,7 +42,8 @@ export default function Page() {
             key: 'severity', label: 'Severity', type: 'select',
             options: ['critical', 'warning', 'info'].map((s) => ({ value: s, label: s })),
           },
-          { key: 'fqn', label: 'Object', placeholder: 'catalog.schema.table' },
+          { key: 'q', label: 'Search', placeholder: 'title or object contains...' },
+          { key: 'fqn', label: 'Object', placeholder: 'catalog, schema or table (contains)' },
         ]}
       />
       {q.isLoading && <Spinner />}

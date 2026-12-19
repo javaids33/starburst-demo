@@ -210,3 +210,15 @@ async def test_api(ctx: Any, trino: Any) -> None:
         j = (await c.post("/api/v1/repl_jobs/jobs", json=JOB)).json()
         r = await c.post(f"/api/v1/repl_jobs/jobs/{j['id']}/reset-watermark")
         assert r.status_code == 200 and r.json()["watermark"] is None
+
+
+async def test_merge_rows_written_uses_statement_count_not_event_rows(ctx: Any, trino: Any, monkeypatch: Any) -> None:
+    async def fake_written(_ctx: Any, _qid: Any, _fb: int) -> int:
+        return 2  # Iceberg delete + insert rows for one updated row
+
+    monkeypatch.setattr(engine, "written_rows", fake_written)
+    script_source(trino, count=1, merged=1)
+    job = await service.create(ctx, JOB)
+    await service.reset_watermark(ctx, job["id"], "2026-01-01 00:00:00.000000 UTC")
+    row = await engine.run_job(ctx, job["id"], "manual", "bob")
+    assert row["rows_read"] == 1 and row["rows_written"] == 1

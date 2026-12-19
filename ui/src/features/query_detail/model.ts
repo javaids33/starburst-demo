@@ -186,3 +186,38 @@ export function parseSimilar(d: unknown): SimilarRun[] {
   const arr = Array.isArray(d) ? d : d && typeof d === 'object' && Array.isArray((d as Obj).items) ? ((d as Obj).items as unknown[]) : [];
   return arr.filter((x): x is SimilarRun => !!x && typeof x === 'object' && typeof (x as Obj).query_id === 'string');
 }
+
+/** Statement label derived from the SQL (Trino reports CTAS as INSERT). Falls back to the stored type. */
+export function statementLabel(sql: unknown, stored: unknown): string | null {
+  const fallback = typeof stored === 'string' && stored !== '' ? stored : null;
+  if (typeof sql !== 'string') return fallback;
+  const t = stripSql(sql).trim().replace(/\s+/g, ' ');
+  if (/^create (or replace )?table\b.*\bas\b/i.test(t) && !/^create (or replace )?table\s+(if not exists\s+)?\S+\s*\(/i.test(t)) return 'CREATE TABLE AS';
+  if (/^create (or replace )?materialized view\b/i.test(t)) return 'CREATE MATERIALIZED VIEW';
+  if (/^create (or replace )?view\b/i.test(t)) return 'CREATE VIEW';
+  return fallback;
+}
+
+function stripSql(sql: string): string {
+  return sql.replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ');
+}
+
+/** Tables named after FROM / JOIN / USING in the SQL, excluding CTE names. Best effort, source 'parsed'. */
+export function parseSqlInputTables(sql: unknown): string[] {
+  if (typeof sql !== 'string') return [];
+  const text = stripSql(sql).replace(/'(?:[^']|'')*'/g, "''");
+  const ctes = new Set<string>();
+  for (const m of text.matchAll(/(?:\bwith\s+(?:recursive\s+)?|,\s*)("?[\w$]+"?)\s*(?:\([^()]*\))?\s+as\s*\(/gi)) ctes.add(m[1].replace(/"/g, '').toLowerCase());
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const re = /\b(?:from|join)\s+((?:"[^"]+"|[\w$]+)(?:\s*\.\s*(?:"[^"]+"|[\w$]+)){0,2})/gi;
+  for (const m of text.matchAll(re)) {
+    const name = m[1].replace(/\s+/g, '').replace(/"/g, '');
+    if (!name || ctes.has(name.toLowerCase()) || /^(select|unnest|lateral|table|values)$/i.test(name)) continue;
+    if (!seen.has(name)) {
+      seen.add(name);
+      out.push(name);
+    }
+  }
+  return out;
+}

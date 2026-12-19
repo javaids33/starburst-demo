@@ -24,7 +24,16 @@ export default function JobsTab({ onOpenRuns }: { onOpenRuns: (id: number) => vo
     { key: 'mode', label: 'Mode', width: 100 },
     { key: 'cron', label: 'Schedule', width: 120, render: (v) => (v ? <code>{String(v)}</code> : '-') },
     { key: 'state', label: 'State', width: 100, render: (_v, r) => <StatusBadge state={jobState(r)} /> },
-    { key: 'last_status', label: 'Last run', width: 110, render: (v) => (v ? <StatusBadge state={String(v)} /> : '-') },
+    { key: 'last_status', label: 'Last run', width: 170, render: (v, r) =>
+        v ? (
+          <span>
+            <StatusBadge state={String(v)} />
+            {String(v) === 'failed' && (
+              <button type="button" className="sk-btn" style={{ marginLeft: 4 }} aria-label={`Error of ${r.name}`} onClick={() => onOpenRuns(r.id)}>Error</button>
+            )}
+          </span>
+        ) : '-',
+    },
     {
       key: 'last_success_at', label: 'Lag', width: 130,
       render: (v) => {

@@ -81,3 +81,35 @@ export const EMPTY_DRAFT: RuleDraft = {
   enabled: true,
   criticality: 'normal',
 };
+
+/** Case-insensitive substring match on a text field. */
+export function matchesText(value: string, q: string): boolean {
+  const needle = q.trim().toLowerCase();
+  return !needle || value.toLowerCase().includes(needle);
+}
+
+/** Filter sources by type and text, classified (non-unknown) sources first, then busiest. */
+export function filterSources<R extends { source: string; queries: number; source_workload_type: string }>(
+  rows: R[],
+  type: string,
+  q: string,
+): R[] {
+  const rank = (r: R) => (r.source_workload_type === 'unknown' ? 1 : 0);
+  return rows
+    .filter((r) => (!type || r.source_workload_type === type) && matchesText(r.source, q))
+    .sort((a, b) => rank(a) - rank(b) || Number(b.queries) - Number(a.queries) || a.source.localeCompare(b.source));
+}
+
+/** Sources and query counts per workload type, with the top source names. */
+export function sourcesByType<R extends { source: string; queries: number; source_workload_type: string }>(
+  rows: R[],
+): Record<string, { sources: number; queries: number; names: string[] }> {
+  const out: Record<string, { sources: number; queries: number; names: string[] }> = {};
+  for (const r of [...rows].sort((a, b) => Number(b.queries) - Number(a.queries))) {
+    const e = (out[r.source_workload_type] ??= { sources: 0, queries: 0, names: [] });
+    e.sources += 1;
+    e.queries += Number(r.queries);
+    e.names.push(r.source);
+  }
+  return out;
+}

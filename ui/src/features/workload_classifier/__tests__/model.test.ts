@@ -51,3 +51,23 @@ describe('draftErrors', () => {
     expect(errs.some((e) => e.startsWith('Invalid regex'))).toBe(true);
   });
 });
+
+import { filterSources, sourcesByType } from '../model';
+
+describe('source filtering', () => {
+  const src = [
+    { source: 'acc-1', queries: 50, source_workload_type: 'unknown' },
+    { source: 'superset', queries: 6, source_workload_type: 'dashboard' },
+    { source: 'prod-app-pricing', queries: 6, source_workload_type: 'prod_app' },
+  ];
+  it('puts classified sources first', () => {
+    expect(filterSources(src, '', '').map((r) => r.source)).toEqual(['prod-app-pricing', 'superset', 'acc-1']);
+  });
+  it('filters by type and text', () => {
+    expect(filterSources(src, 'dashboard', '').map((r) => r.source)).toEqual(['superset']);
+    expect(filterSources(src, '', 'PRICING').map((r) => r.source)).toEqual(['prod-app-pricing']);
+  });
+  it('summarises per type', () => {
+    expect(sourcesByType(src).dashboard).toEqual({ sources: 1, queries: 6, names: ['superset'] });
+  });
+});

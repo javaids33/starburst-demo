@@ -211,7 +211,10 @@ async def fire(ctx: Any, t: dict[str, Any], now: datetime | None = None) -> bool
     if claimed is None:
         return False
     snap = await latest_snapshot(ctx, t["watch_fqn"])
-    params: dict[str, Any] = {"snapshot_id": snap[0] if snap else t["last_snapshot_id"]}
+    snapshot_id = snap[0] if snap else t["last_snapshot_id"]
+    # Targets (jobs, DAGs) reject params they have not declared, so fire with none; the snapshot is
+    # recorded on the trigger and published on the bus instead.
+    params: dict[str, Any] = {}
     fn = ctx.registry.get("schedule_target", t["target_type"])
     try:
         if fn is None:
@@ -227,12 +230,12 @@ async def fire(ctx: Any, t: dict[str, Any], now: datetime | None = None) -> bool
     await ctx.db.execute(
         "UPDATE event_triggers_triggers SET last_fired_at = %s, last_run_id = %s, last_error = NULL, "
         "last_snapshot_id = COALESCE(%s, last_snapshot_id) WHERE id = %s",
-        now, str(run_id) if run_id is not None else None, params["snapshot_id"], t["id"],
+        now, str(run_id) if run_id is not None else None, snapshot_id, t["id"],
     )
     try:
         ctx.bus.publish("event_trigger.fired", {"trigger_id": str(t["id"]), "target_type": t["target_type"],
                                                 "target_id": t["target_id"], "run_id": run_id,
-                                                "snapshot_id": params["snapshot_id"]})
+                                                "snapshot_id": snapshot_id})
     except Exception:
         pass
     return True

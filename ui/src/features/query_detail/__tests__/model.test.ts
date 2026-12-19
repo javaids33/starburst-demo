@@ -36,3 +36,15 @@ describe('model', () => {
     expect(timingSegments({}).every((x) => x.pct === 0)).toBe(true);
   });
 });
+
+import { parseSqlInputTables, statementLabel } from '../model';
+describe('sql fallbacks', () => {
+  it('parses input tables and skips CTEs', () => {
+    const sql = 'CREATE TABLE iceberg.acme.out AS WITH x AS (SELECT * FROM iceberg.acme.stg_lineitem) SELECT * FROM x JOIN "iceberg"."acme_src"."supplier" s ON 1=1 -- from nope.t';
+    expect(parseSqlInputTables(sql)).toEqual(['iceberg.acme.stg_lineitem', 'iceberg.acme_src.supplier']);
+  });
+  it('labels CTAS', () => {
+    expect(statementLabel('create table a.b.c as select 1', 'INSERT')).toBe('CREATE TABLE AS');
+    expect(statementLabel('insert into a select 1', 'INSERT')).toBe('INSERT');
+  });
+});

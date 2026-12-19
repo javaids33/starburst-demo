@@ -225,3 +225,19 @@ async def test_worker_loop_end_to_end(ctx_t: Any) -> None:
         assert (await _fires(ctx, s["id"]))[0]["state"] == "succeeded"
     finally:
         task.cancel()
+
+
+async def test_list_estimates_duration_from_fire_history(ctx_t: Any) -> None:
+    from console_api.features.schedules import router
+
+    ctx, _ = ctx_t
+    s = await _make(ctx)
+    base = datetime(2030, 1, 1, tzinfo=UTC)
+    for i, d in enumerate((10.0, 30.0, 20.0)):
+        await ctx.db.execute(
+            "INSERT INTO schedules_fires (schedule_id, scheduled_for, fired_at, state, duration_s, finished_at) "
+            "VALUES (%s,%s,%s,'failed',%s,%s)",
+            s["id"], base + timedelta(minutes=i), base + timedelta(minutes=i), d, base + timedelta(minutes=i),
+        )
+    out = await router._list(ctx, None, None, None, 10, 0)
+    assert out["items"][0]["est_duration_s"] == 20
