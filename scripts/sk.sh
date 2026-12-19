@@ -76,6 +76,9 @@ case "$cmd" in
     if [ "$demo" = 1 ] && [ -f scripts/seed/demo_config.py ]; then
       echo "== seed: demo_config.py"; "$py" scripts/seed/demo_config.py
     fi
+    if [ "$demo" = 1 ] && [ -f scripts/seed/demo_workflows.py ]; then
+      echo "== seed: demo_workflows.py"; "$py" scripts/seed/demo_workflows.py
+    fi
     if curl -fsS "$API/api/v1/features" 2>/dev/null | grep -q '"lineage"'; then
       curl -fsS -X POST -H "X-Starkey-User: ${SK_ADMIN_USER:-admin}" "$API/api/v1/lineage/rescan" >/dev/null && echo "lineage rescan triggered" || echo "lineage rescan failed (non-fatal)"
     fi
