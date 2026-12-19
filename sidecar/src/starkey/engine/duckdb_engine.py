@@ -14,6 +14,7 @@ import duckdb
 import pyarrow as pa
 
 from starkey.config import settings
+from starkey.engine.arrow_compat import fetch_arrow
 from starkey.governance.audit import audit_query
 from starkey.governance.metrics import (
     BYTES_SCANNED_TOTAL,
@@ -125,7 +126,7 @@ class DuckDBEngine:
             tables_accessed=tables_accessed,
             engine_routed_reason=engine_routed_reason,
         )
-        return result.fetch_arrow_table()
+        return fetch_arrow(result)
 
     def execute_fetchall(
         self,
@@ -160,8 +161,14 @@ class DuckDBEngine:
             self._conn.execute(f"CREATE OR REPLACE VIEW {name} AS {sql}")
 
     def create_table_from_arrow(self, name: str, table: pa.Table) -> None:
+        """Materialise an Arrow table as a DuckDB table (replacing any existing one)."""
+        tmp = f"__starkey_arrow_{threading.get_ident()}"
         with self._lock:
-            self._conn.execute(f"CREATE OR REPLACE TABLE {name} AS SELECT * FROM arrow_table", {"arrow_table": table})
+            self._conn.register(tmp, table)
+            try:
+                self._conn.execute(f'CREATE OR REPLACE TABLE "{name}" AS SELECT * FROM "{tmp}"')
+            finally:
+                self._conn.unregister(tmp)
 
     # ── Catalog attachment (Trino, Postgres, MySQL, etc.) ─────────────────
 

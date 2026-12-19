@@ -6,6 +6,7 @@ Wires all components together in dependency order.
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -129,10 +130,24 @@ async def lifespan(app: FastAPI):
         iceberg_manager=iceberg_mgr,
     )
 
+    # 13b. Policy-governed table load (STARKEY_POLICY_TABLES, or the console's compiled policies when
+    # STARKEY_CONSOLE_URL is set and no tables are configured). select/filter run before data enters DuckDB.
+    state_provider = None
+    if iceberg_mgr is not None and (settings.table_policies or os.environ.get("STARKEY_CONSOLE_URL")):
+        import asyncio
+
+        from starkey.iceberg.reader import IcebergReader
+
+        loaded = await asyncio.to_thread(
+            iceberg_mgr.load_policy_tables, IcebergReader(), duckdb_engine.create_table_from_arrow
+        )
+        logger.info("policy tables loaded: %s", [(t["schema"], t["table"], t["loaded_rows"]) for t in loaded])
+        state_provider = iceberg_mgr.policy_state
+
     # 14. Trino Console registration + heartbeats (opt-in: no-op unless STARKEY_CONSOLE_URL is set)
     from starkey.console_reporter import start_from_env
 
-    console_reporter = start_from_env(tenant=settings.tenant_id, version="0.1.0")
+    console_reporter = start_from_env(tenant=settings.tenant_id, version="0.1.0", state_provider=state_provider)
 
     logger.info("starkey ready: rest=%d flight=%d metrics=%d", settings.rest_port, settings.flight_port, settings.metrics_port)
 

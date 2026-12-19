@@ -14,6 +14,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from starkey.config import settings
+from starkey.engine.arrow_compat import fetch_arrow
 from starkey.engine.cache import QueryCache
 from starkey.engine.query_router import Engine, QueryRouter
 from starkey.governance.audit import audit_query
@@ -81,7 +82,7 @@ async def query(req: QueryRequest, request: Request):
         tables_accessed=plan.tables_owned + plan.tables_unowned,
         engine_routed_reason=",".join(r.value for r in plan.reasons),
     )
-    arrow_table = result.fetch_arrow_table()
+    arrow_table = fetch_arrow(result)
 
     duration_ms = (time.monotonic() - start) * 1000
 
@@ -145,7 +146,7 @@ async def query_stream(sql: str = Query(...), format: str = Query("json")):
         async def generate():
             result = _duckdb.execute(effective_sql, tables_accessed=plan.tables_owned)
             batch_size = 1000
-            arrow = result.fetch_arrow_table()
+            arrow = fetch_arrow(result)
             for i in range(0, len(arrow), batch_size):
                 chunk = arrow.slice(i, batch_size)
                 data = json.dumps(chunk.to_pydict(), default=str)
@@ -157,7 +158,7 @@ async def query_stream(sql: str = Query(...), format: str = Query("json")):
 
         async def generate_arrow():
             result = _duckdb.execute(effective_sql, tables_accessed=plan.tables_owned)
-            arrow = result.fetch_arrow_table()
+            arrow = fetch_arrow(result)
             sink = pa.BufferOutputStream()
             writer = pa.ipc.new_stream(sink, arrow.schema)
             batch_size = 10000
@@ -185,7 +186,7 @@ async def query_async(req: QueryRequest):
                 sql = _row_filter.inject(sql)
 
             result = _duckdb.execute(sql, req.params, tables_accessed=plan.tables_owned)
-            arrow = result.fetch_arrow_table()
+            arrow = fetch_arrow(result)
             columns = arrow.column_names
             rows_dict = arrow.to_pydict()
             row_list = []

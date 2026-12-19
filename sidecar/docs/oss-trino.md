@@ -36,14 +36,14 @@ Verified by the `pod_trino_spike` task against `trinodb/trino:484` (dev stack, n
 
 ## Known issues outside this task's owned files (report to the sidecar owner)
 
-1. `api/query.py` and other callers use `result.fetch_arrow_table()` on a DuckDB cursor; DuckDB 2.x removed it (`to_arrow_table`). **Local DuckDB queries (path A) currently return 500 with the Docker image's duckdb**; federated plans are unaffected because they return a `TrinoResult`. Pin `duckdb<1.4` or rename the call.
-2. `sidecar/Dockerfile`: needs `README.md` copied next to `pyproject.toml` (hatch readme), and the pre-install `RUN python -c "...for/try..."` is a one-line syntax error. The spike built with a temp Dockerfile that fixes both.
+1. ~~DuckDB 2.x removed `fetch_arrow_table()`~~ **Fixed**: every DuckDB result goes through `starkey.engine.arrow_compat.fetch_arrow` (`to_arrow_table` on DuckDB >= 1.4/2.x, `fetch_arrow_table` on older 1.x), so local DuckDB queries (path A) work again.
+2. ~~`Dockerfile` did not build~~ **Fixed**: `README.md` is copied next to `pyproject.toml`, and the extension pre-install is a heredoc run as the `starkey` user (extensions land in the runtime user's `~/.duckdb`). `docker build -t starkey:local .` works from the repo root.
 3. `/readyz` reports not_ready while `s3` has no buckets configured; Trino side is healthy.
 
 ## Running the spike by hand
 
 ```bash
-docker build -t starkey-spike:local -f <fixed Dockerfile> sidecar
+docker build -t starkey-spike:local sidecar
 docker run -d --name starkey-spike --network trino-console_default -p 18765:8765 \
   -e STARKEY_MODE=dev -e STARKEY_TENANT_ID=acme -e STARKEY_STARBURST_HOST=trino -e STARKEY_STARBURST_PORT=8080 \
   -e STARKEY_STARBURST_TLS_ENABLED=false -e STARKEY_STARBURST_CATALOG=iceberg -e STARKEY_STARBURST_SCHEMA=demo \
@@ -54,3 +54,26 @@ curl -s -X POST localhost:18765/query -H 'content-type: application/json' \
 ```
 
 Integration tests: `cd sidecar && python -m pytest tests/test_trino_live.py -m integration` (needs Trino at `STARKEY_TEST_TRINO_URL`, default `http://localhost:8080`).
+
+## Read-only pod against the Trino Console stack (verified)
+
+Loads `iceberg.demo.t` through the Iceberg REST catalog with MinIO's read-only `sidecar` user, serves it from DuckDB, and registers with the console:
+
+```bash
+docker build -t starkey:local .
+docker run -d --name starkey-local --network trino-console_default -p 18765:8765 \
+  -e STARKEY_MODE=dev -e STARKEY_TENANT_ID=acme -e STARKEY_POD_NAME=starkey-local -e STARKEY_POD_ENDPOINT=http://starkey-local:8765 \
+  -e STARKEY_STARBURST_HOST=trino -e STARKEY_STARBURST_PORT=8080 -e STARKEY_STARBURST_TLS_ENABLED=false \
+  -e STARKEY_STARBURST_CATALOG=iceberg -e STARKEY_STARBURST_SCHEMA=demo -e STARKEY_HMS_ENABLED=false -e STARKEY_KAFKA_ENABLED=false \
+  -e STARKEY_ICEBERG_CATALOG_TYPE=rest -e STARKEY_ICEBERG_CATALOG_URI=http://iceberg-rest:8181 -e STARKEY_ICEBERG_WAREHOUSE=s3://warehouse/ \
+  -e STARKEY_ICEBERG_COMPACTION_ENABLED=false -e STARKEY_ICEBERG_SNAPSHOT_EXPIRY_ENABLED=false \
+  -e STARKEY_ICEBERG_ORPHAN_CLEANUP_ENABLED=false -e STARKEY_ICEBERG_MANIFEST_REWRITE_ENABLED=false \
+  -e STARKEY_S3_ENDPOINT_URL=http://minio:9000 -e STARKEY_S3_PATH_STYLE=true \
+  -e AWS_ACCESS_KEY_ID=sidecar -e AWS_SECRET_ACCESS_KEY=sidecar-readonly -e AWS_REGION=us-east-1 \
+  -e 'STARKEY_POLICY_TABLES=[{"schema":"demo","table":"t"}]' -e STARKEY_POLICY_VERSION=local-v1 \
+  -e STARKEY_CONSOLE_URL=http://api:8700 starkey:local
+curl -s -X POST localhost:18765/query -H 'content-type: application/json' -d '{"sql":"SELECT count(*) AS n FROM t"}'   # [[25]], engine duckdb
+curl -s localhost:8700/api/v1/pod_registry   # starkey-local, status online, table_count 1
+```
+
+At startup the pod loads every `STARKEY_POLICY_TABLES` entry (or, when none are set and `STARKEY_CONSOLE_URL` is, the console's compiled policies) with `select`/`filter` applied before the data enters DuckDB, and heartbeats the served tables (snapshot id, rows, policy_version) to the console.

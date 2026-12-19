@@ -73,6 +73,10 @@ class IcebergManager:
         elif settings.iceberg_catalog_type == "rest":
             catalog_config["uri"] = settings.iceberg_catalog_uri
             catalog_config["warehouse"] = settings.iceberg_warehouse
+            if settings.s3_endpoint_url:  # MinIO / on-prem S3 behind a REST catalog
+                catalog_config["s3.endpoint"] = settings.s3_endpoint_url
+                catalog_config["s3.region"] = settings.s3_region
+                catalog_config["s3.force-virtual-addressing"] = str(not settings.s3_path_style).lower()
         elif settings.iceberg_catalog_type == "hive":
             catalog_config["uri"] = settings.hms_uri
             catalog_config["warehouse"] = settings.iceberg_warehouse
