@@ -1,5 +1,16 @@
 # Starkey core stack. Extra per-feature services live in deploy/services/*.yaml
 # and are added by scripts/sk.sh. Run from the repo root:  scripts/sk.sh up
+#
+# Memory budget (laptop, Docker Desktop):
+#   core: trino 3G heap (+1G), minio 0.3G, iceberg-rest 0.4G, postgres 0.3G,
+#         api 0.3G, ui 0.05G, sinks 0.1G  ~= 5.5G
+#   profiles: prod +2G, ai (ollama 7B) +6G, sources +0.8G, cdc +1.5G,
+#         marquez +1G, obs +0.5G, gateway +0.3G   (enable at most two at once)
+#
+# Trino config: base files in deploy/trino/etc are mounted at /etc/trino/base and
+# assembled by bin/starkey-entrypoint.sh. Features add files by mounting into
+# /etc/trino/conf.d/*.properties (config) or /etc/trino/listeners/*.properties
+# (event listeners) from their own service file. Changes need a Trino restart.
 name: starkey
 
 x-s3-admin: &s3-admin
@@ -82,16 +93,15 @@ services:
       trino-init: { condition: service_completed_successfully }
       iceberg-rest: { condition: service_healthy }
       postgres: { condition: service_healthy }
+    entrypoint: ["sh", "/etc/trino/bin/starkey-entrypoint.sh"]
     volumes:
-      - ./trino/etc/config.properties:/etc/trino/config.properties:ro
-      - ./trino/etc/jvm.config:/etc/trino/jvm.config:ro
-      - ./trino/etc/node.properties:/etc/trino/node.properties:ro
-      - ./trino/etc/log.properties:/etc/trino/log.properties:ro
-      - ./trino/etc/http-event-listener.properties:/etc/trino/http-event-listener.properties:ro
+      - ./trino/etc:/etc/trino/base:ro
+      - ./trino/bin:/etc/trino/bin:ro
       - trino-catalog:/etc/trino/catalog
     ports: ["8080:8080"]
     healthcheck:
-      test: ["CMD-SHELL", "trino --execute 'SELECT 1' >/dev/null 2>&1 || exit 1"]
+      # dedicated user/source so telemetry can drop these (api_events ignores starkey-healthcheck)
+      test: ["CMD-SHELL", "trino --server localhost:8080 --user starkey-health --source starkey-healthcheck --execute 'SELECT 1' >/dev/null 2>&1 || exit 1"]
       interval: 5s
       retries: 40
       start_period: 20s
@@ -115,7 +125,7 @@ services:
 
   ui:
     build: ../ui
-    depends_on: { api: { condition: service_started } }
+    depends_on: { api: { condition: service_healthy } }
     ports: ["3000:80"]
 
 volumes:
