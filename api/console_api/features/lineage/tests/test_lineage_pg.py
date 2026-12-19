@@ -224,3 +224,19 @@ async def test_router(pg_db):
         assert (await c.delete("/api/v1/lineage/edges", params={"src": "x.s.a", "dst": "x.s.b"})).status_code == 404
         assert (await c.get("/api/v1/lineage/")).status_code == 200
         assert c.ctx.registry.get("service", "lineage") is not None
+
+
+async def test_mv_over_mv_keeps_logical_view_edges(pg_db):
+    """Managed MVs: CTAS b__v1 reads view a (Trino reports only a__v1 as input; `tables` also names a), then
+    CREATE VIEW b AS SELECT * FROM b__v1 reads nothing. Both must leave edges so a's failure reaches b."""
+    a, a1, b, b1 = "iceberg.m.a", "iceberg.m.a__v1", "iceberg.m.b", "iceberg.m.b__v1"
+    await ingest.apply_row(pg_db, row_from(make_trino_event(
+        "completed", "mv1", sql=f"CREATE TABLE {b1} AS SELECT * FROM {a}", query_type="INSERT",
+        inputs=[(a1, ["id"], 1)], output=(b1, [("id", [(a1, "id")])]), tables=[a1, a], end_time=T0)))
+    await ingest.apply_row(pg_db, row_from(make_trino_event(
+        "completed", "mv2", sql=f"CREATE OR REPLACE VIEW {b} AS SELECT * FROM {b1}", query_type="DATA_DEFINITION",
+        output=(b, []), tables=[b1], end_time=T0)))
+    edges = {(r["src"], r["dst"], r["edge_type"]) for r in await pg_db.fetch("SELECT * FROM lineage_edges")}
+    assert edges == {(a1, b1, "write"), (a, b1, "write"), (b1, b, "view")}
+    down = await LineageService(make_ctx(db=pg_db)).downstream(a, 5)
+    assert [(d["fqn"], d["distance"]) for d in down] == [(b1, 1), (b, 2)]

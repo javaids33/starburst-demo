@@ -74,6 +74,14 @@ def column_transform(sources: list[dict[str, Any]]) -> str:
     return "passthrough" if len(sources) == 1 else "derived"
 
 
+def referenced_only(row: dict[str, Any], inputs: list[str], out: str | None) -> list[str]:
+    """Objects the query referenced that Trino did not read physically: views it expanded (including managed-MV
+    views over `<name>__vN` tables). `input_tables` alone loses these logical sources, so an MV built on other
+    MVs, or a CREATE VIEW, would have no edge from what it names."""
+    seen = set(inputs)
+    return [t for t in dict.fromkeys(row.get("tables") or []) if t not in seen and t != out]
+
+
 async def apply_row(db: Any, row: dict[str, Any]) -> bool:
     """Apply one completed query_events row. Returns True when it produced edges."""
     if row.get("state") not in (None, "FINISHED"):
@@ -82,18 +90,21 @@ async def apply_row(db: Any, row: dict[str, Any]) -> bool:
     qid = row.get("query_id") or ""
     out = row.get("output_table")
     inputs = [t for t in dict.fromkeys(row.get("input_tables") or [])]
+    refs = referenced_only(row, inputs, out)
     if not out:
-        if inputs:
-            await db.execute(TOUCH_READ, ts, inputs)
+        if inputs or refs:
+            await db.execute(TOUCH_READ, ts, inputs + refs)
         return False
-    srcs = [t for t in inputs if t != out]
+    # a DDL that reads nothing (CREATE VIEW) defines a view edge; the view scanner keeps those current
+    ref_type = "view" if not inputs and (row.get("query_type") or "").upper() == "DATA_DEFINITION" else "write"
+    srcs = [(t, "write") for t in inputs if t != out] + [(t, ref_type) for t in refs]
     async with db.transaction() as tx:
         await tx.execute(UPSERT_NODE, out, "table", ts, ts)
         await tx.execute(MARK_WRITE, ts, qid, out, ts)
-        for s in srcs:
+        for s, etype in srcs:
             await tx.execute(UPSERT_NODE, s, "table", ts, ts)
-            await tx.execute(INSERT_RUN, s, out, "write", qid)
-            await tx.execute(UPSERT_EDGE, s, out, "write", ts, ts, s, out, "write", qid)
+            await tx.execute(INSERT_RUN, s, out, etype, qid)
+            await tx.execute(UPSERT_EDGE, s, out, etype, ts, ts, s, out, etype, qid)
         cl = _jsonish(row.get("column_lineage")) or {}
         for col in cl.get("columns") or []:
             dst_col = (col.get("column") or "").lower()

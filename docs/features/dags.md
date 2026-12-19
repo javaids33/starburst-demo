@@ -57,3 +57,12 @@ GET /runs?dag_id; GET /runs/{id} (node runs); POST /runs/{id}/retry_failed (fail
 - [ ] Every acceptance item above checked, with evidence (commands/output) in the report.
 - [ ] `ruff check` / `npm run typecheck && npm run lint && npm test` clean for owned paths; unit tests added.
 - [ ] Report lists contract deviations, shared-file requests and any sidecar files changed.
+
+## Findings (Acme Retail scenario, scripts/scenario/acme_retail.py)
+
+- run.finished `outputs` for a **failed** DAG run are now the outputs its failed / upstream_failed / held nodes produced in
+  their last successful run of the DAG (what the run left stale), not the union of what healthy nodes wrote. The union made
+  `run_failed` incidents and subscription notices name tables that refreshed fine ("failed writing stg_orders").
+  Succeeded runs still report the union.
+- A retried run (`retry_failed`) that then succeeds publishes no second run.finished, so the engine resolves the DAG's
+  `run_failed` incidents itself (incidents service, dedup prefix `dag:<id>:`).

@@ -97,3 +97,15 @@ async def test_scan_live_trino(pg_db):
                      f"DROP TABLE IF EXISTS iceberg.{schema}.b", f"DROP SCHEMA IF EXISTS iceberg.{schema}"):
             await trino.execute(stmt, source="console-internal")
         await trino.aclose()
+
+
+async def test_view_scan_leaves_managed_mv_freshness(pg_db):
+    """A managed-MV view is stamped by its refreshes; the view scan's newest-upstream time must not replace it."""
+    svc = FreshnessService(make_ctx(db=pg_db))
+    await svc.upsert_event("iceberg.demo.mv", T0, "alice", "q1")
+    await svc.set_kind("iceberg.demo.mv", "mv")
+    await svc.upsert_view("iceberg", "demo", "mv", T0 + timedelta(hours=2))
+    got = await svc.get("iceberg.demo.mv")
+    assert got["kind"] == "mv" and got["last_data_change_at"] == T0
+    await svc.upsert_view("iceberg", "demo", "plain", T0)
+    assert (await svc.get("iceberg.demo.plain"))["kind"] == "view"

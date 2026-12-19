@@ -182,10 +182,29 @@ async def compute_depends_on(ctx: Any, d: dict[str, Any]) -> list[str]:
                 f = make_fqn(t["catalog"], st["schema"], st["table"])
                 if f not in out:
                     out.append(f)
-        return out or fallback
+        return await _logical_names(ctx, out) or fallback
     except Exception as e:
         log.debug("EXPLAIN IO failed, using parse fallback: %s", e)
         return fallback
+
+
+_PHYS_RE = re.compile(r"^(?P<view>.+)__v\d+$")
+
+
+async def _logical_names(ctx: Any, fqns: list[str]) -> list[str]:
+    """EXPLAIN IO expands managed-MV views to their live `<name>__vN` table; map those back to the MV's view fqn
+    so depends_on names the MV (mv_groups closures and staleness follow MVs, not a physical version)."""
+    if not any(_PHYS_RE.match(f) for f in fqns):
+        return fqns
+    rows = await ctx.db.fetch("SELECT catalog, schema_name, name FROM managed_mv_defs")
+    views = {view_fqn(r) for r in rows}
+    out: list[str] = []
+    for f in fqns:
+        m = _PHYS_RE.match(f)
+        name = m.group("view") if m and m.group("view") in views else f
+        if name not in out:
+            out.append(name)
+    return out
 
 
 # ------------------------------------------------------------------ registry-facing reads
@@ -430,10 +449,17 @@ async def _stamp_comment(ctx: Any, d: dict[str, Any], kw: dict[str, Any]) -> Non
     await ctx.trino.execute_checked(f"COMMENT ON VIEW {_q_view(d)} IS {sql_literal(text)}", **kw)
 
 
-async def _register_kinds(ctx: Any, d: dict[str, Any]) -> None:
+async def _register_kinds(ctx: Any, d: dict[str, Any], refreshed: tuple[str | None, str | None] | None = None) -> None:
+    """refreshed = (user, query_id) of a refresh that just swapped in new data: stamps the view's freshness, since
+    the view itself is never written (its last change is the refresh, not its newest upstream)."""
     f = view_fqn(d)
     fresh = ctx.registry.service("freshness")
     if fresh is not None:
+        if refreshed is not None and hasattr(fresh, "upsert_event"):
+            try:
+                await fresh.upsert_event(f, datetime.now(UTC), refreshed[0], refreshed[1])
+            except Exception:
+                log.warning("freshness stamp of %s failed", f, exc_info=True)
         try:
             await fresh.set_kind(f, "mv")
         except Exception:
@@ -565,7 +591,7 @@ async def refresh_now(ctx: Any, mv_id: Any, run: dict[str, Any] | None = None) -
             log.warning("COMMENT ON VIEW %s failed", view_fqn(d), exc_info=True)
         if not append:
             await _drop_old(ctx, d, new, kw)
-        await _register_kinds(ctx, d)
+        await _register_kinds(ctx, d, (user, qid))
         await _incident(ctx, d, None)
         return {
             "refresh_id": rid, "fqn": view_fqn(d), "version": new, "physical_table": phys,

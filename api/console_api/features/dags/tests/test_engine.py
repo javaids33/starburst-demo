@@ -223,3 +223,49 @@ async def test_two_concurrent_runs_independent(ctx: Any, jobs: FakeJobs) -> None
     await engine.tick(ctx)
     assert_run_finished_once(ctx.bus, r1)
     assert_run_finished_once(ctx.bus, r2)
+
+
+async def test_failed_run_outputs_are_what_it_did_not_refresh(ctx: Any, jobs: FakeJobs) -> None:
+    """run.finished of a failed run names the outputs of its failed / blocked nodes (from their last successful
+    run), not the tables its healthy nodes wrote, so run_failed incidents land on what actually went stale."""
+    did = await mk(ctx, "outs", nodes("a", "b", "c"), DIAMOND)
+    ok = await service.start_run(ctx, did, "manual", {}, "alice")
+    await engine.tick(ctx)
+    jobs.finish("a", outputs=["iceberg.s.ta"])
+    jobs.finish("b", outputs=["iceberg.s.tb"])
+    await engine.tick(ctx)
+    jobs.finish("c", outputs=["iceberg.s.tc"])
+    await engine.tick(ctx)
+    assert assert_run_finished_once(ctx.bus, ok)["outputs"] == ["iceberg.s.ta", "iceberg.s.tb", "iceberg.s.tc"]
+    bad = await service.start_run(ctx, did, "manual", {}, "alice")
+    await engine.tick(ctx)
+    jobs.finish("a", outputs=["iceberg.s.ta"])
+    jobs.finish("b", "failed", error="boom")
+    await engine.tick(ctx)
+    done = assert_run_finished_once(ctx.bus, bad)
+    assert done["state"] == "failed" and done["outputs"] == ["iceberg.s.tb", "iceberg.s.tc"]
+
+
+async def test_successful_retry_resolves_run_failed_incidents(ctx: Any, jobs: FakeJobs) -> None:
+    """retry_failed publishes no second run.finished, so the engine resolves the run's incidents itself."""
+    resolved: list[dict[str, Any]] = []
+
+    class Incidents:
+        async def resolve(self, **kw: Any) -> list[Any]:
+            resolved.append(kw)
+            return []
+
+    ctx.registry.register("service", "incidents", Incidents())
+    did = await mk(ctx, "rr", nodes("a"), [])
+    rid = await service.start_run(ctx, did, "manual", {}, "alice")
+    await engine.tick(ctx)
+    jobs.finish("a", "failed", error="boom")
+    await engine.tick(ctx)
+    assert resolved == []
+    await engine.retry_failed(ctx, rid)
+    await engine.tick(ctx)
+    jobs.finish("a")
+    await engine.tick(ctx)
+    assert await run_state(ctx, rid) == "succeeded"
+    assert_run_finished_once(ctx.bus, rid)
+    assert [(r["dedup_key"], r["prefix"]) for r in resolved] == [(f"dag:{did}:", True)]

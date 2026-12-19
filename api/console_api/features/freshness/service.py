@@ -166,7 +166,9 @@ class FreshnessService:
             "last_checked_at) VALUES (%s, %s, %s, 'view', %s, CASE WHEN %s::timestamptz IS NULL THEN NULL "
             "ELSE 'snapshot' END, now()) ON CONFLICT (catalog, schema_name, table_name) DO UPDATE SET "
             "kind = 'view', dropped = false, last_checked_at = now(), "
-            "last_data_change_at = EXCLUDED.last_data_change_at, source = EXCLUDED.source",
+            "last_data_change_at = EXCLUDED.last_data_change_at, source = EXCLUDED.source "
+            # managed-MV views are stamped by their refreshes; the newest upstream change is not their freshness
+            "WHERE freshness_tables.kind <> 'mv'",
             catalog,
             schema,
             table,

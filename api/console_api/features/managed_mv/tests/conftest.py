@@ -26,11 +26,16 @@ class Recorder:
 
     def __init__(self) -> None:
         self.kinds: list[tuple[str, str]] = []
+        self.stamped: list[str] = []
         self.opened: list[dict[str, Any]] = []
         self.resolved: list[str] = []
 
     async def set_kind(self, fqn: str, kind: str) -> None:
         self.kinds.append((fqn, kind))
+
+    async def upsert_event(self, fqn: str, at: Any, user: str | None, query_id: str | None) -> bool:
+        self.stamped.append(fqn)
+        return True
 
     async def open(self, kind: str, title: str, severity: str = "warning", **kw: Any) -> dict[str, Any]:
         self.opened.append({"kind": kind, "severity": severity, **kw})

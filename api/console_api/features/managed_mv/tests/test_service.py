@@ -64,6 +64,7 @@ async def test_refresh_replace_swaps_view_and_stamps(ctx: Any, trino: FakeTrino,
     assert ref["state"] == "succeeded" and ref["physical_table"] == "m1__v1"
     assert ref["source_snapshots"] == {"iceberg.tpch_raw.nation": 111}
     assert ("iceberg.marts.m1", "mv") in rec.kinds
+    assert rec.stamped == ["iceberg.marts.m1"]  # the view's freshness is its refresh time
     assert rec.resolved == ["mv:iceberg.marts.m1"]
     node = await ctx.db.fetchrow("SELECT kind FROM lineage_nodes WHERE id = 'iceberg.marts.m1'")
     assert node["kind"] == "mv"
@@ -218,3 +219,14 @@ async def test_delete_drops_objects(ctx: Any, trino: FakeTrino) -> None:
     assert 'DROP VIEW IF EXISTS "iceberg"."marts"."m1"' in s
     assert 'DROP TABLE IF EXISTS "iceberg"."marts"."m1__v1"' in s
     assert await ctx.db.fetchval("SELECT count(*) FROM jobs_jobs WHERE generated_by = 'managed_mv'") == 0
+
+
+async def test_depends_on_maps_physical_versions_to_mv_views(ctx: Any, trino: FakeTrino) -> None:
+    """EXPLAIN IO reports another MV's live m1__v1 table; depends_on must name the MV view m1."""
+    await service.create_mv(ctx, SPEC, "alice")
+    trino.when(r"^EXPLAIN", rows=[['{"inputTableColumnInfos":['
+                                   '{"table":{"catalog":"iceberg","schemaTable":{"schema":"marts","table":"m1__v1"}}},'
+                                   '{"table":{"catalog":"iceberg","schemaTable":{"schema":"raw","table":"x__v2"}}}]}']])
+    d = await service.create_mv(ctx, {**SPEC, "name": "m2", "definition_sql": "SELECT * FROM iceberg.marts.m1"},
+                                "alice")
+    assert d["depends_on"] == ["iceberg.marts.m1", "iceberg.raw.x__v2"]

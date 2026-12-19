@@ -167,6 +167,19 @@ async def step_run(ctx: Any, tx: Any, run: dict[str, Any]) -> str | None:
     return final
 
 
+async def _resolve_after_retry(ctx: Any, run_id: Any) -> None:
+    """A retried run that now succeeded publishes no second run.finished (exactly once per run), so the run_failed
+    incidents its first finish opened would stay open; resolve them the way a succeeded run.finished would."""
+    svc = ctx.registry.service("incidents")
+    dag_id = await ctx.db.fetchval("SELECT dag_id FROM dags_runs WHERE id = %s", run_id)
+    if svc is None or dag_id is None:
+        return
+    try:
+        await svc.resolve(dedup_key=f"dag:{dag_id}:", resolution=f"retried run {run_id} succeeded", prefix=True)
+    except Exception:
+        log.warning("resolving incidents of retried dag run %s failed", run_id, exc_info=True)
+
+
 async def publish_finish(ctx: Any, run_id: Any, final: str) -> None:
     """Exactly-once run.finished: guarded by dags_runs.finish_published (retry_failed reopens runs)."""
     row = await ctx.db.fetchrow(
@@ -176,10 +189,24 @@ async def publish_finish(ctx: Any, run_id: Any, final: str) -> None:
         run_id,
     )
     if not row:
+        if final == "succeeded":
+            await _resolve_after_retry(ctx, run_id)
         return
-    outs = await ctx.db.fetch(
-        "SELECT DISTINCT o AS fqn FROM dags_node_runs n, unnest(n.outputs) o "
-        "WHERE n.dag_run_id = %s ORDER BY o", run_id)
+    if final == "succeeded":
+        outs = await ctx.db.fetch(
+            "SELECT DISTINCT o AS fqn FROM dags_node_runs n, unnest(n.outputs) o "
+            "WHERE n.dag_run_id = %s ORDER BY o", run_id)
+    else:
+        # A failed run's outputs are what it did NOT refresh (run_failed incidents and subscriptions key on them):
+        # the outputs its failed / upstream_failed / held nodes had in their last successful run of this DAG, not
+        # the tables healthy nodes wrote.
+        outs = await ctx.db.fetch(
+            "SELECT DISTINCT o AS fqn FROM dags_node_runs n "
+            "CROSS JOIN LATERAL (SELECT p.outputs FROM dags_node_runs p JOIN dags_runs pr ON pr.id = p.dag_run_id "
+            "WHERE pr.dag_id = %s AND p.node_key = n.node_key AND p.state = 'succeeded' "
+            "AND cardinality(p.outputs) > 0 ORDER BY p.finished_at DESC NULLS LAST LIMIT 1) j, unnest(j.outputs) o "
+            "WHERE n.dag_run_id = %s AND n.state IN ('failed', 'upstream_failed', 'held') ORDER BY o",
+            row["dag_id"], run_id)
     outputs = [r["fqn"] for r in outs]
     failed = await ctx.db.fetch(
         "SELECT node_key, error, hold_reason FROM dags_node_runs WHERE dag_run_id = %s "
