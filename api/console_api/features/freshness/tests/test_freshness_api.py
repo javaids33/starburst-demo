@@ -57,3 +57,23 @@ async def test_backing_tables_hidden_by_default_and_search():
         assert "table_name !~" in sql and "__v[0-9]+$" in args and r"%mv\_1\%%" in args
         await c.get("/api/v1/freshness", params={"include_internal": True})
         assert "table_name !~" not in [e for e in db.executed if "FROM freshness_tables" in e[0]][-1][0]
+
+
+async def test_list_sorted_paged_with_contacts():
+    rows = [row(f"t{i}", NOW - timedelta(hours=i + 1)) for i in range(5)]
+    db = (
+        FakeDb()
+        .when(r"FROM freshness_tables", rows)
+        .when(r"FROM gov_tags_contacts", [{"fqn": "iceberg.demo", "owner": "ann", "team": "growth",
+                                           "oncall": None, "support_channel": None}])
+    )
+    async with app_client(["freshness", "gov_tags"], db=db, user="bob", run_migrations=False) as c:
+        j = (await c.get("/api/v1/freshness", params={"sort": "overdue", "limit": 2, "offset": 1})).json()
+        assert j["total"] == 5 and len(j["items"]) == 2 and j["limit"] == 2 and j["offset"] == 1
+        assert j["items"][0]["owner"] == "ann" and j["items"][0]["team"] == "growth"
+        sql = [e for e in db.executed if "FROM freshness_tables" in e[0]][-1][0]
+        assert "NULLS FIRST" in sql
+        j = (await c.get("/api/v1/freshness", params={"team": "Growth"})).json()
+        assert j["total"] == 5
+        j = (await c.get("/api/v1/freshness", params={"team": "other"})).json()
+        assert j["total"] == 0

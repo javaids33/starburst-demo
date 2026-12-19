@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from console_api.core.context import Ctx
@@ -32,14 +32,35 @@ async def _list(
     include_dropped: bool = False,
     include_internal: bool = False,
     q: str | None = None,
+    sort: Literal["name", "overdue"] = "name",
+    team: str | None = None,
+    owner: str | None = None,
+    limit: int | None = Query(None, ge=1, le=5000),
+    offset: int = Query(0, ge=0),
     ctx: Ctx = Depends(get_ctx),
 ) -> dict[str, Any]:
-    items = await _svc(ctx).list(stale_minutes, catalog, schema, include_dropped, include_internal, q)
-    return {"items": items, "total": len(items)}
+    return await _svc(ctx).list_page(
+        stale_minutes=stale_minutes,
+        catalog=catalog,
+        schema=schema,
+        include_dropped=include_dropped,
+        include_internal=include_internal,
+        q=q,
+        sort=sort,
+        team=team,
+        owner=owner,
+        limit=limit,
+        offset=offset,
+    )
 
 
 router.add_api_route("", _list, methods=["GET"])
 router.add_api_route("/", _list, methods=["GET"], include_in_schema=False)
+
+
+@router.get("/teams")
+async def teams(ctx: Ctx = Depends(get_ctx)) -> dict[str, Any]:
+    return {"items": await _svc(ctx).teams()}
 
 
 @router.post("/refresh", dependencies=[Depends(require_admin)])

@@ -48,3 +48,22 @@ Crawls use source 'console-internal'; user-initiated actions use source 'console
 - [ ] Every acceptance item above checked, with evidence (commands/output) in the report.
 - [ ] `ruff check` / `npm run typecheck && npm run lint && npm test` clean for owned paths; unit tests added.
 - [ ] Report lists contract deviations, shared-file requests and any sidecar files changed.
+
+## S9 addendum: schema browser for a 1000+ table shared catalog
+
+**Persona:** one platform engineer, one shared catalog with 1000+ ETL'd tables, dbt models, managed MVs and federated tables.
+Owns only `api/console_api/features/catalog_explorer/`, `ui/src/features/catalog_explorer/` and `api/tests_acceptance/test_s9_catalog_explorer.py`.
+
+- `GET /objects?catalog=&schema=&q=&kind=&certified=&pii=&tier=&heat=&owner=&sort=&order=&limit=&offset=` returns
+  `{items, total, all, facets:{certified, pii, tiers, heat}, sources}`. Each item: `name, type, fqn, owner, team, certified, tier, pii,
+  domain, sensitivity, reads_7d, reads_30d, heat, last_read, last_updated, health, health_flags`. Filtered, sorted (stable, nulls always
+  last) and paged server-side over the whole schema. `sort` in `name,type,owner,team,tier,certified,pii,domain,reads_30d,reads_7d,heat,
+  last_updated,last_read,health` (else 400). `limit` 1..1000 (default 100).
+- `GET /tree?catalog=&schema=&limit=&offset=&q=&meta=` adds lazy paging at schema level: `{tables, total}`; `meta=true` adds
+  `certified, tier, pii, heat` per table. Without `limit`/`q` the old shape `{tables}` is unchanged.
+- `GET /table/{c}/{s}/{t}` gains `meta` (same fields as an item, minus name/type/fqn), null when the join fails.
+- Joins are optional and degrade to null/`sources[name]=false`: tags and contacts (`gov_tags_tags`, `gov_tags_contacts`, closest ancestor wins per
+  field, column-level tags ignored), usage and heat (`dataset_heat_daily`, rating via `dataset_heat` config + `rating.rate`), last updated
+  (greatest of last write and `freshness_tables.last_data_change_at`), health (`health_score_latest`).
+- UI: table header chips (certified, tier, PII, heat, owner, updated, reads/30d), Overview rows, schema page as a sortable, filterable, paged grid,
+  tree rows with compact tag chips and "Show more (N remaining)" paging of 100.

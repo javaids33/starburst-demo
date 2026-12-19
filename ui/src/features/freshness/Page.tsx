@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../shell/api';
 import {
@@ -14,9 +14,10 @@ import {
   type Column,
   type Row,
 } from '../../shell/components';
-import { ageTone, slaTone, tableHref, type FreshnessItem, type SlaStatus } from './lib';
+import { PAGE_SIZE, ageTone, slaTone, staleParam, tableHref, type FreshnessItem, type SlaStatus } from './lib';
 
 const STALE = [
+  { value: 'all', label: 'All tables' },
   { value: '60', label: '> 1h' },
   { value: '1440', label: '> 24h' },
   { value: '4320', label: '> 72h' },
@@ -65,7 +66,7 @@ function SettingsPanel({ isAdmin }: { isAdmin: boolean }) {
 }
 
 export default function Page() {
-  const [f, setF] = useUrlFilters({ catalog: '', schema: '', q: '', stale_minutes: '', internal: '', mine: '' });
+  const [f, setF] = useUrlFilters({ catalog: '', schema: '', q: '', stale_minutes: '1440', internal: '', mine: '', team: '' });
   const qc = useQueryClient();
   const navigate = useNavigate();
   const me = useQuery({
@@ -82,15 +83,28 @@ export default function Page() {
     refetchInterval: 30_000,
   });
   const slaByFqn = useMemo(() => new Map((sla.data?.items ?? []).map((s) => [s.fqn, s])), [sla.data]);
+  const [page, setPage] = useState(0);
+  const teams = useQuery({
+    queryKey: ['freshness', 'teams'],
+    queryFn: () => api.get<{ items: string[] }>('/freshness/teams'),
+    retry: false,
+    staleTime: 300_000,
+  });
+  const user = me.data?.user;
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['freshness', 'list', f],
+    queryKey: ['freshness', 'list', f, page, user],
     queryFn: () =>
       api.get<{ items: FreshnessItem[]; total: number }>('/freshness', {
         catalog: f.catalog || undefined,
         schema: f.schema || undefined,
         q: f.q || undefined,
         include_internal: f.internal === 'show' ? true : undefined,
-        stale_minutes: f.stale_minutes || undefined,
+        stale_minutes: staleParam(f.stale_minutes),
+        sort: 'overdue',
+        team: f.team || undefined,
+        owner: f.mine === 'mine' && user ? user : undefined,
+        limit: PAGE_SIZE,
+        offset: page * PAGE_SIZE,
       }),
     refetchInterval: 30_000,
   });
@@ -135,17 +149,17 @@ export default function Page() {
     },
     { key: 'sla_due', label: 'Due at', type: 'time', width: 140 },
     { key: 'owner', label: 'Owner', width: 110 },
+    { key: 'team', label: 'Team', width: 110 },
     { key: 'last_writer', label: 'Writer', width: 110 },
     { key: 'last_query_id', label: 'Query', width: 220 },
     { key: 'source', label: 'Source', width: 80 },
   ];
-  const user = me.data?.user;
-  const rows = (data?.items ?? [])
-    .map((i) => {
-      const s = slaByFqn.get(i.fqn);
-      return { ...i, sla_due: s?.due_at ?? null, owner: s?.owner ?? null };
-    })
-    .filter((i) => f.mine !== 'mine' || !user || i.last_writer === user || i.owner === user);
+  const rows = (data?.items ?? []).map((i) => {
+    const s = slaByFqn.get(i.fqn);
+    return { ...i, sla_due: s?.due_at ?? null, owner: i.owner ?? s?.owner ?? null };
+  });
+  const total = data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   return (
     <div>
       <PageHeader
@@ -165,9 +179,18 @@ export default function Page() {
           { key: 'mine', label: 'Owner', type: 'select', options: [{ value: 'mine', label: 'My tables' }] },
           { key: 'internal', label: 'Backing tables', type: 'select', options: [{ value: 'show', label: 'Show (__vN)' }] },
           { key: 'stale_minutes', label: 'Stale', type: 'select', options: STALE },
+          {
+            key: 'team',
+            label: 'Team',
+            type: 'select',
+            options: (teams.data?.items ?? []).map((t) => ({ value: t, label: t })),
+          },
         ]}
         value={f}
-        onChange={(v) => setF(v as typeof f)}
+        onChange={(v) => {
+          setPage(0);
+          setF(v as typeof f);
+        }}
       />
       <SettingsPanel isAdmin={isAdmin} />
       {isLoading && <Spinner />}
@@ -179,8 +202,21 @@ export default function Page() {
           height={Math.max(360, (typeof window === 'undefined' ? 900 : window.innerHeight) - 300)}
           onRowClick={(r) => navigate(tableHref(r as unknown as FreshnessItem))}
           csvName="freshness"
-          emptyText="No tables tracked yet"
+          emptyText="No tables match these filters"
         />
+      )}
+      {data && total > PAGE_SIZE && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 0' }}>
+          <button className="sk-btn" disabled={page === 0} onClick={() => setPage(page - 1)}>
+            Prev
+          </button>
+          <span>
+            Page {page + 1} of {pages} ({total} tables, most overdue first)
+          </span>
+          <button className="sk-btn" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>
+            Next
+          </button>
+        </div>
       )}
     </div>
   );

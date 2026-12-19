@@ -57,3 +57,14 @@ useFeatureInstalled('freshness_sla') via /api/v1/freshness_sla/status). Page: se
 - [ ] Every acceptance item above checked, with evidence (commands/output) in the report.
 - [ ] `ruff check` / `npm run typecheck && npm run lint && npm test` clean for owned paths; unit tests added.
 - [ ] Report lists contract deviations, shared-file requests and any sidecar files changed.
+
+## S9 update: stale-first, paged, owned list
+
+- `GET /api/v1/freshness` now accepts `sort=overdue` (never-refreshed first, then oldest change; default `name` keeps schema order),
+  `limit` (1..5000) and `offset`, `team` and `owner` (exact, case-insensitive, matched against effective gov_tags contacts).
+  Response: `{items, total, limit, offset}`; `total` is the count before paging. Every item carries `owner` and `team`
+  (gov_tags contact inheritance, resolved in one query per page; blank when gov_tags is not loaded).
+- `GET /api/v1/freshness/teams` lists distinct teams for the filter.
+- UI: the Stale filter defaults to `> 24h` (option `All tables` disables it), rows are most-overdue first, 200 per page with Prev/Next,
+  Team filter and Team column, Owner column filled from gov_tags (SLA owner as fallback), "My tables" filters server-side by owner.
+- Acceptance: `api/tests_acceptance/test_s9_freshness_list.py`.

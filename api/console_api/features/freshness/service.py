@@ -98,6 +98,7 @@ class FreshnessService:
         include_dropped: bool = False,
         include_internal: bool = True,
         q: str | None = None,
+        sort: str = "name",
     ) -> list[dict[str, Any]]:
         where, args = [], []
         if not include_dropped:
@@ -120,8 +121,79 @@ class FreshnessService:
         sql = "SELECT * FROM freshness_tables"
         if where:
             sql += " WHERE " + " AND ".join(where)
-        sql += " ORDER BY catalog, schema_name, table_name"
+        if sort == "overdue":  # most overdue first: never refreshed, then oldest change
+            sql += " ORDER BY last_data_change_at ASC NULLS FIRST, catalog, schema_name, table_name"
+        else:
+            sql += " ORDER BY catalog, schema_name, table_name"
         return [shape(r) for r in await self.ctx.db.fetch(sql, *args)]
+
+    async def contacts_for(self, fqns: list[str]) -> dict[str, dict[str, str]]:
+        """Effective {owner, team} per fqn (gov_tags inheritance), in one query. Empty when gov_tags is absent."""
+        gov = self.ctx.registry.service("gov_tags") if getattr(self.ctx, "registry", None) else None
+        if gov is None or not fqns:
+            return {}
+        from console_api.features.gov_tags.service import ancestors, resolve_effective
+
+        chains = {f: ancestors(f) for f in fqns}
+        keys = sorted({a for c in chains.values() for a in c})
+        try:
+            rows = await self.ctx.db.fetch(
+                "SELECT fqn, owner, team, oncall, support_channel FROM gov_tags_contacts WHERE fqn = ANY(%s)", keys
+            )
+            by = {r["fqn"]: r for r in rows}
+            defaults = gov._defaults() if hasattr(gov, "_defaults") else None
+            out: dict[str, dict[str, str]] = {}
+            for f in fqns:
+                eff = resolve_effective(f, by, defaults)
+                out[f] = {k: eff[k]["value"] for k in ("owner", "team") if k in eff}
+            return out
+        except Exception:
+            self.ctx.log.warning("freshness contact lookup failed", exc_info=True)
+            return {}
+
+    async def list_page(
+        self,
+        *,
+        stale_minutes: float | None = None,
+        catalog: str | None = None,
+        schema: str | None = None,
+        include_dropped: bool = False,
+        include_internal: bool = True,
+        q: str | None = None,
+        sort: str = "name",
+        team: str | None = None,
+        owner: str | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        """Filtered, sorted, paged list; every returned item carries owner and team (effective gov_tags contacts)."""
+        rows = await self.list(stale_minutes, catalog, schema, include_dropped, include_internal, q, sort)
+        if team or owner:
+            con = await self.contacts_for([r["fqn"] for r in rows])
+            for r in rows:
+                r.update({"owner": con.get(r["fqn"], {}).get("owner"), "team": con.get(r["fqn"], {}).get("team")})
+            if team:
+                rows = [r for r in rows if (r["team"] or "").lower() == team.strip().lower()]
+            if owner:
+                rows = [r for r in rows if (r["owner"] or "").lower() == owner.strip().lower()]
+        total = len(rows)
+        page = rows[offset : offset + limit] if limit else rows[offset:]
+        if not (team or owner):
+            con = await self.contacts_for([r["fqn"] for r in page])
+            for r in page:
+                r["owner"] = con.get(r["fqn"], {}).get("owner")
+                r["team"] = con.get(r["fqn"], {}).get("team")
+        return {"items": page, "total": total, "limit": limit, "offset": offset}
+
+    async def teams(self) -> list[str]:
+        """Distinct team names known to gov_tags (for the filter dropdown)."""
+        try:
+            rows = await self.ctx.db.fetch(
+                "SELECT DISTINCT team FROM gov_tags_contacts WHERE team IS NOT NULL ORDER BY 1"
+            )
+        except Exception:
+            return []
+        return [r["team"] for r in rows if r["team"]]
 
     async def set_kind(self, fqn: str, kind: str) -> None:
         if kind not in KINDS:

@@ -6,12 +6,13 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ...core.context import Ctx
 from ...core.deps import get_ctx, require_admin
 from .connectors import templates
+from .health import catalog_health
 from .service import CatalogError, CatalogsAdminService
 
 router = APIRouter()
@@ -58,6 +59,17 @@ async def list_catalogs(ctx: Ctx = Depends(get_ctx)) -> dict[str, Any]:
     with _errors():
         items = await _svc(ctx).list_catalogs()
     return {"items": items, "total": len(items)}
+
+
+@router.get("/health")
+async def health(minutes: int = Query(60, ge=1, le=1440), ctx: Ctx = Depends(get_ctx)) -> dict[str, Any]:
+    """Per-catalog probe status, p95, failure rate and source pull volume (joined client-side by catalog name)."""
+    try:
+        rows = await _svc(ctx).list_catalogs()
+    except Exception:
+        rows = []
+    items = await catalog_health(ctx, {r["name"]: r.get("connector") for r in rows}, minutes)
+    return {"minutes": minutes, "items": items}
 
 
 @router.post("/catalogs", status_code=201)

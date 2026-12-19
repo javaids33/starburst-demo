@@ -1,7 +1,8 @@
 """GET /api/v1/query_history/{summary,similar/{query_id},errors/top}.
 
 Read-only over the core `query_events` table. Internal rows (Trino Console crawls/probes) are excluded unless
-`internal=true`. Time windows use COALESCE(end_time, create_time, received_at) so running queries count too.
+`internal=true`; platform/acceptance traffic is excluded unless
+`exclude_platform=false`. Time windows use COALESCE(end_time, create_time, received_at) so running queries count too.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from console_api.core.context import Ctx
 from console_api.core.deps import User, current_user, get_ctx
+from console_api.core.events import PLATFORM_EXCLUDE_SQL
 from console_api.core.timeparse import parse_since
 
 router = APIRouter()
@@ -24,7 +26,7 @@ SAMPLE_MESSAGE_CHARS = 500
 TS = "COALESCE(end_time, create_time, received_at)"
 
 
-def _window(since: str, internal: bool, env: str | None) -> tuple[str, list[Any]]:
+def _window(since: str, internal: bool, env: str | None, exclude_platform: bool = True) -> tuple[str, list[Any]]:
     """WHERE clause (without the keyword) and its args for a since window."""
     try:
         start = parse_since(since)
@@ -34,6 +36,8 @@ def _window(since: str, internal: bool, env: str | None) -> tuple[str, list[Any]
     args: list[Any] = [start]
     if not internal:
         clauses.append("NOT internal")
+    if exclude_platform:
+        clauses.append(PLATFORM_EXCLUDE_SQL)
     if env:
         clauses.append("env = %s")
         args.append(env)
@@ -44,11 +48,12 @@ def _window(since: str, internal: bool, env: str | None) -> tuple[str, list[Any]
 async def summary(
     since: str = Query(default="24h"),
     internal: bool = False,
+    exclude_platform: bool = True,
     env: str | None = None,
     ctx: Ctx = Depends(get_ctx),
     user: User = Depends(current_user),
 ) -> dict[str, Any]:
-    where, args = _window(since, internal, env)
+    where, args = _window(since, internal, env, exclude_platform)
     state_rows = await ctx.db.fetch(
         f"SELECT COALESCE(state, 'UNKNOWN') AS state, count(*) AS n FROM query_events WHERE {where} GROUP BY 1",
         *args,
@@ -75,6 +80,7 @@ async def summary(
     errors = await _top_errors(ctx, where, args, TOP_N)
     return {
         "since": since,
+        "exclude_platform": exclude_platform,
         "counts_by_state": {str(r["state"]): int(r["n"]) for r in state_rows},
         "by_source": [{"source": r["source"], "count": int(r["n"])} for r in source_rows],
         "by_user": [{"user": r["user"], "count": int(r["n"])} for r in user_rows],
@@ -110,12 +116,13 @@ async def _top_errors(ctx: Ctx, where: str, args: list[Any], limit: int) -> list
 async def errors_top(
     since: str = Query(default="24h"),
     internal: bool = False,
+    exclude_platform: bool = True,
     env: str | None = None,
     limit: int = Query(default=TOP_N, ge=1, le=MAX_ERRORS),
     ctx: Ctx = Depends(get_ctx),
     user: User = Depends(current_user),
 ) -> dict[str, Any]:
-    where, args = _window(since, internal, env)
+    where, args = _window(since, internal, env, exclude_platform)
     return {"items": await _top_errors(ctx, where, args, limit)}
 
 

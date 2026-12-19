@@ -13,6 +13,8 @@ export interface FreshnessItem {
   last_checked_at: string | null;
   dropped: boolean;
   internal?: boolean;
+  owner?: string | null;
+  team?: string | null;
 }
 
 export interface SlaStatus {
@@ -55,4 +57,12 @@ export function ageMinutesOf(iso: string | null | undefined, now = Date.now()): 
   if (!iso) return null;
   const t = Date.parse(iso);
   return Number.isNaN(t) ? null : Math.max(0, (now - t) / 60000);
+}
+
+export const PAGE_SIZE = 200;
+
+/** Stale filter: '' and unset default to > 24h; 'all' disables it. */
+export function staleParam(v: string): string | undefined {
+  if (v === 'all') return undefined;
+  return v || '1440';
 }

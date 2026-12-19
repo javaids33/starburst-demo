@@ -19,7 +19,7 @@ import {
   type FilterField,
   type Row,
 } from '../../shell/components';
-import { fmtPct, pathFor, queryParams, type Summary, type ErrorItem, type Page as PageResult } from './model';
+import { fmtPct, includePlatform, pathFor, queryParams, type Summary, type ErrorItem, type Page as PageResult } from './model';
 
 export const PAGE_SIZE = 50;
 const RANGES = [
@@ -40,6 +40,7 @@ const DEFAULTS = {
   tag: '',
   table: '',
   text: '',
+  platform: '',
 };
 
 const FIELDS: FilterField[] = [
@@ -94,6 +95,7 @@ export default function QueryHistoryPage() {
   const installed = useFeatureInstalled('query_history');
   const [filters, setFilters] = useUrlFilters(DEFAULTS);
   const [page, setPage] = useState(1);
+  const withPlatform = includePlatform(filters);
   const params = queryParams(filters, page, PAGE_SIZE);
 
   const events = useQuery({
@@ -103,13 +105,19 @@ export default function QueryHistoryPage() {
     enabled: installed,
   });
   const summary = useQuery({
-    queryKey: ['query_history', 'summary', filters.since],
-    queryFn: () => api.get<Summary>('/query_history/summary', { since: filters.since }),
+    queryKey: ['query_history', 'summary', filters.since, withPlatform],
+    queryFn: () =>
+      api.get<Summary>('/query_history/summary', { since: filters.since, exclude_platform: String(!withPlatform) }),
     enabled: installed,
   });
   const errors = useQuery({
-    queryKey: ['query_history', 'errors', filters.since],
-    queryFn: () => api.get<{ items: ErrorItem[] }>('/query_history/errors/top', { since: filters.since, limit: 50 }),
+    queryKey: ['query_history', 'errors', filters.since, withPlatform],
+    queryFn: () =>
+      api.get<{ items: ErrorItem[] }>('/query_history/errors/top', {
+        since: filters.since,
+        limit: 50,
+        exclude_platform: String(!withPlatform),
+      }),
     enabled: installed,
   });
 
@@ -139,6 +147,15 @@ export default function QueryHistoryPage() {
   const finished = counts.FINISHED ?? 0;
 
   const range = (
+    <>
+      <label className="sk-check">
+        <input
+          type="checkbox"
+          checked={withPlatform}
+          onChange={(e) => changeFilters({ platform: e.target.checked ? '1' : '' })}
+        />{' '}
+        Include platform traffic
+      </label>
     <select className="sk-input" aria-label="Time range" value={filters.since} onChange={onRange}>
       {RANGES.map((r) => (
         <option key={r.value} value={r.value}>
@@ -146,6 +163,7 @@ export default function QueryHistoryPage() {
         </option>
       ))}
     </select>
+    </>
   );
 
   const queriesView = (
@@ -193,7 +211,11 @@ export default function QueryHistoryPage() {
     <div>
       <PageHeader
         title="Query history"
-        subtitle="Recent Trino queries from the event listener. Internal crawls are hidden."
+        subtitle={
+          withPlatform
+            ? 'Recent Trino queries from the event listener, including platform and acceptance traffic.'
+            : 'Recent Trino queries from the event listener. Platform and acceptance traffic is hidden.'
+        }
         actions={range}
       />
       <div className="sk-stat-row">

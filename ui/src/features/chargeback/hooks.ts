@@ -3,10 +3,10 @@ import { api } from '../../shell/api';
 import { pushToast } from '../../shell/components';
 import { normalizeDrill, type DrillPayload, type Report, Snapshot, SnapshotSummary } from './model';
 
-export function useReport(period: string, groupBy: string) {
+export function useReport(period: string, groupBy: string, hideInternal = true) {
   return useQuery({
-    queryKey: ['chargeback', 'report', period, groupBy],
-    queryFn: () => api.get<Report>('/chargeback/report', { period, group_by: groupBy }),
+    queryKey: ['chargeback', 'report', period, groupBy, hideInternal],
+    queryFn: () => api.get<Report>('/chargeback/report', { period, group_by: groupBy, hide_internal: hideInternal }),
     enabled: !!period,
   });
 }

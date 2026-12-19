@@ -42,6 +42,14 @@ function stubFetch(over: (c: Call) => Response | undefined = () => undefined) {
         if (url.includes('catalog=')) return j({ schemas: ['demo', 'information_schema'] });
         return j({ catalogs: [{ name: 'iceberg', connector: 'iceberg' }, { name: 'tpch', connector: 'tpch' }] });
       }
+      if (url.startsWith('/api/v1/catalog_explorer/objects'))
+        return j({
+          items: [
+            { name: 'sales', type: 'TABLE', fqn: 'iceberg.demo.sales', owner: 'alice', team: null, certified: true, tier: 'gold', pii: true, domain: 'finance', sensitivity: null, reads_7d: 9, reads_30d: 42, heat: 'hot', last_read: null, last_updated: new Date().toISOString(), health: 76, health_flags: [] },
+            { name: 'old', type: 'VIEW', fqn: 'iceberg.demo.old', owner: null, team: null, certified: false, tier: null, pii: false, domain: null, sensitivity: null, reads_7d: 0, reads_30d: 0, heat: 'dormant', last_read: null, last_updated: null, health: null, health_flags: [] },
+          ],
+          total: 2, all: 2, facets: { certified: 1, pii: 1, tiers: { gold: 1 }, heat: { hot: 1, dormant: 1 } }, sources: { dataset_heat: true },
+        });
       if (url.endsWith('/comment')) return j({ ok: true });
       if (url.startsWith('/api/v1/catalog_explorer/table/')) return j(detail);
       if (url.startsWith('/api/v1/catalog_explorer/maintenance'))
@@ -138,5 +146,31 @@ describe('catalog explorer', () => {
     await userEvent.type(screen.getByLabelText('Confirmation name'), 't');
     await userEvent.click(screen.getAllByRole('button', { name: 'Drop' }).at(-1)!);
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument());
+  });
+
+  it('shows tags, owner and usage on the schema list and re-queries on sort and filter', async () => {
+    stubFetch();
+    renderAt('/catalogs/iceberg/demo');
+    expect(await screen.findByRole('table', { name: 'Objects' })).toBeInTheDocument();
+    expect(screen.getByTitle('Certified')).toBeInTheDocument();
+    expect(screen.getByTitle('Contains PII')).toBeInTheDocument();
+    expect(screen.getByText('alice')).toBeInTheDocument();
+    expect(screen.getByText('42')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Sort by Reads 30d' }));
+    await waitFor(() => expect(calls.some((c) => c.url.includes('/objects') && c.url.includes('sort=reads_30d') && c.url.includes('order=desc'))).toBe(true));
+    await userEvent.click(screen.getByLabelText(/^Certified/));
+    await waitFor(() => expect(calls.some((c) => c.url.includes('/objects') && c.url.includes('certified=true'))).toBe(true));
+  });
+
+  it('shows governance chips and owner on the table header', async () => {
+    stubFetch((c) =>
+      c.url.startsWith('/api/v1/catalog_explorer/table/')
+        ? new Response(JSON.stringify({ ...detail, meta: { owner: 'alice', team: null, certified: true, tier: 'gold', pii: true, domain: null, sensitivity: null, reads_7d: 1, reads_30d: 7, heat: 'warm', last_read: null, last_updated: null, health: 76, health_flags: ['no_sla'] } }), { status: 200 })
+        : undefined,
+    );
+    renderAt('/catalogs/iceberg/demo/t');
+    expect(await screen.findByText('owner: alice')).toBeInTheDocument();
+    expect(screen.getAllByText('PII').length).toBeGreaterThan(0);
+    expect(screen.getByText('7 reads / 30d')).toBeInTheDocument();
   });
 });

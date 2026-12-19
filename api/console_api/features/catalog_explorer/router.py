@@ -15,6 +15,8 @@ from console_api.core.deps import current_user, get_ctx, require_admin
 from console_api.core.sqlsafe import qualified, quote_ident, sql_literal, validate_ident
 from console_api.core.tags import console_tags
 
+from . import objects as objs
+
 FEATURE_ID = "catalog_explorer"
 USER_SOURCE = "console-catalog_explorer"
 INTERNAL_SOURCE = "console-internal"
@@ -76,15 +78,53 @@ def _confirm(given: str | None, expected: str) -> None:
 # --------------------------------------------------------------------------- tree
 
 
+async def _list_tables(ctx: Ctx, catalog: str, schema: str, user: str) -> dict[str, Any]:
+    """All tables/views of a schema as {tables:[{name,type}]}, shared by /tree and /objects (30s cache)."""
+    key = (str(user), catalog, schema)
+    hit = _cache.get(key)
+    if hit and time.monotonic() - hit[0] < CACHE_TTL_S:
+        return hit[1]
+    _ident(catalog, schema)
+    res = await _read(
+        ctx,
+        f"SELECT table_name, table_type FROM {quote_ident(catalog)}.information_schema.tables "
+        f"WHERE table_schema = {sql_literal(schema)} ORDER BY 1",
+        user,
+    )
+    out = {"tables": [{"name": r[0], "type": "VIEW" if "VIEW" in str(r[1]).upper() else "TABLE"} for r in res.rows]}
+    _cache[key] = (time.monotonic(), out)
+    return out
+
+
 @router.get("/tree")
 async def tree(
     catalog: str | None = None,
     schema: str | None = None,
+    limit: int | None = Query(default=None, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+    q: str | None = None,
+    meta: bool = False,
     ctx: Ctx = Depends(get_ctx),
     user: str = Depends(current_user),
 ):
+    """Tree levels. At schema level `limit`/`offset`/`q` page the tables lazily: {tables, total}; `meta=true`
+    adds certified/tier/pii/heat to each returned table."""
     if schema and not catalog:
         raise HTTPException(400, "schema requires catalog")
+    if catalog and schema:
+        out = await _list_tables(ctx, catalog, schema, user)
+        if limit is None and not q:
+            return out
+        names = [t for t in out["tables"] if not q or q.lower() in t["name"].lower()]
+        page = names[offset : offset + (limit or len(names))]
+        if meta and page:
+            rows, _ = await objs.enrich(ctx.db, catalog, schema, page)
+            page = [
+                {"name": r["name"], "type": r["type"], "certified": r["certified"], "tier": r["tier"],
+                 "pii": r["pii"], "heat": r["heat"]}
+                for r in rows
+            ]
+        return {"tables": page, "total": len(names)}
     key = (str(user), catalog, schema)
     hit = _cache.get(key)
     if hit and time.monotonic() - hit[0] < CACHE_TTL_S:
@@ -92,23 +132,49 @@ async def tree(
     if not catalog:
         res = await _read(ctx, "SELECT catalog_name, connector_name FROM system.metadata.catalogs ORDER BY 1", user)
         out: dict[str, Any] = {"catalogs": [{"name": r[0], "connector": r[1]} for r in res.rows]}
-    elif not schema:
+    else:
         _ident(catalog)
         res = await _read(
             ctx, f"SELECT schema_name FROM {quote_ident(catalog)}.information_schema.schemata ORDER BY 1", user
         )
         out = {"schemas": [r[0] for r in res.rows]}
-    else:
-        _ident(catalog, schema)
-        res = await _read(
-            ctx,
-            f"SELECT table_name, table_type FROM {quote_ident(catalog)}.information_schema.tables "
-            f"WHERE table_schema = {sql_literal(schema)} ORDER BY 1",
-            user,
-        )
-        out = {"tables": [{"name": r[0], "type": "VIEW" if "VIEW" in str(r[1]).upper() else "TABLE"} for r in res.rows]}
     _cache[key] = (time.monotonic(), out)
     return out
+
+
+@router.get("/objects")
+async def objects(
+    catalog: str,
+    schema: str,
+    q: str | None = None,
+    kind: str | None = Query(default=None, pattern="^(?i:table|view)$"),
+    certified: bool | None = None,
+    pii: bool | None = None,
+    tier: str | None = None,
+    heat: str | None = None,
+    owner: str | None = None,
+    sort: str = Query(default="name"),
+    order: str = Query(default="asc", pattern="^(asc|desc)$"),
+    limit: int = Query(default=100, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+    ctx: Ctx = Depends(get_ctx),
+    user: str = Depends(current_user),
+):
+    """The objects of one schema with owner, certified/tier/PII tags, last updated, reads 30d, heat and health,
+    filtered, sorted and paged server-side. `facets` count the filtered-by-name set, `total` the matches."""
+    if sort not in objs.SORTS:
+        raise HTTPException(400, f"sort must be one of {', '.join(objs.SORTS)}")
+    tables = (await _list_tables(ctx, catalog, schema, user))["tables"]
+    rows, sources = await objs.enrich(ctx.db, catalog, schema, tables)
+    hits = objs.filter_rows(rows, q=q, kind=kind, certified=certified, pii=pii, tier=tier, heat=heat, owner=owner)
+    hits = objs.sort_rows(hits, sort, order)
+    return {
+        "items": hits[offset : offset + limit],
+        "total": len(hits),
+        "all": len(rows),
+        "facets": objs.facets(rows),
+        "sources": sources,
+    }
 
 
 # --------------------------------------------------------------------------- table detail
@@ -172,9 +238,16 @@ async def table_detail(c: str, s: str, t: str, ctx: Ctx = Depends(get_ctx), user
         user=str(user), source=INTERNAL_SOURCE, client_tags=console_tags("internal"),
     )
     ddl = ddl_res.rows[0][0] if ddl_res.rows and not ddl_res.error else None
+    meta: dict[str, Any] | None = None
+    try:
+        rows, _ = await objs.enrich(ctx.db, c, s, [{"name": t, "type": ttype}])
+        meta = {k: v for k, v in rows[0].items() if k not in ("name", "type", "fqn")}
+    except Exception:  # governance/usage joins are optional
+        ctx.log.info("catalog_explorer: metadata join failed for %s.%s.%s", c, s, t)
     return {
         "type": ttype,
         "connector": connector,
+        "meta": meta,
         "comment": _visible(comment),
         # the machine tail is hidden from "comment"; its last_refreshed stamp (managed MVs) is surfaced here
         "last_refreshed": split_tail(comment)[1].get("last_refreshed") if comment else None,

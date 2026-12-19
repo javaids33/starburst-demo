@@ -21,6 +21,12 @@ log = logging.getLogger("console.events")
 router = APIRouter(tags=["events"])
 query_events_router = APIRouter(tags=["query_events"])
 
+# Platform and acceptance traffic: console-* sources, the console/seed users, accept_* test users.
+PLATFORM_EXCLUDE_SQL = (
+    "(COALESCE(source, '') NOT LIKE 'console-%%' AND COALESCE(user_name, '') NOT IN ('console', 'seed') "
+    r"AND COALESCE(user_name, '') NOT LIKE 'accept\_%%')"
+)
+
 LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtext('console_completed_seq'))"
 SEQ_SQL = "nextval('query_events_completed_seq')"
 REAP_AFTER = timedelta(hours=6)
@@ -215,6 +221,7 @@ async def list_events(
     q: str | None = None,
     env: str | None = None,
     internal: str = "false",
+    exclude_platform: bool = False,
     limit: int = 50,
     offset: int = 0,
 ) -> dict[str, Any]:
@@ -250,6 +257,8 @@ async def list_events(
         add("NOT internal")
     elif internal.lower() in ("true", "1", "yes"):
         add("internal")
+    if exclude_platform:
+        add(PLATFORM_EXCLUDE_SQL)
     limit = max(1, min(limit, 500))
     offset = max(0, offset)
     cond = (" WHERE " + " AND ".join(where)) if where else ""

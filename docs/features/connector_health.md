@@ -38,3 +38,26 @@ GET /catalogs; GET /catalogs/{name}/series?minutes. UI section Observability 'ob
 - [ ] Every acceptance item above checked, with evidence (commands/output) in the report.
 - [ ] `ruff check` / `npm run typecheck && npm run lint && npm test` clean for owned paths; unit tests added.
 - [ ] Report lists contract deviations, shared-file requests and any sidecar files changed.
+
+## Direct connections and pushdown
+
+Catalogs whose connector (from `system.metadata.catalogs`) is a JDBC type (postgresql, mysql, mariadb, sqlserver, oracle,
+redshift, singlestore, clickhouse, snowflake, ...) reach their source database directly. The Connectors page has a
+"Direct connections" tab per such catalog:
+
+- **Pulled load**: queries, rows and bytes from `query_events.io_inputs` (`physicalInputRows/Bytes` of inputs whose
+  `catalogName` is the catalog), split by team (teams resolution: client tag, mapping, membership) and by client tool
+  (query `source`, falling back to the user agent).
+- **Heaviest federated queries**: top N distinct query shapes (by fingerprint) ranked by rows pulled, with how often the
+  shape ran. Metadata statements (information_schema, SHOW, DESCRIBE) are excluded.
+- **Pushdown**: each heavy query is EXPLAINed as source `console-internal` and the plan is read (`direct.analyze_plan`).
+  A filter is pushed when the scan's table handle has `constraint on [...]` or a generated `Query[... WHERE ...]`; it is
+  residual when a `ScanFilter(filterPredicate)` or a `Filter` node sits above the scan. An aggregation is pushed when the
+  handle carries `_pfgnrtd_` columns, residual when an `Aggregate` node is above the scan. Limit/TopN likewise
+  (`limit=`). A join above two scans of the same catalog runs in Trino. Verdict per query: `pushed`, `unpushed_filter`,
+  `unpushed_aggregation`, `unpushed_join`, `full_scan`, `unavailable`. Results are cached in memory and in
+  `connector_health_pushdown` (key sha1(catalog, schema, sql), pruned after 7 days).
+- **Protect the source**: plain-language suggestions per catalog (add a predicate on an indexed column, materialize into
+  Iceberg, pre-aggregate in a source view, resource-group cap for a dominant team or tool).
+
+API: `GET /api/v1/connector_health/direct?minutes=1440&top=5&explain=true` and `GET /direct/{catalog}`.

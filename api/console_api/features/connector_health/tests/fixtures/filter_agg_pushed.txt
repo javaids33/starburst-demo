@@ -1,0 +1,14 @@
+Trino version: 484
+Fragment 0 [SOURCE]
+    Output layout: [pfgnrtd]
+    Output partitioning: SINGLE []
+    Output[columnNames = [_col0]]
+    │   Layout: [pfgnrtd:bigint]
+    │   Estimates: {rows: 1 (9B), cpu: 0, memory: 0B, network: 0B}
+    │   _col0 := pfgnrtd
+    └─ TableScan[table = postgres:Query[SELECT count(*) AS "_pfgnrtd_0" FROM "console"."console"."incidents_incidents" WHERE "severity" = CAST(? AS "text")] columns=[_pfgnrtd_0:bigint:bigint]]
+           Layout: [pfgnrtd:bigint]
+           Estimates: {rows: 1 (9B), cpu: 9, memory: 0B, network: 0B}
+           pfgnrtd := _pfgnrtd_0:bigint:bigint
+
+

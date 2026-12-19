@@ -1,0 +1,16 @@
+Trino version: 484
+Fragment 0 [SOURCE]
+    Output layout: [table_catalog, table_schema, table_name, table_type]
+    Output partitioning: SINGLE []
+    Output[columnNames = [table_catalog, table_schema, table_name, table_type]]
+    │   Layout: [table_catalog:varchar, table_schema:varchar, table_name:varchar, table_type:varchar]
+    │   Estimates: {rows: ? (?), cpu: 0, memory: 0B, network: 0B}
+    └─ ScanFilter[table = iceberg:catalog=iceberg table=TABLES prefixes=[iceberg.x.*], filterPredicate = (table_schema = varchar 'x')]
+           Layout: [table_catalog:varchar, table_schema:varchar, table_name:varchar, table_type:varchar]
+           Estimates: {rows: ? (?), cpu: ?, memory: 0B, network: 0B}/{rows: ? (?), cpu: ?, memory: 0B, network: 0B}
+           table_catalog := table_catalog
+           table_schema := table_schema
+           table_name := table_name
+           table_type := table_type
+
+

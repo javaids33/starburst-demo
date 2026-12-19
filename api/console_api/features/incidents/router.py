@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from console_api.core.context import Ctx
 from console_api.core.deps import current_user, get_ctx, require_admin
 
+from . import grouping
 from .service import KINDS, IncidentsService, _row
 
 router = APIRouter(tags=["incidents"])
@@ -29,6 +30,21 @@ class RulesBody(BaseModel):
     items: list[RuleBody]
 
 
+async def _filters(
+    ctx: Ctx, status: str | None, kind: str | None, fqn: str | None, severity: str | None, q: str | None,
+    team: str | None, show_noise: bool,
+) -> tuple[grouping.Filters, Any]:
+    state = await grouping.team_state(ctx)
+    team_users = await grouping.users_of_team(ctx, state, team) if team and state is not None else None
+    return (
+        grouping.Filters(
+            status=status, kind=kind, severity=severity, fqn=fqn, q=q, team=team, team_users=team_users,
+            show_noise=show_noise,
+        ),
+        state,
+    )
+
+
 @router.get("")
 async def list_incidents(
     status: str | None = None,
@@ -36,38 +52,60 @@ async def list_incidents(
     fqn: str | None = None,
     severity: str | None = None,
     q: str | None = None,
+    team: str | None = None,
+    show_noise: bool = False,
     limit: int = Query(200, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     ctx: Ctx = Depends(get_ctx),
 ) -> dict[str, Any]:
-    where, args = ["TRUE"], []
-    if status:
-        if status == "active":
-            where.append("status <> 'resolved'")
-        else:
-            where.append("status = %s")
-            args.append(status)
-    for col, val in (("kind", kind), ("severity", severity)):
-        if val:
-            where.append(f"{col} = %s")
-            args.append(val)
-    if fqn:  # case-insensitive substring, so a schema or catalog prefix works
-        where.append("position(lower(%s) in lower(coalesce(fqn, ''))) > 0")
-        args.append(fqn)
-    if q:
-        where.append(
-            "(position(lower(%s) in lower(title)) > 0 OR position(lower(%s) in lower(coalesce(fqn, ''))) > 0)"
-        )
-        args.extend([q, q])
-    w = " AND ".join(where)
+    """Incidents newest-severity first. `team` filters by attributed team; test/synthetic noise
+    (accept_*, scratch_*, test_*) is hidden unless show_noise=true. Each row carries `team` and `noise`."""
+    f, state = await _filters(ctx, status, kind, fqn, severity, q, team, show_noise)
     rows = await ctx.db.fetch(
-        f"SELECT * FROM incidents_incidents WHERE {w} "
+        f"SELECT *, {grouping.NOISE_EXPR} AS noise, {grouping.USER_EXPR} AS inc_user, "
+        f"{grouping.TEAM_TEXT_EXPR} AS inc_team FROM incidents_incidents WHERE {f.where} "
         "ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END, "
         "last_seen_at DESC, id DESC LIMIT %s OFFSET %s",
-        *args, limit, offset,
+        *f.args, limit, offset,
     )
-    total = await ctx.db.fetchval(f"SELECT count(*) FROM incidents_incidents WHERE {w}", *args)
-    return {"items": [_row(r) for r in rows], "total": int(total or 0)}
+    total = await ctx.db.fetchval(f"SELECT count(*) FROM incidents_incidents WHERE {f.where}", *f.args)
+    items = []
+    for r in rows:
+        r = dict(r)
+        user, explicit = r.pop("inc_user", None), r.pop("inc_team", None)
+        out = _row(r) or {}
+        out["team"] = grouping.team_of(state, user, explicit)
+        out["noise"] = bool(out.get("noise"))
+        items.append(out)
+    noise_hidden = 0
+    if not show_noise:
+        noise_hidden = int(
+            await ctx.db.fetchval(
+                f"SELECT count(*) FROM incidents_incidents WHERE {f.where_with_noise} AND {grouping.NOISE_EXPR}",
+                *f.args,
+            )
+            or 0
+        )
+    return {"items": items, "total": int(total or 0), "noise_hidden": noise_hidden, "show_noise": show_noise}
+
+
+@router.get("/summary")
+async def incidents_summary(
+    status: str | None = None,
+    kind: str | None = None,
+    fqn: str | None = None,
+    severity: str | None = None,
+    q: str | None = None,
+    team: str | None = None,
+    show_noise: bool = False,
+    object_level: str = Query("table", pattern="^(table|schema|catalog)$"),
+    limit: int = Query(20, ge=1, le=200),
+    ctx: Ctx = Depends(get_ctx),
+) -> dict[str, Any]:
+    """Counts grouped by kind, object (table/schema/catalog), team, severity and status, with the same filters
+    as the list. Each bucket: incidents, occurrences (sum of count), open, critical, last_seen_at."""
+    f, _ = await _filters(ctx, status, kind, fqn, severity, q, team, show_noise)
+    return await grouping.summary(ctx, f, object_level, limit)
 
 
 @router.get("/rules")

@@ -1,0 +1,48 @@
+Trino version: 484
+Fragment 0 [HASH]
+    Output layout: [kind, count_1]
+    Output partitioning: SINGLE []
+    Output[columnNames = [kind, _col1]]
+    │   Layout: [kind:varchar, count_1:bigint]
+    │   Estimates: {rows: ? (?), cpu: 0, memory: 0B, network: 0B}
+    │   _col1 := count_1
+    └─ Aggregate[type = FINAL, keys = [kind]]
+       │   Layout: [kind:varchar, count_1:bigint]
+       │   Estimates: {rows: ? (?), cpu: ?, memory: ?, network: 0B}
+       │   count_1 := count(count_2)
+       └─ LocalExchange[partitioning = HASH, arguments = [kind::varchar]]
+          │   Layout: [kind:varchar, count_2:bigint]
+          │   Estimates: {rows: ? (?), cpu: ?, memory: 0B, network: 0B}
+          └─ RemoteSource[sourceFragmentIds = [1]]
+                 Layout: [kind:varchar, count_2:bigint]
+
+Fragment 1 [SOURCE]
+    Output layout: [kind, count_2]
+    Output partitioning: HASH [kind]
+    Aggregate[type = PARTIAL, keys = [kind]]
+    │   Layout: [kind:varchar, count_2:bigint]
+    │   count_2 := count(*)
+    └─ InnerJoin[criteria = (kind = name), distribution = REPLICATED]
+       │   Layout: [kind:varchar]
+       │   Estimates: {rows: ? (?), cpu: ?, memory: 715B, network: 0B}
+       │   Distribution: REPLICATED
+       │   dynamicFilterAssignments = {name -> #df_233}
+       ├─ ScanFilter[table = postgres:console.incidents_incidents console.console.incidents_incidents columns=[kind:varchar:text], dynamicFilters = {kind = #df_233}]
+       │      Layout: [kind:varchar]
+       │      Estimates: {rows: 518 (27.82kB), cpu: 27.82k, memory: 0B, network: 0B}/{rows: 518 (27.82kB), cpu: 27.82k, memory: 0B, network: 0B}
+       │      kind := kind:varchar:text
+       └─ LocalExchange[partitioning = SINGLE]
+          │   Layout: [name:varchar]
+          │   Estimates: {rows: 13 (715B), cpu: 0, memory: 0B, network: 0B}
+          └─ RemoteSource[sourceFragmentIds = [2]]
+                 Layout: [name:varchar]
+
+Fragment 2 [SOURCE]
+    Output layout: [name]
+    Output partitioning: BROADCAST []
+    TableScan[table = postgres:console.teams_teams console.console.teams_teams columns=[name:varchar:text]]
+        Layout: [name:varchar]
+        Estimates: {rows: 13 (715B), cpu: 715, memory: 0B, network: 0B}
+        name := name:varchar:text
+
+

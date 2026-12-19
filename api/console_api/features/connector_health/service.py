@@ -236,6 +236,9 @@ async def prune(db: Any, days: int = RETENTION_DAYS) -> None:
     await db.execute("DELETE FROM connector_health_probes WHERE ts < now() - make_interval(days => %s)", days)
     await db.execute("DELETE FROM connector_health_stats WHERE bucket_start < now() - make_interval(days => %s)", days)
     await db.execute(
+        "DELETE FROM connector_health_pushdown WHERE explained_at < now() - make_interval(days => %s)", days
+    )
+    await db.execute(
         "DELETE FROM connector_health_processed WHERE processed_at < now() - make_interval(days => %s)", days
     )
 

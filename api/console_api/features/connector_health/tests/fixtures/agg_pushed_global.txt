@@ -1,0 +1,16 @@
+Trino version: 484
+Fragment 0 [SOURCE]
+    Output layout: [pfgnrtd, pfgnrtd_1]
+    Output partitioning: SINGLE []
+    Output[columnNames = [_col0, _col1]]
+    │   Layout: [pfgnrtd:bigint, pfgnrtd_1:bigint]
+    │   Estimates: {rows: 1 (18B), cpu: 0, memory: 0B, network: 0B}
+    │   _col0 := pfgnrtd
+    │   _col1 := pfgnrtd_1
+    └─ TableScan[table = postgres:Query[SELECT max("id") AS "_pfgnrtd_0", count(*) AS "_pfgnrtd_1" FROM "console"."console"."incidents_incidents"] columns=[_pfgnrtd_0:bigint:bigserial, _pfgnrtd_1:bigint:bigint]]
+           Layout: [pfgnrtd:bigint, pfgnrtd_1:bigint]
+           Estimates: {rows: 1 (18B), cpu: 18, memory: 0B, network: 0B}
+           pfgnrtd_1 := _pfgnrtd_1:bigint:bigint
+           pfgnrtd := _pfgnrtd_0:bigint:bigserial
+
+

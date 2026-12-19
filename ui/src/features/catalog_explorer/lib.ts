@@ -8,6 +8,52 @@ export interface CatalogInfo {
 export interface TableInfo {
   name: string;
   type: string;
+  /** Present on lazily paged tree reads (`meta=true`). */
+  certified?: boolean;
+  tier?: string | null;
+  pii?: boolean;
+  heat?: string | null;
+}
+/** Governance, usage and health metadata joined onto one object (all optional: a missing feature leaves nulls). */
+export interface ObjectMeta {
+  owner: string | null;
+  team: string | null;
+  certified: boolean;
+  tier: string | null;
+  pii: boolean;
+  domain: string | null;
+  sensitivity: string | null;
+  reads_7d: number;
+  reads_30d: number;
+  heat: string | null;
+  last_read: string | null;
+  last_updated: string | null;
+  health: number | null;
+  health_flags: string[];
+}
+export interface ObjectRow extends ObjectMeta {
+  name: string;
+  type: string;
+  fqn: string;
+}
+export interface ObjectsPage {
+  items: ObjectRow[];
+  total: number;
+  all: number;
+  facets: { certified: number; pii: number; tiers: Record<string, number>; heat: Record<string, number> };
+  sources: Record<string, boolean>;
+}
+export interface ObjectsParams {
+  q?: string;
+  kind?: string;
+  certified?: boolean;
+  pii?: boolean;
+  tier?: string;
+  heat?: string;
+  sort: string;
+  order: 'asc' | 'desc';
+  limit: number;
+  offset: number;
 }
 export interface ColumnInfo {
   name: string;
@@ -24,6 +70,7 @@ export interface TableDetail {
   is_iceberg: boolean;
   /** Managed MV refresh stamp from the comment tail (ISO), null for other tables. */
   last_refreshed?: string | null;
+  meta?: ObjectMeta | null;
 }
 
 const base = '/catalog_explorer';
@@ -62,3 +109,34 @@ export function useTableDetail(c: string, s: string, t: string) {
 }
 
 export const isForbidden = (e: unknown) => e instanceof ApiError && e.status === 403;
+
+export function useObjects(catalog: string, schema: string, p: ObjectsParams) {
+  return useQuery({
+    queryKey: ['ce', 'objects', catalog, schema, p],
+    placeholderData: (prev) => prev,
+    queryFn: () => {
+      const params: Record<string, string> = { catalog, schema, sort: p.sort, order: p.order, limit: String(p.limit), offset: String(p.offset) };
+      if (p.q) params.q = p.q;
+      if (p.kind) params.kind = p.kind;
+      if (p.certified !== undefined) params.certified = String(p.certified);
+      if (p.pii !== undefined) params.pii = String(p.pii);
+      if (p.tier) params.tier = p.tier;
+      if (p.heat) params.heat = p.heat;
+      return api.get<ObjectsPage>(`${base}/objects`, params);
+    },
+  });
+}
+
+/** Lazily paged tables of a schema for the tree: first `limit` matches plus the total, with tag metadata. */
+export function useTablePage(catalog: string, schema: string, limit: number, q: string, enabled = true) {
+  return useQuery({
+    queryKey: ['ce', 'tree', catalog, schema, 'page', limit, q],
+    enabled,
+    placeholderData: (prev) => prev,
+    queryFn: () => {
+      const params: Record<string, string> = { catalog, schema, limit: String(limit), meta: 'true' };
+      if (q) params.q = q;
+      return api.get<{ tables: TableInfo[]; total?: number }>(`${base}/tree`, params);
+    },
+  });
+}

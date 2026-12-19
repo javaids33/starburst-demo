@@ -49,3 +49,13 @@ Top tables, bestsellers card, trending with sparklines, unused list, data produc
 - [ ] Every acceptance item above checked, with evidence (commands/output) in the report.
 - [ ] `ruff check` / `npm run typecheck && npm run lint && npm test` clean for owned paths; unit tests added.
 - [ ] Report lists contract deviations, shared-file requests and any sidecar files changed.
+
+## S9 additions (platform-engineer review)
+- `GET /tables/{fqn}/usage` also returns `by_source` (raw `query_events.source`), `by_tool` (normalised via `tools.normalize_tool`, e.g.
+  "Superset 2.1" -> `superset`, exact distinct users per tool) and `by_team` (teams members + exact user mappings; "Unassigned" otherwise).
+- `GET /tables/top?group_by=table|source|tool|team` ranks clients instead of tables (query_events based; `by`, `since`, `catalog` apply).
+- `GET /unused` sorts longest-idle first with never-read last; filters `catalog`, `schema`, `min_age_days` (skips objects first seen
+  more recently than N days); rows carry `first_seen`.
+- `GET /popularity` with no `fqns` returns the top 50 tables by 30d reads.
+- UI: Top tables "Group by" (Table/Tool/Team/Raw source); table Usage tab shows Tools and Teams bars; Unused tab has schema and min-age filters.
+- Demo note: set `CONSOLE_EVENT_RETENTION_DAYS=200` so the 90-day backfill survives (deploy config, not changed here).

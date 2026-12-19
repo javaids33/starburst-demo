@@ -101,6 +101,25 @@ describe('catalog admin', () => {
     expect(screen.getAllByText('no', { selector: '.sk-badge' }).length).toBe(1);
   });
 
+  it('joins federation health: probe, p95 and pull volume with a history link and pushdown flag', async () => {
+    routeFetch({
+      ...base,
+      'GET /api/v1/catalogs_admin/health': {
+        minutes: 60,
+        items: {
+          orders_pg: { probe_ok: true, latency_ms: 12, failure_rate: 0.025, p95_wall_s: 3.4, queries: 5, bytes_pulled: 3 * 1024 ** 3, pushdown_suspect: true },
+        },
+      },
+    });
+    renderAt('/admin/catalogs');
+    const link = await screen.findByTestId('pull-orders_pg');
+    expect(link).toHaveTextContent('5 queries, 3.0 GB');
+    expect(link.getAttribute('href')).toContain('/insights/queries');
+    expect(screen.getByText('pushdown?')).toBeInTheDocument();
+    expect(screen.getByText('2.5%')).toBeInTheDocument();
+    expect(screen.getByText('3.4s')).toBeInTheDocument();
+  });
+
   it('wizard: preselected connector, dynamic form masks secrets, creates with the POST body', async () => {
     const { calls } = routeFetch({
       ...base,

@@ -25,10 +25,11 @@ const GROUP_LABEL: Record<string, string> = Object.fromEntries(GROUP_BY_OPTIONS.
 export default function ChargebackPage() {
   const features = useFeatures();
   const installed = useFeatureInstalled('chargeback');
-  const [filters, setFilters] = useUrlFilters({ period: currentPeriod(), group_by: 'team' });
+  const [filters, setFilters] = useUrlFilters({ period: currentPeriod(), group_by: 'team', real_only: '1' });
   const period = isValidPeriod(filters.period) ? filters.period : currentPeriod();
   const groupBy = isGroupBy(filters.group_by) ? filters.group_by : 'team';
-  const report = useReport(period, groupBy);
+  const hideInternal = filters.real_only !== '0';
+  const report = useReport(period, groupBy, hideInternal);
   const snapshot = useCreateSnapshot();
   const [drillTeam, setDrillTeam] = useState<string | null>(null);
 
@@ -49,7 +50,7 @@ export default function ChargebackPage() {
 
   const download = async () => {
     try {
-      saveBlob(await fetchCsv(period, groupBy), `chargeback-${period}-${groupBy.replace(/,/g, '-')}.csv`);
+      saveBlob(await fetchCsv(period, groupBy, hideInternal), `chargeback-${period}-${groupBy.replace(/,/g, '-')}.csv`);
     } catch (e) {
       pushToast(e instanceof Error ? e.message : 'CSV export failed', 'error');
     }
@@ -96,6 +97,15 @@ export default function ChargebackPage() {
             ))}
           </select>
         </label>
+        <label className="sk-row">
+          <input
+            type="checkbox"
+            aria-label="Real users only"
+            checked={hideInternal}
+            onChange={(e) => setFilters({ real_only: e.target.checked ? '1' : '0' })}
+          />
+          Real users only
+        </label>
         <span className="cb-links">
           <Link to="/admin/teams">Manage teams</Link>
           <Link to="/admin/teams?tab=unmapped">Unmapped users</Link>
@@ -120,6 +130,11 @@ export default function ChargebackPage() {
             emptyText="No cost recorded for this month"
             onRowClick={groupBy === 'team' ? (row) => setDrillTeam(row.key === UNALLOCATED_LABEL ? null : row.key) : undefined}
           />
+          {hideInternal && data.hidden && data.hidden.teams.length > 0 && (
+            <p className="cb-note">
+              Hiding internal teams ({data.hidden.teams.join(', ')}): {fmtUsd(data.hidden.cost_usd)} and {fmtNumber(data.hidden.queries)} queries.
+            </p>
+          )}
           <p className="cb-note">
             {groupBy === 'team' ? 'Click a team to drill down. ' : ''}
             Idle cluster capacity is shown as Unallocated capacity and is not charged to any team.

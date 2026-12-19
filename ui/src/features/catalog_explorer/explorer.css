@@ -17,3 +17,24 @@
 .ce-section { margin: 16px 0 6px; font-weight: 600; }
 
 .ce-edit-btn { min-width: 52px; white-space: nowrap; flex-shrink: 0; }
+
+.ce-chips { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.ce-chip { display: inline-block; padding: 0 6px; border-radius: 8px; font-size: 10.5px; font-weight: 600; line-height: 16px; border: 1px solid var(--border); background: var(--bg-sunken); color: var(--text-muted); white-space: nowrap; }
+.ce-chip-ok { color: var(--ok, #2f9e5b); border-color: var(--ok, #2f9e5b); }
+.ce-chip-info { color: var(--info); border-color: var(--info); }
+.ce-chip-danger { color: var(--danger); border-color: var(--danger); }
+.ce-heat-hot { color: var(--danger); border-color: var(--danger); }
+.ce-heat-warm { color: var(--warn); border-color: var(--warn); }
+.ce-heat-cool { color: var(--info); border-color: var(--info); }
+.ce-heat-cold, .ce-heat-dormant { color: var(--text-muted); }
+
+.ce-filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; font-size: 12px; }
+.ce-grid { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ce-grid th { text-align: left; position: sticky; top: 0; background: var(--bg-elev); border-bottom: 1px solid var(--border); padding: 4px 8px; white-space: nowrap; }
+.ce-grid th button { background: none; border: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; padding: 0; }
+.ce-grid td { height: var(--row-h); border-top: 1px solid var(--border); padding: 0 8px; white-space: nowrap; }
+.ce-grid td.num, .ce-grid th.num { text-align: right; }
+.ce-grid a { color: var(--accent); text-decoration: none; }
+.ce-pager { display: flex; gap: 8px; align-items: center; margin: 8px 0; font-size: 12px; }
+.ce-more { margin: 2px 0 2px 36px; font-size: 11px; }
+.ce-row .ce-chips { margin-left: 6px; }

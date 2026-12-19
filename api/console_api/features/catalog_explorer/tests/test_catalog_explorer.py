@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 import importlib
 
 import httpx
@@ -195,3 +196,84 @@ async def test_ctas_validation(client, fake):
         assert r.status_code == 400, bad
     r = await client.post(f"{BASE}/ctas", json={**ok, "table": "n;x"}, headers=ROOT)
     assert r.status_code == 400
+
+
+# ------------------------------------------------------------------ schema browser (objects)
+
+
+def _tables(fake, n=5):
+    fake.when(r"information_schema\.tables", ["n", "t"], [[f"t{i}", "BASE TABLE"] for i in range(n)] + [["v", "VIEW"]])
+
+
+async def test_tree_schema_paging(client, fake):
+    _tables(fake, 5)
+    p = (await client.get(f"{BASE}/tree", params={"catalog": "iceberg", "schema": "demo", "limit": 2, "offset": 2})).json()
+    assert p["total"] == 6 and [t["name"] for t in p["tables"]] == ["t2", "t3"]
+    q = (await client.get(f"{BASE}/tree", params={"catalog": "iceberg", "schema": "demo", "q": "V"})).json()
+    assert q == {"tables": [{"name": "v", "type": "VIEW"}], "total": 1}
+    assert len(fake.calls) == 1  # one cached listing
+
+
+async def test_objects_without_db_degrades(client, fake):
+    _tables(fake, 3)
+    j = (await client.get(f"{BASE}/objects", params={"catalog": "iceberg", "schema": "demo"})).json()
+    assert j["total"] == 4 and j["items"][0]["name"] == "t0" and j["items"][0]["owner"] is None
+    assert j["sources"]["gov_tags_tags"] is False
+
+
+async def test_objects_bad_sort_and_ident(client, fake):
+    assert (await client.get(f"{BASE}/objects", params={"catalog": "a", "schema": "b", "sort": "zzz"})).status_code == 400
+    assert (await client.get(f"{BASE}/objects", params={"catalog": 'a"', "schema": "b"})).status_code == 400
+
+
+def test_enrich_filter_sort_paging():
+    import asyncio
+    from datetime import UTC, datetime, timedelta
+
+    from console_api.features.catalog_explorer import objects as o
+    from console_api.testing.db import FakeDb
+
+    now = datetime.now(UTC)
+    db = (
+        FakeDb()
+        .when(r"FROM gov_tags_contacts", [{"fqn": "iceberg.mart", "owner": "alice", "team": "fin"},
+                                          {"fqn": "iceberg.mart.b", "owner": "bob", "team": None}])
+        .when(r"FROM gov_tags_tags", [
+            {"fqn": "iceberg", "key": "domain", "value": "finance"},
+            {"fqn": "iceberg.mart", "key": "tier", "value": "gold"},
+            {"fqn": "iceberg.mart.a", "key": "certified", "value": "true"},
+            {"fqn": "iceberg.mart.a", "key": "contains_pii", "value": "true"},
+            {"fqn": "iceberg.mart.b", "key": "certified", "value": "false"},
+            {"fqn": "iceberg.mart.b", "key": "tier", "value": "bronze"},
+        ])
+        .when(r"FROM dataset_heat_daily WHERE left", [
+            {"fqn": "iceberg.mart.a", "reads_7d": 90, "reads_30d": 300, "last_read_at": now, "last_write_at": now - timedelta(days=1)},
+            {"fqn": "iceberg.mart.c", "reads_7d": 0, "reads_30d": 1, "last_read_at": now - timedelta(days=40), "last_write_at": None},
+        ])
+        .when(r"min\(day\)", [])
+        .when(r"FROM health_score_latest", [{"fqn": "iceberg.mart.a", "score": 76.4, "flags": ["no_sla"]}])
+    )
+    db.fetchval = lambda sql, *a: _aw(now.date() - timedelta(days=100))  # type: ignore[method-assign]
+    tables = [{"name": n, "type": "TABLE"} for n in ("a", "b", "c")] + [{"name": "vv", "type": "VIEW"}]
+    rows, src = asyncio.run(o.enrich(db, "iceberg", "mart", tables))
+    by = {r["name"]: r for r in rows}
+    assert by["a"]["certified"] and by["a"]["pii"] and by["a"]["tier"] == "gold" and by["a"]["domain"] == "finance"
+    assert by["a"]["owner"] == "alice" and by["b"]["owner"] == "bob" and by["b"]["team"] == "fin"
+    assert not by["b"]["certified"] and by["b"]["tier"] == "bronze"
+    assert by["a"]["heat"] == "hot" and by["c"]["heat"] == "cold" and by["b"]["heat"] == "dormant"
+    assert by["a"]["health"] == 76 and by["a"]["health_flags"] == ["no_sla"] and by["a"]["last_updated"]
+    assert src["gov_tags_tags"] and src["dataset_heat"]
+    assert [r["name"] for r in o.filter_rows(rows, certified=True)] == ["a"]
+    assert [r["name"] for r in o.filter_rows(rows, kind="view")] == ["vv"]
+    assert [r["name"] for r in o.filter_rows(rows, q="ALICE")] == ["a", "c", "vv"]
+    # nulls last in both directions
+    assert [r["name"] for r in o.sort_rows(rows, "reads_30d", "desc")][:3] == ["a", "c", "b"]
+    assert [r["name"] for r in o.sort_rows(rows, "reads_30d", "asc")][0] == "b"
+    assert [r["name"] for r in o.sort_rows(rows, "last_updated", "desc")][-1] in ("b", "c", "vv")
+    assert o.sort_rows(rows, "tier", "asc")[0]["name"] == "a"
+    f = o.facets(rows)
+    assert f["certified"] == 1 and f["pii"] == 1 and f["tiers"] == {"gold": 3, "bronze": 1}
+
+
+async def _aw(v):
+    return v

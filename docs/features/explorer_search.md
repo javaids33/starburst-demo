@@ -37,3 +37,12 @@ registerTopbarItem search box (150ms debounce, keyboard nav, grouped). Enter ope
 - [ ] Every acceptance item above checked, with evidence (commands/output) in the report.
 - [ ] `ruff check` / `npm run typecheck && npm run lint && npm test` clean for owned paths; unit tests added.
 - [ ] Report lists contract deviations, shared-file requests and any sidecar files changed.
+
+## S9 additions (platform-engineer review)
+
+- `GET /?q&types&limit&offset` adds `offset` (response echoes `offset`; `total` is the full match count).
+- Query tokens `tag:key|value|key=value`, `owner:`, `team:`, `domain:` (quote values with spaces) filter via `gov_tags_tags` / `gov_tags_contacts`
+  (object, column or schema level). A filter-only query (`tag:contains_pii`) is valid. Without gov_tags tables, filters match nothing.
+- Ranking: `certified` tag +1.5, `*_legacy` with zero reads -1.5, column hits -0.5 so tables lead.
+- UI `/search`: type chips (All, Tables, Views, Columns, Saved queries; `types` URL param), Previous/Next paging (50 per page).
+- Acceptance: `api/tests_acceptance/test_s9_explorer_search.py`.

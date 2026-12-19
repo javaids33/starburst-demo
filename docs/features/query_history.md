@@ -38,3 +38,11 @@ over GET /api/v1/query_events; row click -> /insights/queries/:id (query_detail)
 - [ ] Every acceptance item above checked, with evidence (commands/output) in the report.
 - [ ] `ruff check` / `npm run typecheck && npm run lint && npm test` clean for owned paths; unit tests added.
 - [ ] Report lists contract deviations, shared-file requests and any sidecar files changed.
+
+
+## S9 update: platform traffic excluded by default
+
+`summary` and `errors/top` take `exclude_platform` (default true). It drops rows whose source starts with `console-`,
+user `console`/`seed`, or users `accept_*` (shared `PLATFORM_EXCLUDE_SQL` in core/events.py, also accepted by
+`GET /api/v1/query_events?exclude_platform=true`, default false there). The UI has an "Include platform traffic" toggle
+(URL param `platform=1`). Acceptance: api/tests_acceptance/test_s9_query_history.py.

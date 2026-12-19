@@ -39,6 +39,7 @@ export function queryParams(filters: QueryFilters, page: number, pageSize: numbe
   const out: Record<string, string | number> = {
     since: filters.since || '24h',
     internal: 'false',
+    exclude_platform: includePlatform(filters) ? 'false' : 'true',
     limit: pageSize,
     offset: Math.max(0, (page - 1) * pageSize),
   };
@@ -65,4 +66,9 @@ export function fmtPct(part: number, total: number): string {
 
 export function pathFor(queryId: string): string {
   return `/insights/queries/${encodeURIComponent(queryId)}`;
+}
+
+/** The 'Include platform traffic' toggle is stored in the URL filters as '1'. */
+export function includePlatform(filters: QueryFilters): boolean {
+  return filters.platform === '1';
 }

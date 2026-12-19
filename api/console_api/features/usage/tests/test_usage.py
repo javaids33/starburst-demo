@@ -163,3 +163,53 @@ async def test_mv_versions_fold_into_logical_table(pg_db):
     async with app_client(["usage"], db=pg_db) as c:
         top = (await c.get("/api/v1/usage/tables/top")).json()["items"]
         assert [(i["fqn"], i["queries"], i["distinct_users"]) for i in top] == [(kpi, 4, 2)]
+
+
+def test_normalize_tool():
+    from console_api.features.usage.tools import normalize_tool as n
+
+    assert n("Superset 2.1") == "superset"
+    assert n("trino-python-client/0.330", None, None) == "python"
+    assert n(None, "dbt-trino", None) == "dbt"
+    assert n("prod_app") == "prod_app"
+    assert n("MyTool 3.4.1") == "mytool"
+    assert n(None, None, None) == "unknown"
+
+
+async def test_by_source_tool_and_group_by(pg_db):
+    for i, (src, user) in enumerate([("Superset 2.1", "alice"), ("Superset 3.0", "bob"), ("dbt-trino", "alice")]):
+        await add_event(pg_db, f"s{i}", user, [ORDERS], ago_days=1)
+        await pg_db.execute("UPDATE query_events SET source = %s WHERE query_id = %s", src, f"s{i}")
+    await run_ingest(pg_db)
+    async with app_client(["usage"], db=pg_db) as c:
+        u = (await c.get(f"/api/v1/usage/tables/{ORDERS}/usage")).json()
+        tools = {t["tool"]: t for t in u["by_tool"]}
+        assert tools["superset"]["queries"] == 2 and tools["superset"]["users"] == 2
+        assert tools["dbt"]["queries"] == 1
+        assert {s["source"] for s in u["by_source"]} == {"Superset 2.1", "Superset 3.0", "dbt-trino"}
+        assert u["by_team"][0]["team"] == "Unassigned"
+        g = (await c.get("/api/v1/usage/tables/top", params={"group_by": "tool"})).json()
+        assert g["items"][0]["group"] == "superset" and g["items"][0]["queries"] == 2
+        t = (await c.get("/api/v1/usage/tables/top", params={"group_by": "team"})).json()
+        assert t["items"][0]["group"] == "Unassigned" and t["items"][0]["users"] == 2
+
+
+async def test_unused_orders_by_idle_age_and_filters(pg_db):
+    await add_event(pg_db, "o1", "a", ["iceberg.sales.old"], ago_days=170)
+    await add_event(pg_db, "o2", "a", ["iceberg.sales.mid"], ago_days=60)
+    await add_event(pg_db, "o3", "a", ["iceberg.fin.mid2"], ago_days=60)
+    await run_ingest(pg_db)
+    async with app_client(["usage"], db=pg_db) as c:
+        un = (await c.get("/api/v1/usage/unused", params={"days": 30})).json()["items"]
+        assert [i["fqn"] for i in un][0] == "iceberg.sales.old"
+        sch = (await c.get("/api/v1/usage/unused", params={"days": 30, "schema": "fin"})).json()["items"]
+        assert [i["fqn"] for i in sch] == ["iceberg.fin.mid2"]
+        young = (await c.get("/api/v1/usage/unused", params={"days": 30, "min_age_days": 100})).json()["items"]
+        assert [i["fqn"] for i in young] == ["iceberg.sales.old"]
+
+
+async def test_popularity_default_lists_top(pg_db):
+    await add_event(pg_db, "p1", "a", [ORDERS], ago_days=1)
+    await run_ingest(pg_db)
+    async with app_client(["usage"], db=pg_db) as c:
+        assert (await c.get("/api/v1/usage/popularity")).json()["items"][0]["fqn"] == ORDERS

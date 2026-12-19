@@ -147,3 +147,28 @@ async def test_bundle_export_has_no_secrets_and_import_roundtrip(pg_db, trino):
     plan = await prov.plan(ctx, {f.path: f.content for f in files})
     assert plan[0].needs_secrets == []
     assert (await prov.apply(ctx, plan[0])).status == "ok" and "pgb" in trino.live
+
+
+def test_pushdown_suspect_thresholds():
+    from console_api.features.catalogs_admin.health import GB, pushdown_suspect
+
+    assert pushdown_suspect("postgresql", 3, GB)
+    assert not pushdown_suspect("postgresql", 2, 5 * GB)
+    assert not pushdown_suspect("postgresql", 5, GB - 1)
+    assert not pushdown_suspect("iceberg", 50, 50 * GB)
+    assert not pushdown_suspect(None, 50, 50 * GB)
+
+
+async def test_catalog_health_joins_pull_volume(monkeypatch):
+    from console_api.features.catalogs_admin import health as h
+
+    class DB:
+        async def fetch(self, sql, *a):
+            return [{"catalog": "pg1", "n": 4, "bytes": 3 * h.GB}, {"catalog": "iceberg", "n": 9, "bytes": 1}]
+
+    class Ctx:
+        db = DB()
+
+    out = await h.catalog_health(Ctx(), {"pg1": "postgresql", "iceberg": "iceberg"}, 60)
+    assert out["pg1"]["pushdown_suspect"] is True and out["pg1"]["queries"] == 4
+    assert out["iceberg"]["pushdown_suspect"] is False

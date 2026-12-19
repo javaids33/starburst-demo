@@ -28,6 +28,26 @@ def current_period(now: datetime | None = None) -> str:
     return (now or datetime.now(UTC)).strftime("%Y-%m")
 
 
+INTERNAL_TEAM_RE = re.compile(r"^(platform|acceptance([-_].*)?|accept_.*)$", re.IGNORECASE)
+
+
+def is_internal_team(team: str | None) -> bool:
+    """True for platform/acceptance-test teams and accept_* fixtures, which are not real client teams."""
+    return bool(team) and INTERNAL_TEAM_RE.match(team or "") is not None
+
+
+def split_internal(agg: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """(visible rows, {"teams": [...], "cost_usd": float, "queries": int}) for the hidden internal rows."""
+    keep = [r for r in agg if not is_internal_team(r["team"])]
+    gone = [r for r in agg if is_internal_team(r["team"])]
+    hidden = {
+        "teams": sorted({r["team"] for r in gone}),
+        "cost_usd": sum(_f(r["cost_usd"]) for r in gone),
+        "queries": sum(int(r["queries"] or 0) for r in gone),
+    }
+    return keep, hidden
+
+
 def _f(v: Any) -> float:
     return float(v) if v is not None else 0.0
 

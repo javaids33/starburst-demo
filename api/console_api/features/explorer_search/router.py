@@ -1,6 +1,6 @@
 """explorer_search HTTP API (mounted at /api/v1/explorer_search).
 
-GET /            ranked search over tables, views, columns and saved queries the caller may see
+GET /            ranked search (tag:/owner:/team:/domain: tokens, offset paging); tables, views, columns, saved
 GET /status      index counts per object type and the last reindex summary
 POST /reindex    full rebuild now (admin)
 """
@@ -24,6 +24,7 @@ async def search_endpoint(
     q: str = Query(..., min_length=1, max_length=200),
     types: str | None = Query(default=None, max_length=200),
     limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=100000),
     ctx: Ctx = Depends(get_ctx),
     user: Any = Depends(current_user),
 ) -> dict[str, Any]:
@@ -31,7 +32,7 @@ async def search_endpoint(
         parsed = service.parse_types(types)
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
-    return await service.search(ctx, q=q, user=str(user), types=parsed, limit=limit)
+    return await service.search(ctx, q=q, user=str(user), types=parsed, limit=limit, offset=offset)
 
 
 @router.get("/status")

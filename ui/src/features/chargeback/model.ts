@@ -24,7 +24,9 @@ export type ReportRow = {
 
 export type ReportTotals = { allocated: number; idle: number; cluster: number };
 
-export type Report = { rows: ReportRow[]; totals: ReportTotals };
+export type HiddenInternal = { teams: string[]; cost_usd: number; queries: number };
+
+export type Report = { rows: ReportRow[]; totals: ReportTotals; hide_internal?: boolean; hidden?: HiddenInternal };
 
 export type DrillQuery = {
   query_id: string;
@@ -149,22 +151,22 @@ export function displayRows(report: Report): ReportRow[] {
   return [...data, idleRow];
 }
 
-export function reportQuery(period: string, groupBy: string): Record<string, string> {
-  return { period, group_by: groupBy };
+export function reportQuery(period: string, groupBy: string, hideInternal = true): Record<string, string> {
+  return { period, group_by: groupBy, hide_internal: String(hideInternal) };
 }
 
 /** Absolute URL of the CSV export for a period and grouping. */
-export function csvUrl(period: string, groupBy: string): string {
-  const qs = new URLSearchParams(reportQuery(period, groupBy));
+export function csvUrl(period: string, groupBy: string, hideInternal = true): string {
+  const qs = new URLSearchParams(reportQuery(period, groupBy, hideInternal));
   return `${BASE}/chargeback/report.csv?${qs.toString()}`;
 }
 
 /** Fetches the CSV export with the same identity header the JSON client sends. */
-export async function fetchCsv(period: string, groupBy: string): Promise<Blob> {
+export async function fetchCsv(period: string, groupBy: string, hideInternal = true): Promise<Blob> {
   const headers: Record<string, string> = { Accept: 'text/csv' };
   const user = getUser();
   if (user) headers['X-Console-User'] = user;
-  const res = await fetch(csvUrl(period, groupBy), { headers });
+  const res = await fetch(csvUrl(period, groupBy, hideInternal), { headers });
   if (!res.ok) throw new Error(`CSV export failed (${res.status})`);
   return res.blob();
 }

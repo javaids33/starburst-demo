@@ -20,6 +20,7 @@ import {
 } from '../../shell/components';
 import { catalogsHref, isForbidden, qid, tablePath, useTableDetail, type TableDetail } from './lib';
 import { useAdmin } from './admin';
+import { TagChips } from './Chips';
 
 interface Ref {
   catalog: string;
@@ -88,6 +89,9 @@ function Overview({ t, d }: { t: Ref; d: TableDetail }) {
         { label: 'Name', value: <span className="sk-mono">{`${t.catalog}.${t.schema}.${t.table}`}</span> },
         { label: 'Type', value: d.type },
         { label: 'Connector', value: d.connector },
+        ...(d.meta ? [{ label: 'Governance', value: <TagChips m={d.meta} /> }] : []),
+        ...(d.meta?.owner ? [{ label: 'Owner', value: d.meta.team ? `${d.meta.owner} (${d.meta.team})` : d.meta.owner }] : []),
+        ...(d.meta?.health != null ? [{ label: 'Health', value: `${d.meta.health}${d.meta.health_flags.length ? ` (${d.meta.health_flags.join(', ')})` : ''}` }] : []),
         { label: 'Columns', value: d.columns.length },
         ...(d.last_refreshed ? [{ label: 'Last refreshed', value: <RelativeTime value={d.last_refreshed} /> }] : []),
         { label: 'Comment', value: <InlineComment label="Table comment" value={d.comment ?? ''} onSave={(v) => save(v).catch(() => undefined)} /> },
@@ -331,6 +335,14 @@ export function TablePage({ catalog, schema, table }: Ref) {
           <span className="ce-badges">
             <span>{d.type}</span>
             <span className="sk-muted">connector: {d.connector}</span>
+            {d.meta && <TagChips m={d.meta} />}
+            {d.meta?.owner && <span className="sk-muted">owner: {d.meta.owner}</span>}
+            {d.meta?.last_updated && (
+              <span className="sk-muted">
+                updated <RelativeTime value={d.meta.last_updated} />
+              </span>
+            )}
+            {d.meta && d.meta.reads_30d > 0 && <span className="sk-muted">{d.meta.reads_30d} reads / 30d</span>}
           </span>
         }
         actions={<Actions t={t} d={d} />}

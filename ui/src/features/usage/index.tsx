@@ -1,13 +1,13 @@
-import { lazy, Suspense } from 'react';
-import { registerTableTab, type TableCtx } from '../../shell/extensions';
-import type { FeatureModule } from '../../shell/types';
+import { lazy, Suspense } from "react";
+import { registerTableTab, type TableCtx } from "../../shell/extensions";
+import type { FeatureModule } from "../../shell/types";
 
-const Page = lazy(() => import('./Page'));
-const TableUsageTab = lazy(() => import('./TableUsageTab'));
+const Page = lazy(() => import("./Page"));
+const TableUsageTab = lazy(() => import("./TableUsageTab"));
 
 registerTableTab({
-  id: 'usage',
-  label: 'Usage',
+  id: "usage",
+  label: "Usage",
   order: 40,
   Component: ({ table }: { table: TableCtx }) => (
     <Suspense fallback={null}>
@@ -17,11 +17,11 @@ registerTableTab({
 });
 
 const mod: FeatureModule = {
-  id: 'usage',
-  title: 'Usage',
-  section: 'Insights',
-  path: 'insights/usage',
-  icon: '\u2593',
+  id: "usage",
+  title: "Usage",
+  section: "Insights",
+  path: "insights/usage",
+  icon: "\u2593",
   order: 20,
   element: <Page />,
 };

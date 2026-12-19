@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../shell/api';
 import { errorMessage, pushToast } from '../../shell/components';
-import type { CatalogRow, CatalogVersion, ConnectorTemplate, HistoryEntry, TestResult } from './model';
+import type { CatalogHealth, CatalogRow, CatalogVersion, ConnectorTemplate, HistoryEntry, TestResult } from './model';
 
 const B = '/catalogs_admin';
 const enc = (name: string) => encodeURIComponent(name);
@@ -26,6 +26,22 @@ export function useCatalogs() {
   return useQuery({
     queryKey: [...QK, 'catalogs'],
     queryFn: async () => unwrapList<CatalogRow>(await api.get(`${B}/catalogs`)),
+  });
+}
+
+/** Federation health per catalog name; failures degrade to an empty map (the columns just show dashes). */
+export function useCatalogHealth() {
+  return useQuery({
+    queryKey: [...QK, 'health'],
+    queryFn: async () => {
+      try {
+        const res = await api.get<{ items?: Record<string, CatalogHealth> }>(`${B}/health`);
+        return res?.items ?? {};
+      } catch {
+        return {} as Record<string, CatalogHealth>;
+      }
+    },
+    refetchInterval: 60_000,
   });
 }
 

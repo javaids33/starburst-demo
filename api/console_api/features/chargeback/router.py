@@ -15,7 +15,7 @@ from console_api.core.deps import User, get_ctx, require_admin
 from console_api.core.timeparse import parse_since
 from console_api.features.cost_model.calc import cluster_cost, pick_pricing  # pure formulas, single implementation
 
-from .report import GROUP_BYS, IDLE_KEY, aggregate, build_report, current_period, period_bounds, to_csv
+from .report import GROUP_BYS, IDLE_KEY, aggregate, build_report, current_period, period_bounds, split_internal, to_csv
 from .store import resolve_events
 
 router = APIRouter()
@@ -56,21 +56,31 @@ async def _cluster(ctx: Ctx, start: datetime, end: datetime) -> float:
     return cluster_cost(pick_pricing(rows, now), hours)
 
 
-async def make_report(ctx: Ctx, period: str, group_by: str, allocate_idle: bool | None = None) -> dict[str, Any]:
+async def make_report(
+    ctx: Ctx, period: str, group_by: str, allocate_idle: bool | None = None, hide_internal: bool = False
+) -> dict[str, Any]:
+    """hide_internal drops platform/acceptance/accept_* teams and their cost, so idle is unchanged."""
     period, start, end = _bounds(period)
     if group_by not in GROUP_BYS:
         raise HTTPException(422, f"group_by must be one of {', '.join(GROUP_BYS)}")
     if allocate_idle is None:
         allocate_idle = await _allocate_idle(ctx)
     agg = await aggregate(ctx.db, start, end, group_by)
+    cluster = await _cluster(ctx, start, end)
+    hidden: dict[str, Any] = {"teams": [], "cost_usd": 0.0, "queries": 0}
+    if hide_internal:
+        agg, hidden = split_internal(agg)
+        cluster = max(0.0, cluster - hidden["cost_usd"])
     rep = build_report(
         agg,
-        cluster=await _cluster(ctx, start, end),
+        cluster=cluster,
         allocate_idle=allocate_idle,
         budgets=await _budgets(ctx),
         group_by=group_by,
     )
     rep["period"] = period
+    rep["hide_internal"] = hide_internal
+    rep["hidden"] = hidden
     return rep
 
 
@@ -85,9 +95,10 @@ async def report(
     period: str | None = None,
     group_by: str = "team",
     allocate_idle: bool | None = None,
+    hide_internal: bool = True,
     ctx: Ctx = Depends(get_ctx),
 ) -> dict[str, Any]:
-    return await make_report(ctx, period or current_period(), group_by, allocate_idle)
+    return await make_report(ctx, period or current_period(), group_by, allocate_idle, hide_internal)
 
 
 @router.get("/report.csv")
@@ -95,9 +106,10 @@ async def report_csv(
     period: str | None = None,
     group_by: str = "team",
     allocate_idle: bool | None = None,
+    hide_internal: bool = True,
     ctx: Ctx = Depends(get_ctx),
 ) -> Response:
-    rep = await make_report(ctx, period or current_period(), group_by, allocate_idle)
+    rep = await make_report(ctx, period or current_period(), group_by, allocate_idle, hide_internal)
     return Response(
         to_csv(rep),
         media_type="text/csv",

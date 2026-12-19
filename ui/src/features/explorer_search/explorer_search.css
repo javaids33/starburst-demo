@@ -1,4 +1,7 @@
-.es-topbar { position: relative; width: 260px; }
+.es-topbar {
+  position: relative;
+  width: 260px;
+}
 .es-input {
   width: 100%;
   height: 28px;
@@ -38,11 +41,76 @@
   cursor: pointer;
   font-size: 13px;
 }
-.es-option.es-active { background: var(--bg-sunken); }
-.es-name { font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.es-sub { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
-.es-empty, .es-foot { padding: 8px 10px; font-size: 12px; color: var(--text-muted); }
-.es-foot { border-top: 1px solid var(--border); }
-.es-page { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.es-page-form { display: flex; gap: 8px; max-width: 640px; }
-.es-page-form .es-input { flex: 1; }
+.es-option.es-active {
+  background: var(--bg-sunken);
+}
+.es-name {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.es-sub {
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 55%;
+}
+.es-empty,
+.es-foot {
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.es-foot {
+  border-top: 1px solid var(--border);
+}
+.es-page {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.es-page-form {
+  display: flex;
+  gap: 8px;
+  max-width: 640px;
+}
+.es-page-form .es-input {
+  flex: 1;
+}
+
+.es-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.es-chip {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-sunken);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.es-chip-on {
+  background: var(--accent, #2f6fed);
+  border-color: var(--accent, #2f6fed);
+  color: #fff;
+}
+.es-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-left: 6px;
+}
+.es-pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+}

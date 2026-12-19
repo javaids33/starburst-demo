@@ -41,3 +41,9 @@ POST /reresolve?since (admin).
 - [ ] Every acceptance item above checked, with evidence (commands/output) in the report.
 - [ ] `ruff check` / `npm run typecheck && npm run lint && npm test` clean for owned paths; unit tests added.
 - [ ] Report lists contract deviations, shared-file requests and any sidecar files changed.
+
+## S9 addendum: real users only
+GET /report and /report.csv take `hide_internal` (default true). It drops teams `platform`, `acceptance*` and `accept_*` from the rows.
+Their cost also leaves `cluster`, so Unallocated capacity is unchanged. The report returns `hide_internal` and
+`hidden: {teams, cost_usd, queries}`. Snapshots stay unfiltered. The UI has a "Real users only" checkbox (URL param `real_only`, default on).
+Not done here (other owners): the same flag on the teams list, the incidents list, and limit/offset on /incidents.

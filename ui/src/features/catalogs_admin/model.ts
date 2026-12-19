@@ -169,3 +169,24 @@ export function currentVersion(versions: CatalogVersion[], current?: number | nu
   }
   return versions.reduce<CatalogVersion | undefined>((best, v) => (!best || v.version > best.version ? v : best), undefined);
 }
+
+export type CatalogHealth = {
+  probe_ok?: boolean | null;
+  probe_ts?: string | null;
+  latency_ms?: number | null;
+  failure_rate?: number | null;
+  p95_wall_s?: number | null;
+  queries?: number;
+  bytes_pulled?: number;
+  pushdown_suspect?: boolean;
+};
+
+export function probeTone(h?: CatalogHealth): Tone {
+  if (!h || h.probe_ok == null) return 'muted';
+  return h.probe_ok ? 'success' : 'danger';
+}
+
+/** Query history filtered to statements that mention the catalog (the events API has no catalog filter). */
+export function historyHref(catalog: string): string {
+  return `/insights/queries?since=1h&text=${encodeURIComponent(`${catalog}.`)}`;
+}

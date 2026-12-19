@@ -1,0 +1,31 @@
+Trino version: 484
+Fragment 0 [HASH]
+    Output layout: [kind, count_0]
+    Output partitioning: SINGLE []
+    Output[columnNames = [kind, _col1]]
+    │   Layout: [kind:varchar, count_0:bigint]
+    │   Estimates: {rows: ? (?), cpu: 0, memory: 0B, network: 0B}
+    │   _col1 := count_0
+    └─ Aggregate[type = FINAL, keys = [kind]]
+       │   Layout: [kind:varchar, count_0:bigint]
+       │   Estimates: {rows: ? (?), cpu: 32.38k, memory: ?, network: 0B}
+       │   count_0 := count(count_1)
+       └─ LocalExchange[partitioning = HASH, arguments = [kind::varchar]]
+          │   Layout: [kind:varchar, count_1:bigint]
+          │   Estimates: {rows: 518 (32.38kB), cpu: 32.38k, memory: 0B, network: 0B}
+          └─ RemoteSource[sourceFragmentIds = [1]]
+                 Layout: [kind:varchar, count_1:bigint]
+
+Fragment 1 [SOURCE]
+    Output layout: [kind, count_1]
+    Output partitioning: HASH [kind]
+    Aggregate[type = PARTIAL, keys = [kind]]
+    │   Layout: [kind:varchar, count_1:bigint]
+    │   Estimates: {rows: 518 (32.38kB), cpu: ?, memory: ?, network: ?}
+    │   count_1 := count(*)
+    └─ TableScan[table = postgres:console.incidents_incidents console.console.incidents_incidents columns=[kind:varchar:text]]
+           Layout: [kind:varchar]
+           Estimates: {rows: 518 (27.82kB), cpu: 27.82k, memory: 0B, network: 0B}
+           kind := kind:varchar:text
+
+

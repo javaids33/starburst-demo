@@ -3,6 +3,8 @@
 GET  /catalogs?minutes=60                      one card per catalog: latest probe + window error rate
 GET  /catalogs/{name}/series?minutes=60        per-minute counts and error rate (gaps filled with zeros)
 POST /catalogs/{name}/probe                    run the probe now and store the result
+GET  /direct?minutes=1440&top=5&explain=true  direct (JDBC) catalogs: rows/bytes pulled, pushdown, load by team/tool
+GET  /direct/{name}                            one catalog, same shape (items[0] only)
 PUT  /catalogs/{name}/optout                   admin only; body {"opted_out": bool} excludes from auto probes
 """
 
@@ -16,7 +18,7 @@ from pydantic import BaseModel
 from console_api.core.context import Ctx
 from console_api.core.deps import User, current_user, get_ctx, require_admin
 
-from . import service
+from . import direct, service
 
 router = APIRouter()
 
@@ -66,3 +68,29 @@ async def set_optout(
     catalog = _name(name)
     await service.set_optout(ctx.db, catalog, body.opted_out, str(user))
     return {"catalog": catalog, "opted_out": body.opted_out}
+
+
+@router.get("/direct")
+async def direct_overview(
+    minutes: int = Query(1440, ge=5, le=service.MAX_WINDOW_MIN * 7),
+    top: int = Query(direct.DEFAULT_TOP, ge=1, le=direct.MAX_TOP),
+    explain: bool = True,
+    ctx: Ctx = Depends(get_ctx),
+    user: User = Depends(current_user),
+) -> dict[str, Any]:
+    return await direct.overview(ctx, minutes, top, explain=explain)
+
+
+@router.get("/direct/{name}")
+async def direct_catalog(
+    name: str,
+    minutes: int = Query(1440, ge=5, le=service.MAX_WINDOW_MIN * 7),
+    top: int = Query(direct.DEFAULT_TOP, ge=1, le=direct.MAX_TOP),
+    explain: bool = True,
+    ctx: Ctx = Depends(get_ctx),
+    user: User = Depends(current_user),
+) -> dict[str, Any]:
+    res = await direct.overview(ctx, minutes, top, explain=explain, only=_name(name))
+    if not res["items"]:
+        raise HTTPException(404, f"{name} is not a direct (JDBC) catalog")
+    return {**res["items"][0], "window_minutes": minutes}

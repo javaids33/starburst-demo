@@ -57,3 +57,17 @@ List with kind/severity chips; drawer with impact list, error, query/run links.
 - [ ] Every acceptance item above checked, with evidence (commands/output) in the report.
 - [ ] `ruff check` / `npm run typecheck && npm run lint && npm test` clean for owned paths; unit tests added.
 - [ ] Report lists contract deviations, shared-file requests and any sidecar files changed.
+
+## Incidents at scale
+
+- `GET /api/v1/incidents` adds `team` (attributed team) and `show_noise` (default false) filters. Each row carries
+  `team` and `noise`; the response carries `noise_hidden` (how many incidents the noise filter hides for the other filters).
+- **Noise** = test and synthetic incidents: the object, a user/consumer/owner/app, the dedup key or the tables contain a
+  name starting with `accept_`, `scratch_` or `test_` (at a word start, so `latest_orders` is not noise).
+- **Team** = `detail.team`, else the team of `detail.user | consumer | owner | affected_users[0]` resolved by the teams
+  service, else `Unassigned`.
+- `GET /api/v1/incidents/summary?object_level=table|schema|catalog&limit=20` (same filters) returns buckets by `kind`,
+  `object`, `team`, `severity` and `status`, each with `incidents`, `occurrences` (sum of count), `open`, `critical`,
+  `last_seen_at`, plus `totals` with `noise_hidden`.
+- UI: summary tiles, a "By kind / By object / By team" panel (click a bucket to filter), a team filter, and a
+  "Show test and synthetic" toggle.

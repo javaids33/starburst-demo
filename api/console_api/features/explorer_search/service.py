@@ -261,28 +261,118 @@ async def _has_relation(ctx: Ctx, name: str) -> bool:
     return bool(await ctx.db.fetchval(f"SELECT to_regclass('{name}') IS NOT NULL AS ok"))
 
 
-async def search(ctx: Ctx, *, q: str, user: str, types: list[str] | None, limit: int) -> dict[str, Any]:
+_FILTER_RE = re.compile(r'\b(tag|owner|team|domain):(?:"([^"]+)"|(\S+))', re.IGNORECASE)
+FILTER_KEYS = ("tag", "owner", "team", "domain")
+
+
+def parse_query(q: str) -> tuple[str, dict[str, list[str]]]:
+    """Split 'customer tag:contains_pii owner:alice' into (free text, {filter: [values]}).
+
+    tag: matches a governance tag key, a value or key=value; owner:/team: read gov_tags_contacts;
+    domain: reads the 'domain' tag. Values may be quoted. Filters are ANDed.
+    """
+    filters: dict[str, list[str]] = {}
+
+    def take(m: re.Match[str]) -> str:
+        filters.setdefault(m.group(1).lower(), []).append((m.group(2) or m.group(3)).strip())
+        return " "
+
+    text = _FILTER_RE.sub(take, q)
+    return " ".join(text.split()), filters
+
+
+def _filter_clauses(filters: dict[str, list[str]], params: dict[str, Any], has_gov: bool) -> list[str]:
+    """SQL predicates over gov_tags for the parsed filters. Without gov_tags tables nothing can match."""
+    if not filters:
+        return []
+    if not has_gov:
+        return ["false"]
+    # A tag/contact applies to the object itself, its column fqn, or its schema.
+    target = (
+        "(x.fqn = i.fqn OR x.fqn = i.fqn || '.' || i.column_name "
+        "OR x.fqn = split_part(i.fqn, '.', 1) || '.' || split_part(i.fqn, '.', 2))"
+    )
+    out: list[str] = []
+    n = 0
+    for kind, values in filters.items():
+        for v in values:
+            n += 1
+            key = f"f{n}"
+            if kind == "tag":
+                if "=" in v:
+                    k, _, val = v.partition("=")
+                    params[key + "k"], params[key + "v"] = k.lower(), val.lower()
+                    out.append(
+                        "EXISTS (SELECT 1 FROM gov_tags_tags x WHERE "
+                        + target
+                        + f" AND lower(x.key) = %({key}k)s AND lower(x.value) = %({key}v)s)"
+                    )
+                else:
+                    params[key] = v.lower()
+                    out.append(
+                        "EXISTS (SELECT 1 FROM gov_tags_tags x WHERE "
+                        + target
+                        + f" AND (lower(x.key) = %({key})s OR lower(x.value) = %({key})s))"
+                    )
+            elif kind == "domain":
+                params[key] = v.lower()
+                out.append(
+                    "EXISTS (SELECT 1 FROM gov_tags_tags x WHERE "
+                    + target
+                    + f" AND lower(x.key) = 'domain' AND lower(x.value) = %({key})s)"
+                )
+            else:  # owner / team
+                params[key] = v.lower()
+                out.append(
+                    "EXISTS (SELECT 1 FROM gov_tags_contacts x WHERE "
+                    + target
+                    + f" AND lower(x.{kind}) = %({key})s)"
+                )
+    return out
+
+
+async def search(
+    ctx: Ctx, *, q: str, user: str, types: list[str] | None, limit: int, offset: int = 0
+) -> dict[str, Any]:
     q = q.strip()
-    if not q:
-        return {"items": [], "total": 0}
+    text, filters = parse_query(q)
+    if not text and not filters:
+        return {"items": [], "total": 0, "offset": offset}
     has_pop = await _has_relation(ctx, "usage_popularity")
     has_saved = await _saved_table_exists(ctx)
-    tsq = tsquery_for(q)
+    has_gov = await _has_relation(ctx, "gov_tags_tags") and await _has_relation(ctx, "gov_tags_contacts")
+    tsq = tsquery_for(text)
 
     params: dict[str, Any] = {
-        "q": q,
-        "like": _like(q),
+        "q": text,
+        "like": _like(text),
         "limit": int(limit),
+        "offset": int(max(offset, 0)),
         "user": user,
         "types": types or list(OBJECT_TYPES),
     }
-    match = ["i.name ILIKE %(like)s", "i.name %% %(q)s"]
-    if tsq:
-        params["tsq"] = tsq
-        match.insert(0, "i.tsv @@ to_tsquery('simple', %(tsq)s)")
+    match: list[str] = []
+    if text:
+        match = ["i.name ILIKE %(like)s", "i.name %% %(q)s"]
+        if tsq:
+            params["tsq"] = tsq
+            match.insert(0, "i.tsv @@ to_tsquery('simple', %(tsq)s)")
+    where_extra = [f"({' OR '.join(match)})"] if match else []
+    where_extra += _filter_clauses(filters, params, has_gov)
     rank = "ts_rank(i.tsv, to_tsquery('simple', %(tsq)s))" if tsq else "0.0"
+    sim = "similarity(i.name, %(q)s)" if text else "0.0"
+    exact = "CASE WHEN lower(i.name) = lower(%(q)s) THEN 1.0 ELSE 0.0 END" if text else "0.0"
     reads = "coalesce(p.reads_30d, 0)" if has_pop else "0"
     pop_join = "LEFT JOIN usage_popularity p ON p.fqn = i.fqn" if has_pop else ""
+    if has_gov:
+        # Certified objects float up; unread *_legacy objects sink.
+        certified = (
+            "CASE WHEN EXISTS (SELECT 1 FROM gov_tags_tags g WHERE g.fqn = i.fqn AND lower(g.key) = 'certified' "
+            "AND lower(g.value) IN ('true', 'yes', '1', 'certified')) THEN 1.5 ELSE 0.0 END"
+        )
+    else:
+        certified = "0.0"
+    legacy = f"CASE WHEN i.name ILIKE '%%\\_legacy' AND {reads} = 0 THEN 1.5 ELSE 0.0 END"
     if has_saved:
         saved_cols = "s.sql AS saved_sql, s.catalog AS saved_catalog, s.schema_name AS saved_schema"
         saved_join = (
@@ -293,27 +383,30 @@ async def search(ctx: Ctx, *, q: str, user: str, types: list[str] | None, limit:
         saved_cols = "NULL::text AS saved_sql, NULL::text AS saved_catalog, NULL::text AS saved_schema"
         saved_join = ""
         visible = "i.object_type <> 'saved'"
+    where = "".join(f"\n          AND {w}" for w in where_extra)
     sql = f"""
         SELECT i.object_type, i.fqn, i.name, i.column_name, i.comment, i.updated_at,
                {reads}::bigint AS reads_30d,
-               ({rank} + similarity(i.name, %(q)s)
-                + CASE WHEN lower(i.name) = lower(%(q)s) THEN 1.0 ELSE 0.0 END
-                + ln(1 + {reads}::double precision)) AS score,
+               ({rank} + {sim}
+                + {exact}
+                + ln(1 + {reads}::double precision)
+                + {certified}
+                - {legacy}
+                + CASE WHEN i.object_type = 'column' THEN -0.5 ELSE 0.0 END) AS score,
                {saved_cols},
                count(*) OVER () AS total_count
         FROM explorer_search_index i
         {saved_join}
         {pop_join}
         WHERE i.object_type = ANY(%(types)s::text[])
-          AND {visible}
-          AND ({" OR ".join(match)})
+          AND {visible}{where}
         ORDER BY score DESC, i.name, i.fqn, i.column_name
-        LIMIT %(limit)s
+        LIMIT %(limit)s OFFSET %(offset)s
     """
     sql_pos, args = _positional(sql, params)
     rows = await ctx.db.fetch(sql_pos, *args)
     total = int(rows[0]["total_count"]) if rows else 0
-    return {"items": [_item(r) for r in rows], "total": total}
+    return {"items": [_item(r) for r in rows], "total": total, "offset": int(max(offset, 0))}
 
 
 def _positional(sql: str, params: dict[str, Any]) -> tuple[str, tuple[Any, ...]]:

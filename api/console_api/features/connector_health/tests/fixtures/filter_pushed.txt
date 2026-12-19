@@ -1,0 +1,27 @@
+Trino version: 484
+Fragment 0 [SOURCE]
+    Output layout: [id, fqn, kind, severity, title, detail, dedup_key, status, source_feature, opened_at, last_seen_at, count, acked_by, resolved_at, resolution]
+    Output partitioning: SINGLE []
+    Output[columnNames = [id, fqn, kind, severity, title, detail, dedup_key, status, source_feature, opened_at, last_seen_at, count, acked_by, resolved_at, resolution]]
+    │   Layout: [id:bigint, fqn:varchar, kind:varchar, severity:varchar, title:varchar, detail:json, dedup_key:varchar, status:varchar, source_feature:varchar, opened_at:timestamp(6) with time zone, last_seen_at:timestamp(6) with time zone, count:integer, acked_by:varchar, resolved_at:timestamp(6) with time zone, resolution:varchar]
+    │   Estimates: {rows: ? (?), cpu: 0, memory: 0B, network: 0B}
+    └─ TableScan[table = postgres:console.incidents_incidents console.console.incidents_incidents constraint on [severity, id]]
+           Layout: [id:bigint, fqn:varchar, kind:varchar, severity:varchar, title:varchar, detail:json, dedup_key:varchar, status:varchar, source_feature:varchar, opened_at:timestamp(6) with time zone, last_seen_at:timestamp(6) with time zone, count:integer, acked_by:varchar, resolved_at:timestamp(6) with time zone, resolution:varchar]
+           Estimates: {rows: ? (?), cpu: ?, memory: 0B, network: 0B}
+           kind := kind:varchar:text
+           severity := severity:varchar:text
+           detail := detail:json:jsonb
+           status := status:varchar:text
+           acked_by := acked_by:varchar:text
+           dedup_key := dedup_key:varchar:text
+           title := title:varchar:text
+           count := count:integer:int4
+           last_seen_at := last_seen_at:timestamp(6) with time zone:timestamptz
+           resolved_at := resolved_at:timestamp(6) with time zone:timestamptz
+           opened_at := opened_at:timestamp(6) with time zone:timestamptz
+           resolution := resolution:varchar:text
+           id := id:bigint:bigserial
+           fqn := fqn:varchar:text
+           source_feature := source_feature:varchar:text
+
+

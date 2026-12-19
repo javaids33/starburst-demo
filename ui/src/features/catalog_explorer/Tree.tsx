@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Spinner } from '../../shell/components';
-import { catalogsHref, useCatalogs, useSchemas, useTables } from './lib';
+import { TagChips } from './Chips';
+import { catalogsHref, useCatalogs, useSchemas, useTablePage } from './lib';
+
+const PAGE = 100;
 
 interface Sel {
   catalog?: string;
@@ -11,7 +14,7 @@ interface Sel {
 
 const match = (name: string, f: string) => !f || name.toLowerCase().includes(f.toLowerCase());
 
-function Row({ label, href, depth, open, onToggle, active, title }: { label: string; href: string; depth: number; open?: boolean; onToggle?: () => void; active: boolean; title?: string }) {
+function Row({ label, href, depth, open, onToggle, active, title, extra }: { label: string; href: string; depth: number; open?: boolean; onToggle?: () => void; active: boolean; title?: string; extra?: React.ReactNode }) {
   return (
     <div className="ce-row" data-active={active} style={{ paddingLeft: 6 + depth * 14 }}>
       <button type="button" className="ce-caret" aria-label={open ? 'Collapse' : 'Expand'} onClick={onToggle} disabled={!onToggle}>
@@ -20,6 +23,7 @@ function Row({ label, href, depth, open, onToggle, active, title }: { label: str
       <Link to={href} title={title ?? label}>
         {label}
       </Link>
+      {extra}
     </div>
   );
 }
@@ -27,10 +31,13 @@ function Row({ label, href, depth, open, onToggle, active, title }: { label: str
 function SchemaNode({ catalog, schema, sel, filter }: { catalog: string; schema: string; sel: Sel; filter: string }) {
   const onPath = sel.catalog === catalog && sel.schema === schema;
   const [open, setOpen] = useState(onPath && !!sel.table);
-  const tables = useTables(catalog, schema, open || !!filter);
-  const shown = (tables.data ?? []).filter((t) => match(t.name, filter));
+  const [limit, setLimit] = useState(PAGE);
   const nameHit = match(schema, filter);
-  if (filter && !nameHit && !(tables.data ?? []).some((t) => match(t.name, filter))) return null;
+  const tableFilter = nameHit ? '' : filter;
+  const tables = useTablePage(catalog, schema, limit, tableFilter, open || !!filter);
+  const shown = tables.data?.tables ?? [];
+  const total = tables.data?.total ?? shown.length;
+  if (filter && !nameHit && tables.data && shown.length === 0) return null;
   const expanded = open || (!!filter && shown.length > 0);
   return (
     <div>
@@ -38,8 +45,21 @@ function SchemaNode({ catalog, schema, sel, filter }: { catalog: string; schema:
       {expanded && tables.isLoading && <div style={{ paddingLeft: 36 }}><Spinner /></div>}
       {expanded &&
         shown.map((t) => (
-          <Row key={t.name} label={t.name} title={`${t.name} (${t.type})`} href={catalogsHref(catalog, schema, t.name)} depth={2} active={onPath && sel.table === t.name} />
+          <Row
+            key={t.name}
+            label={t.name}
+            title={`${t.name} (${t.type})`}
+            href={catalogsHref(catalog, schema, t.name)}
+            depth={2}
+            active={onPath && sel.table === t.name}
+            extra={<TagChips compact m={{ certified: !!t.certified, tier: t.tier ?? null, pii: !!t.pii }} />}
+          />
         ))}
+      {expanded && total > shown.length && (
+        <button type="button" className="sk-btn sk-btn-ghost ce-more" onClick={() => setLimit(limit + PAGE)}>
+          Show more ({total - shown.length} remaining)
+        </button>
+      )}
     </div>
   );
 }

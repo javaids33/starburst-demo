@@ -82,3 +82,14 @@ describe('freshness page helpers', () => {
     expect(tableHref({ catalog: 'iceberg', schema: 'acme', table: 'a b' })).toBe('/catalogs/iceberg/acme/a%20b');
   });
 });
+
+import { PAGE_SIZE, staleParam } from '../lib';
+
+describe('freshness list defaults', () => {
+  it('stale filter defaults to > 24h and "all" disables it', () => {
+    expect(staleParam('')).toBe('1440');
+    expect(staleParam('all')).toBeUndefined();
+    expect(staleParam('60')).toBe('60');
+    expect(PAGE_SIZE).toBeGreaterThan(0);
+  });
+});

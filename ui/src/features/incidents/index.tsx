@@ -1,6 +1,8 @@
 import { lazy } from 'react';
 import type { FeatureModule } from '../../shell/types';
 
+import './incidents.css';
+
 const Page = lazy(() => import('./Page'));
 
 const mod: FeatureModule = {

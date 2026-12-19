@@ -146,3 +146,21 @@ async def test_snapshot_stores_payload():
         assert (await c.post("/api/v1/chargeback/snapshots", json={"period": "x"})).status_code == 422
         assert (await c.get("/api/v1/chargeback/snapshots/9")).status_code == 404
     assert '"Finance"' in db.calls("INSERT INTO chargeback_snapshots")[0][1][2]
+
+
+def test_split_internal_hides_platform_and_accept_teams():
+    from console_api.features.chargeback.report import is_internal_team, split_internal
+
+    assert all(is_internal_team(t) for t in ("platform", "acceptance-tests", "accept_s3_team_beta"))
+    assert not any(is_internal_team(t) for t in ("Finance", "Unassigned", "platform-eng", None))
+    agg = AGG + [
+        {"team": "platform", "sub": None, "queries": 40, "cpu_s": 1.0, "scan_bytes": 0.0, "cost_usd": 3.0},
+        {"team": "accept_s3_team_beta", "sub": None, "queries": 2, "cpu_s": 1.0, "scan_bytes": 0.0, "cost_usd": 1.0},
+    ]
+    keep, hidden = split_internal(agg)
+    assert [r["team"] for r in keep] == ["Finance", "Ops"]
+    assert hidden == {"teams": ["accept_s3_team_beta", "platform"], "cost_usd": 4.0, "queries": 42}
+    # idle is unchanged when hidden cost leaves the cluster total too
+    full = build_report(agg, cluster=14.0, allocate_idle=False)
+    vis = build_report(keep, cluster=14.0 - hidden["cost_usd"], allocate_idle=False)
+    assert full["totals"]["idle"] == pytest.approx(vis["totals"]["idle"])

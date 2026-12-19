@@ -143,7 +143,7 @@ async def test_search_route_ranks_via_sql_and_maps_rows():
     assert body["items"][0]["score"] == 1.2346
     sql, args = db.calls(r"FROM explorer_search_index i")[0]
     assert "usage_popularity" in sql and "query_editor_saved" in sql
-    assert args[-1] == 5 and "alice" in args  # limit last, caller visible for private saved rows
+    assert args[-2:] == (5, 0) and "alice" in args  # limit, offset last; caller visible for private saved rows
 
 
 async def test_search_route_validates_input():
@@ -157,7 +157,7 @@ async def test_search_without_usage_or_saved_tables_still_answers():
     db = FakeDb()  # to_regclass answers nothing -> treated as absent
     async with app_client(["explorer_search"], db=db, user="alice") as client:
         r = await client.get(BASE + "/", params={"q": "orders"})
-    assert r.status_code == 200 and r.json() == {"items": [], "total": 0}
+    assert r.status_code == 200 and r.json() == {"items": [], "total": 0, "offset": 0}
     sql, _ = db.calls(r"FROM explorer_search_index i")[0]
     assert "usage_popularity" not in sql and "query_editor_saved" not in sql
 
@@ -177,3 +177,42 @@ async def test_reindex_route_is_admin_only():
 def test_user_type_is_importable():
     # keeps the deps import honest for route typing helpers
     assert User is not None
+
+
+def test_parse_query_extracts_filters_and_free_text():
+    text, f = service.parse_query('customer tag:contains_pii owner:alice team:"data eng" domain:sales')
+    assert text == "customer"
+    assert f == {"tag": ["contains_pii"], "owner": ["alice"], "team": ["data eng"], "domain": ["sales"]}
+    assert service.parse_query("plain words") == ("plain words", {})
+    assert service.parse_query("tag:pii") == ("", {"tag": ["pii"]})
+
+
+async def test_filter_only_query_reads_gov_tags_and_pages():
+    db = FakeDb()
+    db.when(r"to_regclass\('gov_tags_tags'\)", [{"ok": True}])
+    db.when(r"to_regclass\('gov_tags_contacts'\)", [{"ok": True}])
+    async with app_client(["explorer_search"], db=db, user="alice") as client:
+        r = await client.get(BASE + "/", params={"q": "tag:contains_pii owner:Bob", "limit": 10, "offset": 20})
+    assert r.status_code == 200 and r.json()["offset"] == 20
+    sql, args = db.calls(r"FROM explorer_search_index i")[0]
+    assert "gov_tags_tags x" in sql and "gov_tags_contacts x" in sql and "OFFSET" in sql
+    assert "contains_pii" in args and "bob" in args and args[-2:] == (10, 20)
+    assert "i.name ILIKE %s" not in sql  # no free-text match clause
+
+
+async def test_filters_match_nothing_when_gov_tags_absent():
+    db = FakeDb()
+    async with app_client(["explorer_search"], db=db, user="alice") as client:
+        await client.get(BASE + "/", params={"q": "tag:pii"})
+    sql, _ = db.calls(r"FROM explorer_search_index i")[0]
+    assert "AND false" in sql
+
+
+async def test_ranking_boosts_certified_and_demotes_legacy():
+    db = FakeDb()
+    db.when(r"to_regclass\('gov_tags_tags'\)", [{"ok": True}])
+    db.when(r"to_regclass\('gov_tags_contacts'\)", [{"ok": True}])
+    async with app_client(["explorer_search"], db=db, user="alice") as client:
+        await client.get(BASE + "/", params={"q": "orders"})
+    sql, _ = db.calls(r"FROM explorer_search_index i")[0]
+    assert "'certified'" in sql and "_legacy" in sql

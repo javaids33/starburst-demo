@@ -122,3 +122,16 @@ async def test_endpoints_answer_without_identity_header(path):
     async with app_client(["query_history"], db=_db(), user=None) as client:
         r = await client.get("/api/v1/query_history" + path)
     assert r.status_code in (200, 404)
+
+
+@pytest.mark.parametrize("path", ["/summary", "/errors/top"])
+async def test_platform_traffic_excluded_by_default_and_toggle(path):
+    db = _db()
+    async with app_client(["query_history"], db=db, user="alice") as client:
+        assert (await client.get(f"/api/v1/query_history{path}")).status_code == 200
+        n = len(db.calls(r"FROM query_events"))
+        assert n and all("console-%%" in s for s, _ in db.calls(r"FROM query_events"))
+        r = await client.get(f"/api/v1/query_history{path}?exclude_platform=false")
+        assert r.status_code == 200
+    off = db.calls(r"FROM query_events")[n:]
+    assert off and all("console-%%" not in s for s, _ in off)

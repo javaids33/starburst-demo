@@ -1,6 +1,6 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
-import { api } from '../../shell/api';
+import { useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { api } from "../../shell/api";
 import {
   BarList,
   ConfirmDialog,
@@ -18,53 +18,97 @@ import {
   fmtBytes,
   fmtNumber,
   pushToast,
-} from '../../shell/components';
-import type { Column, Row } from '../../shell/components';
+} from "../../shell/components";
+import type { Column, Row } from "../../shell/components";
 import {
   useProductUsage,
   useProducts,
   useTopTables,
   useTrending,
+  useTopGroups,
   useUnused,
   type ProductSummary,
   type Product,
-} from './api';
+} from "./api";
 
 const asRows = (x: unknown) => x as Row[];
 
-function Async({ q, children }: { q: { isLoading: boolean; error: unknown; refetch: () => unknown }; children: ReactNode }) {
+function Async({
+  q,
+  children,
+}: {
+  q: { isLoading: boolean; error: unknown; refetch: () => unknown };
+  children: ReactNode;
+}) {
   if (q.isLoading) return <Spinner label="Loading" />;
-  if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
+  if (q.error)
+    return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   return <>{children}</>;
 }
 
 function TopTables() {
-  const [by, setBy] = useState('queries');
+  const [by, setBy] = useState("queries");
   const [days, setDays] = useState(30);
+  const [groupBy, setGroupBy] = useState<"table" | "tool" | "team" | "source">(
+    "table",
+  );
   const q = useTopTables(by, days);
+  const g = useTopGroups(groupBy === "table" ? "tool" : groupBy, by, days);
   const items = q.data?.items ?? [];
   const cols: Column[] = [
-    { key: 'fqn', label: 'Table' },
-    { key: 'queries', label: 'Queries', type: 'number', width: 90 },
-    { key: 'distinct_users', label: 'Users', type: 'number', width: 70 },
-    { key: 'bytes_read', label: 'Bytes read', type: 'bytes', width: 100 },
-    { key: 'failed', label: 'Failed', type: 'number', width: 70 },
-    { key: 'last_used', label: 'Last used', type: 'time', width: 120 },
+    { key: "fqn", label: "Table" },
+    { key: "queries", label: "Queries", type: "number", width: 90 },
+    { key: "distinct_users", label: "Users", type: "number", width: 70 },
+    { key: "bytes_read", label: "Bytes read", type: "bytes", width: 100 },
+    { key: "failed", label: "Failed", type: "number", width: 70 },
+    { key: "last_used", label: "Last used", type: "time", width: 120 },
+  ];
+  const groupCols: Column[] = [
+    {
+      key: "group",
+      label:
+        groupBy === "team" ? "Team" : groupBy === "source" ? "Source" : "Tool",
+    },
+    { key: "queries", label: "Queries", type: "number", width: 90 },
+    { key: "users", label: "Users", type: "number", width: 70 },
+    { key: "bytes_read", label: "Bytes read", type: "bytes", width: 100 },
+    { key: "last_used", label: "Last used", type: "time", width: 120 },
   ];
   return (
     <div className="sk-stack">
       <div className="sk-toolbar">
         <label>
-          Rank by{' '}
-          <select value={by} onChange={(e) => setBy(e.target.value)} aria-label="Rank by">
+          Group by{" "}
+          <select
+            value={groupBy}
+            onChange={(e) => setGroupBy(e.target.value as typeof groupBy)}
+            aria-label="Group by"
+          >
+            <option value="table">Table</option>
+            <option value="tool">Tool</option>
+            <option value="team">Team</option>
+            <option value="source">Raw source</option>
+          </select>
+        </label>
+        <label>
+          Rank by{" "}
+          <select
+            value={by}
+            onChange={(e) => setBy(e.target.value)}
+            aria-label="Rank by"
+          >
             <option value="queries">Queries</option>
             <option value="users">Users</option>
             <option value="bytes">Bytes read</option>
           </select>
         </label>
         <label>
-          Window{' '}
-          <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Window">
+          Window{" "}
+          <select
+            value={days}
+            onChange={(e) => setDays(Number(e.target.value))}
+            aria-label="Window"
+          >
             {[7, 30, 90].map((d) => (
               <option key={d} value={d}>
                 {d} days
@@ -73,21 +117,61 @@ function TopTables() {
           </select>
         </label>
       </div>
-      <Async q={q}>
-        <div className="sk-row-2">
-          <div>
-            <h4>Bestsellers</h4>
-            <BarList items={[...items].sort((a, b) => b.score - a.score).slice(0, 5).map((t) => ({ label: t.fqn, value: t.score }))} />
-            <p className="sk-muted">Score = queries + 3 x distinct users</p>
+      {groupBy !== "table" ? (
+        <Async q={g}>
+          <BarList
+            items={(g.data?.items ?? []).slice(0, 8).map((r) => ({
+              label: r.group,
+              value:
+                r[
+                  by === "bytes"
+                    ? "bytes_read"
+                    : by === "users"
+                      ? "users"
+                      : "queries"
+                ],
+            }))}
+          />
+          <DataTable
+            columns={groupCols}
+            rows={asRows(g.data?.items ?? [])}
+            csvName={`usage-by-${groupBy}`}
+            emptyText="No usage recorded yet"
+          />
+        </Async>
+      ) : (
+        <Async q={q}>
+          <div className="sk-row-2">
+            <div>
+              <h4>Bestsellers</h4>
+              <BarList
+                items={[...items]
+                  .sort((a, b) => b.score - a.score)
+                  .slice(0, 5)
+                  .map((t) => ({ label: t.fqn, value: t.score }))}
+              />
+              <p className="sk-muted">Score = queries + 3 x distinct users</p>
+            </div>
+            <div className="sk-tiles">
+              <StatTile label="Tables read" value={fmtNumber(items.length)} />
+              <StatTile
+                label="Queries"
+                value={fmtNumber(items.reduce((s, t) => s + t.queries, 0))}
+              />
+              <StatTile
+                label="Bytes read"
+                value={fmtBytes(items.reduce((s, t) => s + t.bytes_read, 0))}
+              />
+            </div>
           </div>
-          <div className="sk-tiles">
-            <StatTile label="Tables read" value={fmtNumber(items.length)} />
-            <StatTile label="Queries" value={fmtNumber(items.reduce((s, t) => s + t.queries, 0))} />
-            <StatTile label="Bytes read" value={fmtBytes(items.reduce((s, t) => s + t.bytes_read, 0))} />
-          </div>
-        </div>
-        <DataTable columns={cols} rows={asRows(items)} csvName="top-tables" emptyText="No usage recorded yet" />
-      </Async>
+          <DataTable
+            columns={cols}
+            rows={asRows(items)}
+            csvName="top-tables"
+            emptyText="No usage recorded yet"
+          />
+        </Async>
+      )}
     </div>
   );
 }
@@ -96,23 +180,36 @@ function Trending() {
   const [window, setWindow] = useState(7);
   const q = useTrending(window);
   const cols: Column[] = [
-    { key: 'fqn', label: 'Table' },
-    { key: 'current', label: `Last ${window}d`, type: 'number', width: 90 },
-    { key: 'previous', label: 'Prior', type: 'number', width: 80 },
+    { key: "fqn", label: "Table" },
+    { key: "current", label: `Last ${window}d`, type: "number", width: 90 },
+    { key: "previous", label: "Prior", type: "number", width: 80 },
     {
-      key: 'trend_pct',
-      label: 'Change',
-      type: 'number',
+      key: "trend_pct",
+      label: "Change",
+      type: "number",
       width: 90,
-      render: (v) => <span style={{ color: Number(v) >= 0 ? 'var(--success)' : 'var(--danger)' }}>{`${Number(v) > 0 ? '+' : ''}${v}%`}</span>,
+      render: (v) => (
+        <span
+          style={{ color: Number(v) >= 0 ? "var(--success)" : "var(--danger)" }}
+        >{`${Number(v) > 0 ? "+" : ""}${v}%`}</span>
+      ),
     },
-    { key: 'spark', label: 'Trend', width: 120, render: (v) => <Sparkline values={(v as number[]) ?? []} area /> },
+    {
+      key: "spark",
+      label: "Trend",
+      width: 120,
+      render: (v) => <Sparkline values={(v as number[]) ?? []} area />,
+    },
   ];
   return (
     <div className="sk-stack">
       <label>
-        Window{' '}
-        <select value={window} onChange={(e) => setWindow(Number(e.target.value))} aria-label="Trend window">
+        Window{" "}
+        <select
+          value={window}
+          onChange={(e) => setWindow(Number(e.target.value))}
+          aria-label="Trend window"
+        >
           {[7, 14, 30].map((d) => (
             <option key={d} value={d}>
               {d} days
@@ -121,7 +218,12 @@ function Trending() {
         </select>
       </label>
       <Async q={q}>
-        <DataTable columns={cols} rows={asRows(q.data?.items ?? [])} csvName="trending" emptyText="Nothing trending" />
+        <DataTable
+          columns={cols}
+          rows={asRows(q.data?.items ?? [])}
+          csvName="trending"
+          emptyText="Nothing trending"
+        />
       </Async>
     </div>
   );
@@ -129,17 +231,29 @@ function Trending() {
 
 function Unused() {
   const [days, setDays] = useState(30);
-  const q = useUnused(days);
+  const [schema, setSchema] = useState("");
+  const [minAge, setMinAge] = useState(0);
+  const q = useUnused(days, { schema: schema.trim(), min_age_days: minAge });
   const cols: Column[] = [
-    { key: 'fqn', label: 'Table' },
-    { key: 'last_used', label: 'Last used', type: 'time', width: 140, render: (v) => (v ? String(v) : 'never read') },
-    { key: 'days_unused', label: 'Days unused', type: 'number', width: 110 },
+    { key: "fqn", label: "Table" },
+    {
+      key: "last_used",
+      label: "Last used",
+      type: "time",
+      width: 140,
+      render: (v) => (v ? String(v) : "never read"),
+    },
+    { key: "days_unused", label: "Days unused", type: "number", width: 110 },
   ];
   return (
     <div className="sk-stack">
       <label>
-        Unused for{' '}
-        <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Unused for">
+        Unused for{" "}
+        <select
+          value={days}
+          onChange={(e) => setDays(Number(e.target.value))}
+          aria-label="Unused for"
+        >
           {[30, 60, 90, 180].map((d) => (
             <option key={d} value={d}>
               {d} days
@@ -147,19 +261,60 @@ function Unused() {
           ))}
         </select>
       </label>
+      <div className="sk-toolbar">
+        <label>
+          Schema{" "}
+          <input
+            value={schema}
+            onChange={(e) => setSchema(e.target.value)}
+            placeholder="any"
+            aria-label="Schema filter"
+          />
+        </label>
+        <label>
+          Created more than{" "}
+          <select
+            value={minAge}
+            onChange={(e) => setMinAge(Number(e.target.value))}
+            aria-label="Minimum age"
+          >
+            {[0, 7, 30, 90].map((d) => (
+              <option key={d} value={d}>
+                {d === 0 ? "any age" : `${d} days ago`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className="sk-muted">
+          Longest idle first; never-read tables last
+        </span>
+      </div>
       <Async q={q}>
-        <DataTable columns={cols} rows={asRows(q.data?.items ?? [])} csvName="unused-tables" emptyText="Every known table was read" />
+        <DataTable
+          columns={cols}
+          rows={asRows(q.data?.items ?? [])}
+          csvName="unused-tables"
+          emptyText="Every known table was read"
+        />
       </Async>
     </div>
   );
 }
 
-function ProductForm({ initial, onClose, onSaved }: { initial?: Product; onClose: () => void; onSaved: () => void }) {
-  const [name, setName] = useState(initial?.name ?? '');
-  const [description, setDescription] = useState(initial?.description ?? '');
-  const [owner, setOwner] = useState(initial?.owner ?? '');
-  const [tag, setTag] = useState(initial?.tag ?? '');
-  const [members, setMembers] = useState((initial?.members ?? []).join('\n'));
+function ProductForm({
+  initial,
+  onClose,
+  onSaved,
+}: {
+  initial?: Product;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [name, setName] = useState(initial?.name ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [owner, setOwner] = useState(initial?.owner ?? "");
+  const [tag, setTag] = useState(initial?.tag ?? "");
+  const [members, setMembers] = useState((initial?.members ?? []).join("\n"));
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
@@ -172,11 +327,11 @@ function ProductForm({ initial, onClose, onSaved }: { initial?: Product; onClose
     };
     try {
       if (initial) await api.put(`/usage/products/${initial.id}`, body);
-      else await api.post('/usage/products', body);
-      pushToast('Product saved', 'success');
+      else await api.post("/usage/products", body);
+      pushToast("Product saved", "success");
       onSaved();
     } catch (e) {
-      pushToast(e instanceof Error ? e.message : 'Save failed', 'error');
+      pushToast(e instanceof Error ? e.message : "Save failed", "error");
     } finally {
       setBusy(false);
     }
@@ -185,13 +340,18 @@ function ProductForm({ initial, onClose, onSaved }: { initial?: Product; onClose
     <Modal
       open
       onClose={onClose}
-      title={initial ? 'Edit data product' : 'New data product'}
+      title={initial ? "Edit data product" : "New data product"}
       footer={
         <>
           <button type="button" className="sk-btn" onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className="sk-btn sk-btn-primary" disabled={busy || !name.trim()} onClick={save}>
+          <button
+            type="button"
+            className="sk-btn sk-btn-primary"
+            disabled={busy || !name.trim()}
+            onClick={save}
+          >
             Save
           </button>
         </>
@@ -199,37 +359,74 @@ function ProductForm({ initial, onClose, onSaved }: { initial?: Product; onClose
     >
       <div className="sk-stack">
         <label>
-          Name <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" />
+          Name{" "}
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            aria-label="Name"
+          />
         </label>
         <label>
-          Description <input value={description} onChange={(e) => setDescription(e.target.value)} aria-label="Description" />
+          Description{" "}
+          <input
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            aria-label="Description"
+          />
         </label>
         <label>
-          Owner <input value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Owner" />
+          Owner{" "}
+          <input
+            value={owner}
+            onChange={(e) => setOwner(e.target.value)}
+            aria-label="Owner"
+          />
         </label>
         <label>
-          Tag <input value={tag} onChange={(e) => setTag(e.target.value)} aria-label="Tag" />
+          Tag{" "}
+          <input
+            value={tag}
+            onChange={(e) => setTag(e.target.value)}
+            aria-label="Tag"
+          />
         </label>
         <label>
           Member tables (catalog.schema.table, one per line)
-          <textarea rows={6} value={members} onChange={(e) => setMembers(e.target.value)} aria-label="Members" />
+          <textarea
+            rows={6}
+            value={members}
+            onChange={(e) => setMembers(e.target.value)}
+            aria-label="Members"
+          />
         </label>
       </div>
     </Modal>
   );
 }
 
-function ProductDrawer({ id, onClose, onEdit }: { id: number; onClose: () => void; onEdit: (p: Product) => void }) {
+function ProductDrawer({
+  id,
+  onClose,
+  onEdit,
+}: {
+  id: number;
+  onClose: () => void;
+  onEdit: (p: Product) => void;
+}) {
   const q = useProductUsage(id);
   const d = q.data;
   return (
     <Drawer
       open
       onClose={onClose}
-      title={d?.product.name ?? 'Data product'}
+      title={d?.product.name ?? "Data product"}
       footer={
         d && (
-          <button type="button" className="sk-btn" onClick={() => onEdit(d.product)}>
+          <button
+            type="button"
+            className="sk-btn"
+            onClick={() => onEdit(d.product)}
+          >
             Edit
           </button>
         )
@@ -239,12 +436,23 @@ function ProductDrawer({ id, onClose, onEdit }: { id: number; onClose: () => voi
         {d && (
           <div className="sk-stack">
             <div className="sk-tiles">
-              <StatTile label={`Queries (${d.days}d)`} value={fmtNumber(d.queries)} />
+              <StatTile
+                label={`Queries (${d.days}d)`}
+                value={fmtNumber(d.queries)}
+              />
               <StatTile label="Distinct users" value={fmtNumber(d.users)} />
             </div>
-            <TimeSeriesChart data={d.series} x="day" series={[{ key: 'queries', label: 'Queries' }]} kind="bar" height={160} />
+            <TimeSeriesChart
+              data={d.series}
+              x="day"
+              series={[{ key: "queries", label: "Queries" }]}
+              kind="bar"
+              height={160}
+            />
             <h4>Members</h4>
-            <BarList items={d.members.map((m) => ({ label: m.fqn, value: m.queries }))} />
+            <BarList
+              items={d.members.map((m) => ({ label: m.fqn, value: m.queries }))}
+            />
           </div>
         )}
       </Async>
@@ -256,17 +464,17 @@ function Products() {
   const qc = useQueryClient();
   const q = useProducts();
   const [open, setOpen] = useState<number | null>(null);
-  const [edit, setEdit] = useState<Product | 'new' | null>(null);
+  const [edit, setEdit] = useState<Product | "new" | null>(null);
   const [del, setDel] = useState<ProductSummary | null>(null);
-  const refresh = () => qc.invalidateQueries({ queryKey: ['usage'] });
+  const refresh = () => qc.invalidateQueries({ queryKey: ["usage"] });
   const cols: Column[] = [
-    { key: 'name', label: 'Product' },
-    { key: 'owner', label: 'Owner', width: 140 },
-    { key: 'tag', label: 'Tag', width: 120 },
-    { key: 'member_count', label: 'Tables', type: 'number', width: 80 },
+    { key: "name", label: "Product" },
+    { key: "owner", label: "Owner", width: 140 },
+    { key: "tag", label: "Tag", width: 120 },
+    { key: "member_count", label: "Tables", type: "number", width: 80 },
     {
-      key: 'id',
-      label: '',
+      key: "id",
+      label: "",
       width: 80,
       render: (_v, r) => (
         <button
@@ -286,15 +494,27 @@ function Products() {
   return (
     <div className="sk-stack">
       <div>
-        <button type="button" className="sk-btn sk-btn-primary" onClick={() => setEdit('new')}>
+        <button
+          type="button"
+          className="sk-btn sk-btn-primary"
+          onClick={() => setEdit("new")}
+        >
           New data product
         </button>
       </div>
       <Async q={q}>
         {items.length === 0 ? (
-          <EmptyState title="No data products" description="Group tables into a product to see de-duplicated usage." />
+          <EmptyState
+            title="No data products"
+            description="Group tables into a product to see de-duplicated usage."
+          />
         ) : (
-          <DataTable columns={cols} rows={asRows(items)} onRowClick={(r) => setOpen(Number(r.id))} csvName={false} />
+          <DataTable
+            columns={cols}
+            rows={asRows(items)}
+            onRowClick={(r) => setOpen(Number(r.id))}
+            csvName={false}
+          />
         )}
       </Async>
       {open != null && (
@@ -309,7 +529,7 @@ function Products() {
       )}
       {edit && (
         <ProductForm
-          initial={edit === 'new' ? undefined : edit}
+          initial={edit === "new" ? undefined : edit}
           onClose={() => setEdit(null)}
           onSaved={() => {
             setEdit(null);
@@ -320,17 +540,20 @@ function Products() {
       <ConfirmDialog
         open={del != null}
         title="Delete data product"
-        body={`Delete ${del?.name ?? ''}? Usage history of its tables is kept.`}
+        body={`Delete ${del?.name ?? ""}? Usage history of its tables is kept.`}
         confirmText="Delete"
         danger
         onCancel={() => setDel(null)}
         onConfirm={async () => {
           try {
             if (del) await api.del(`/usage/products/${del.id}`);
-            pushToast('Product deleted', 'success');
+            pushToast("Product deleted", "success");
             refresh();
           } catch (e) {
-            pushToast(e instanceof Error ? e.message : 'Delete failed (admin only)', 'error');
+            pushToast(
+              e instanceof Error ? e.message : "Delete failed (admin only)",
+              "error",
+            );
           }
           setDel(null);
         }}
@@ -342,14 +565,17 @@ function Products() {
 export default function UsagePage() {
   return (
     <div>
-      <PageHeader title="Usage" subtitle="Which tables and columns are read, by whom, and what is going unused" />
+      <PageHeader
+        title="Usage"
+        subtitle="Which tables and columns are read, by whom, and what is going unused"
+      />
       <Tabs
         urlParam="tab"
         tabs={[
-          { id: 'top', label: 'Top tables', content: <TopTables /> },
-          { id: 'trending', label: 'Trending', content: <Trending /> },
-          { id: 'unused', label: 'Unused', content: <Unused /> },
-          { id: 'products', label: 'Data products', content: <Products /> },
+          { id: "top", label: "Top tables", content: <TopTables /> },
+          { id: "trending", label: "Trending", content: <Trending /> },
+          { id: "unused", label: "Unused", content: <Unused /> },
+          { id: "products", label: "Data products", content: <Products /> },
         ]}
       />
     </div>

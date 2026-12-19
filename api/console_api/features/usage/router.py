@@ -12,6 +12,7 @@ from console_api.core.context import Ctx
 from console_api.core.deps import current_user, get_ctx, require_admin
 
 from .ingest import canon, logical, merge_versions, mv_names
+from .tools import merge_tools, normalize_tool
 
 router = APIRouter()
 
@@ -55,10 +56,13 @@ async def tables_top(
     by: str = Query("queries", pattern="^(queries|users|bytes)$"),
     catalog: str | None = None,
     limit: int = Query(20, ge=1, le=500),
+    group_by: str = Query("table", pattern="^(table|source|team|tool)$"),
     ctx: Ctx = Depends(get_ctx),
 ) -> dict[str, Any]:
     order = _BY[by]
     await merge_versions(ctx)
+    if group_by != "table":
+        return await _top_grouped(ctx, group_by, by, _since_day(since), catalog, limit)
     rows = await ctx.db.fetch(
         "SELECT fqn, sum(queries)::bigint AS queries, count(DISTINCT user_name)::bigint AS distinct_users, "
         "sum(bytes_read)::bigint AS bytes_read, sum(rows_read)::bigint AS rows_read, sum(failed)::bigint AS failed, "
@@ -71,6 +75,66 @@ async def tables_top(
         limit,
     )
     return _page(rows)
+
+
+_EV_WHERE = (
+    "NOT internal AND end_time >= %s AND NOT ('feature:quality_checks' = ANY(client_tags)) "
+    "AND (%s::text IS NULL OR EXISTS (SELECT 1 FROM unnest(COALESCE(NULLIF(input_tables, '{}'), tables)) t "
+    "WHERE split_part(t, '.', 1) = %s))"
+)
+_ORDER_KEY = {"queries": "queries", "users": "users", "bytes": "bytes_read"}
+
+
+async def _user_teams(ctx: Ctx) -> dict[str, str]:
+    """user -> team from the teams feature (members + exact `user` mappings); empty when not installed."""
+    try:
+        rows = await ctx.db.fetch(
+            "SELECT m.user_name, t.name AS team FROM console.teams_members m "
+            "JOIN console.teams_teams t ON t.id = m.team_id "
+            "UNION ALL SELECT g.pattern, t.name FROM console.teams_mappings g "
+            "JOIN console.teams_teams t ON t.id = g.team_id WHERE g.match_type = 'user'"
+        )
+    except Exception:
+        return {}
+    return {r["user_name"]: r["team"] for r in rows}
+
+
+async def _top_grouped(
+    ctx: Ctx, group_by: str, by: str, start: date, catalog: str | None, limit: int
+) -> dict[str, Any]:
+    """Ranking by client source / normalised tool / team instead of by table (query_events based)."""
+    cat = catalog.lower() if catalog else None
+    rows = await ctx.db.fetch(
+        "SELECT source, client_info, user_agent, user_name, count(*)::bigint AS queries, "
+        "coalesce(sum(physical_input_bytes), 0)::bigint AS bytes_read, max(end_time) AS last_used "
+        f"FROM query_events_completed WHERE {_EV_WHERE} GROUP BY 1, 2, 3, 4",
+        start,
+        cat,
+        cat,
+    )
+    teams = await _user_teams(ctx) if group_by == "team" else {}
+    acc: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        if group_by == "source":
+            key = r["source"] or "unknown"
+        elif group_by == "tool":
+            key = normalize_tool(r["source"], r["client_info"], r["user_agent"])
+        else:
+            key = teams.get(r["user_name"], "Unassigned")
+        a = acc.setdefault(key, {"group": key, "queries": 0, "bytes_read": 0, "_users": set(), "last_used": None})
+        a["queries"] += int(r["queries"])
+        a["bytes_read"] += int(r["bytes_read"] or 0)
+        a["_users"].add(r["user_name"])
+        if r["last_used"] and (a["last_used"] is None or r["last_used"] > a["last_used"]):
+            a["last_used"] = r["last_used"]
+    items = []
+    for a in acc.values():
+        a["users"] = a["distinct_users"] = len(a.pop("_users"))
+        a["last_used"] = a["last_used"].isoformat() if a["last_used"] else None
+        items.append(a)
+    k = _ORDER_KEY[by]
+    items.sort(key=lambda i: (-int(i[k]), str(i["group"])))
+    return {"items": items[:limit], "total": len(items), "group_by": group_by}
 
 
 @router.get("/tables/{fqn:path}/usage")
@@ -105,18 +169,67 @@ async def table_usage(fqn: str, days: int = Query(90, ge=1, le=400), ctx: Ctx = 
         )
     except Exception:  # workload_classifier not installed
         workload = []
+    by_source, by_tool, by_team = await _table_breakdowns(ctx, f, start)
     return {
         "fqn": f,
         "days": days,
         "series": _jsonable(series),
         "top_users": _jsonable(users),
         "workload_types": workload,
+        "by_source": by_source,
+        "by_tool": by_tool,
+        "by_team": by_team,
         "totals": {
             "queries": sum(int(r["queries"]) for r in series),
             "users": len(users),
             "bytes_read": sum(int(r["bytes_read"] or 0) for r in series),
         },
     }
+
+
+async def _table_breakdowns(
+    ctx: Ctx, fqn: str, start: date
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Queries on one table split by raw source, normalised client tool and team."""
+    try:
+        rows = await ctx.db.fetch(
+            "SELECT source, client_info, user_agent, user_name, count(*)::bigint AS queries "
+            "FROM query_events_completed WHERE NOT internal AND end_time >= %s "
+            "AND NOT ('feature:quality_checks' = ANY(client_tags)) "
+            "AND COALESCE(NULLIF(input_tables, '{}'), tables) @> ARRAY[%s] GROUP BY 1, 2, 3, 4",
+            start,
+            fqn,
+        )
+    except Exception:
+        return [], [], []
+    src: dict[str, dict[str, Any]] = {}
+    raw: list[dict[str, Any]] = []
+    tool_users: dict[str, set[str]] = {}
+    team_acc: dict[str, dict[str, Any]] = {}
+    teams = await _user_teams(ctx)
+    for r in rows:
+        q = int(r["queries"])
+        s_ = src.setdefault(r["source"] or "unknown", {"source": r["source"] or "unknown", "queries": 0, "_u": set()})
+        s_["queries"] += q
+        s_["_u"].add(r["user_name"])
+        raw.append({**r, "users": 0})
+        tool_users.setdefault(normalize_tool(r["source"], r["client_info"], r["user_agent"]), set()).add(r["user_name"])
+        tn = teams.get(r["user_name"], "Unassigned")
+        t = team_acc.setdefault(tn, {"team": tn, "queries": 0, "_u": set()})
+        t["queries"] += q
+        t["_u"].add(r["user_name"])
+    tools = merge_tools(raw)
+    for t in tools:
+        t["users"] = len(tool_users.get(t["tool"], ()))
+    by_source = sorted(
+        ({"source": v["source"], "queries": v["queries"], "users": len(v["_u"])} for v in src.values()),
+        key=lambda x: (-x["queries"], x["source"]),
+    )
+    by_team = sorted(
+        ({"team": v["team"], "queries": v["queries"], "users": len(v["_u"])} for v in team_acc.values()),
+        key=lambda x: (-x["queries"], x["team"]),
+    )
+    return by_source, tools, by_team
 
 
 @router.get("/columns")
@@ -178,12 +291,19 @@ async def trending(
 @router.get("/unused")
 @router.get("/unused/")
 async def unused(
-    days: int = Query(30, ge=1, le=400), limit: int = Query(200, ge=1, le=2000), ctx: Ctx = Depends(get_ctx)
+    days: int = Query(30, ge=1, le=400),
+    limit: int = Query(200, ge=1, le=2000),
+    catalog: str | None = None,
+    schema: str | None = None,
+    min_age_days: int = Query(0, ge=0, le=3650, description="skip objects first seen less than N days ago"),
+    ctx: Ctx = Depends(get_ctx),
 ) -> dict[str, Any]:
-    """Known tables (seen in usage history, product members, or written by queries) with no reads in `days`."""
+    """Known tables with no reads in `days`: longest-idle first, never-read last (they carry no idle age)."""
     await merge_versions(ctx)
     cutoff = date.today() - timedelta(days=days)
     mvs = sorted(await mv_names(ctx.db))
+    cat = catalog.lower() if catalog else None
+    sch = schema.lower() if schema else None
     rows = await ctx.db.fetch(
         "WITH known AS ("
         " SELECT fqn FROM usage_table_daily"
@@ -192,13 +312,27 @@ async def unused(
         "   THEN regexp_replace(output_table, '__v[0-9]+$', '') ELSE output_table END"
         "   FROM query_events WHERE output_table IS NOT NULL AND NOT internal"
         "   AND end_time >= now() - interval '400 days'"
-        "), last AS (SELECT fqn, max(day) AS last_used FROM usage_table_daily GROUP BY fqn) "
-        "SELECT k.fqn, l.last_used FROM known k LEFT JOIN last l ON l.fqn = k.fqn "
+        "), last AS (SELECT fqn, min(day) AS first_day, max(day) AS last_used FROM usage_table_daily GROUP BY fqn), "
+        "wr AS (SELECT output_table AS fqn, min((end_time AT TIME ZONE 'UTC')::date) AS first_write "
+        "  FROM query_events WHERE output_table IS NOT NULL AND NOT internal GROUP BY 1) "
+        "SELECT k.fqn, l.last_used, LEAST(l.first_day, w.first_write) AS first_seen "
+        "FROM known k LEFT JOIN last l ON l.fqn = k.fqn LEFT JOIN wr w ON w.fqn = k.fqn "
         "WHERE split_part(k.fqn, '.', 1) NOT IN ('system', 'jmx') "
         "AND split_part(k.fqn, '.', 2) <> 'information_schema' "
-        "AND (l.last_used IS NULL OR l.last_used < %s) ORDER BY l.last_used NULLS FIRST, k.fqn LIMIT %s",
+        "AND (%s::text IS NULL OR split_part(k.fqn, '.', 1) = %s) "
+        "AND (%s::text IS NULL OR split_part(k.fqn, '.', 2) = %s) "
+        "AND (l.last_used IS NULL OR l.last_used < %s) "
+        "AND (%s = 0 OR LEAST(l.first_day, w.first_write) IS NULL "
+        "     OR LEAST(l.first_day, w.first_write) <= current_date - %s) "
+        "ORDER BY l.last_used ASC NULLS LAST, k.fqn LIMIT %s",
         mvs,
+        cat,
+        cat,
+        sch,
+        sch,
         cutoff,
+        min_age_days,
+        min_age_days,
         limit,
     )
     today = date.today()
@@ -212,7 +346,10 @@ async def unused(
 async def popularity(fqns: str = "", ctx: Ctx = Depends(get_ctx)) -> dict[str, Any]:
     wanted = [f for f in (canon(x.strip()) for x in fqns.split(",")) if f]
     if not wanted:
-        return {"items": [], "total": 0}
+        top = await ctx.db.fetch(
+            "SELECT fqn, reads_30d, users_30d FROM usage_popularity ORDER BY reads_30d DESC, fqn LIMIT 50"
+        )
+        return {"items": top, "total": len(top)}
     rows = await ctx.db.fetch(
         "SELECT fqn, reads_30d, users_30d FROM usage_popularity WHERE fqn = ANY(%s)", wanted
     )
