@@ -10,7 +10,7 @@ import asyncio
 from typing import Any
 
 from console_api.core.context import Ctx
-from console_api.core.tags import source_for, console_tags
+from console_api.core.tags import console_tags, source_for
 
 from .analyze import Finding, analyze, parse_explain_io, strip_statement
 

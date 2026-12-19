@@ -1,4 +1,4 @@
--- pod_audit_ingest: query audit/usage records shipped by embedded data pods (dlsidecar).
+-- pod_audit_ingest: query audit/usage records shipped by embedded data pods (Starkey sidecars).
 -- Applied inside schema `console` (search_path). Retention (30 days) is enforced by the worker.
 
 CREATE TABLE IF NOT EXISTS console.pod_audit_ingest_events (

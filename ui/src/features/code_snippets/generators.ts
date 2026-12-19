@@ -300,7 +300,7 @@ export const GENERATORS: SnippetGenerator[] = [
   { id: 'dbt', label: 'dbt', gen: genDbt },
   { id: 'curl_rest', label: 'curl (Trino REST)', gen: genCurlRest },
   { id: 'console_api_curl', label: 'curl (Trino Console API)', gen: genConsoleApiCurl },
-  { id: 'sidecar', label: 'Sidecar (DuckDB)', gen: genSidecar },
+  { id: 'sidecar', label: 'Starkey sidecar (DuckDB)', gen: genSidecar },
 ];
 
 export function generate(id: GeneratorId, sql: string, conn: ConnInfo): GeneratedSnippet {

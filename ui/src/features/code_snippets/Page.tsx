@@ -11,7 +11,7 @@ export default function CodeSnippetsPage() {
   const schema = params.get('schema') ?? '';
   return (
     <div className="sk-snippet-page">
-      <PageHeader title="Code snippets" subtitle="Copy the query into Python, JDBC, dbt, curl or the sidecar." />
+      <PageHeader title="Code snippets" subtitle="Copy the query into Python, JDBC, dbt, curl or a Starkey sidecar." />
       <label className="sk-muted" htmlFor="snippet-sql">
         SQL
       </label>

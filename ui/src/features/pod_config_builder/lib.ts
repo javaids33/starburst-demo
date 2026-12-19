@@ -6,7 +6,7 @@ export const CATALOG = 'iceberg';
 
 export type OutputFormat = 'yaml' | 'compose' | 'helm';
 export const FORMATS: { id: OutputFormat; label: string }[] = [
-  { id: 'yaml', label: 'Sidecar YAML' },
+  { id: 'yaml', label: 'Starkey YAML' },
   { id: 'compose', label: 'Docker Compose' },
   { id: 'helm', label: 'Helm values' },
 ];

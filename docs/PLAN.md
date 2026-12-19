@@ -1,6 +1,6 @@
 # Trino Console plan
 
-Trino Console is an open, Starburst-style platform on public **Trino 484** that closes the gaps in [wishlist.md](wishlist.md). This plan is executed by a swarm of Claude agents, one task per agent, wave by wave. Each task's full spec is in `docs/features/<id>.md`.
+Trino Console is an open, Starburst-style web console and control plane on public **Trino 484** that closes the gaps in [wishlist.md](wishlist.md). This plan is executed by a swarm of Claude agents, one task per agent, wave by wave. Each task's full spec is in `docs/features/<id>.md`.
 
 **126 tasks in 6 waves** -- models: opus 2, sonnet 75, haiku 49.
 
@@ -161,7 +161,7 @@ Starburst-style console (editor, explorer, cluster, history, query detail) plus 
 | [traffic_generator](features/traffic_generator.md) | Synthetic users/teams/clients traffic, scenario switches and 30-day event backfill | sonnet | M | 5 | seed_data, api_core, api_trino, api_events | done |
 | [obs_dashboard](features/obs_dashboard.md) | Built-in observability overview dashboard | haiku | M | 4 | ui_shell, ui_components, api_core, api_trino, api_events | done |
 | [ci_github_actions](features/ci_github_actions.md) | CI workflow (lint, unit tests, UI build, gated stack smoke) | haiku | S | 3 | infra_ops, e2e_smoke | done |
-| [pod_trino_spike](features/pod_trino_spike.md) | Spike: run dlsidecar against public Trino 484 (router paths, auth headers, paging) | sonnet | M | 4 | api_core, api_trino, api_events | done |
+| [pod_trino_spike](features/pod_trino_spike.md) | Spike: run the Starkey sidecar against public Trino 484 (router paths, auth headers, paging) | sonnet | M | 4 | api_core, api_trino, api_events | done |
 | [connector_spikes](features/connector_spikes.md) | Spikes: ai-functions plugin, Delta/Unity (Databricks) access, OpenLineage keys | sonnet | M | 3 | trino_verify | done |
 
 ## Wave 2: Orchestration, alerting and insight depth
@@ -309,7 +309,7 @@ Keep at most two optional profiles on at once on a 16GB laptop (`tc.sh up --prof
 | Use public Trino, latest version (484) | api_core, api_trino, api_events, trino_verify, infra_ops | Stack runs trinodb/trino:484; facts verified live and recorded in docs/trino-verified.md. |
 | Build a Trino UI like the Starburst console | ui_shell, ui_components, query_editor, query_editor_api, catalog_explorer, catalog_explorer_api, iceberg_metadata, cluster_overview, query_history, query_detail, obs_dashboard, catalogs_admin_ui, resource_groups, settings, auth |  |
 | Use Docker for additional services | infra_ops, source_dbs, llm_gateway, metrics_export, resource_groups, marquez_lineage, prod_env, gateway_router, repl_cdc_infra | One deploy/services/<id>.yaml per feature, profile-gated except the always-on alert sinks. |
-| Manage the sidecar (dlsidecar) subtree and its integration with Trino Console | infra_ops, pod_trino_spike, pod_registry, pod_reporter, pod_freshness, pod_config_builder, pod_fleet_ui, pod_policy_api, pod_policy_sidecar, pod_parity_check, pod_audit_ingest | tc.sh sidecar-sync pull|push (remote ../starkey or TC_SIDECAR_REMOTE); only the orchestrator pushes, once per wave. |
+| Manage the Starkey sidecar subtree and its integration with Trino Console | infra_ops, pod_trino_spike, pod_registry, pod_reporter, pod_freshness, pod_config_builder, pod_fleet_ui, pod_policy_api, pod_policy_sidecar, pod_parity_check, pod_audit_ingest | tc.sh sidecar-sync pull|push (remote ../starkey or TC_SIDECAR_REMOTE); only the orchestrator pushes, once per wave. |
 | Demo data and synthetic traffic | seed_data, traffic_generator, source_dbs, seed_demo_config |  |
 | Swarm verification after each wave | infra_ops, e2e_smoke, ci_github_actions |  |
 | Ordered dependencies (a DAG) for SQL jobs | jobs_api, jobs_ui, schedules, dags, workflow_ui, dag_edge_inference, event_triggers |  |

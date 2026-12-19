@@ -6,7 +6,7 @@ import json
 from typing import Any
 
 from ...core.sqlsafe import qualified, quote_ident, sql_literal, validate_ident
-from ...core.tags import source_for, console_tags
+from ...core.tags import console_tags, source_for
 
 FEATURE_ID = "repl_reconcile"
 SOURCE = source_for(FEATURE_ID)

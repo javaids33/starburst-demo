@@ -80,7 +80,7 @@ input, select, textarea { font: inherit; color: var(--text); background: var(--b
   height: var(--topbar-h); flex: none; display: flex; align-items: center; gap: 10px;
   padding: 0 12px; background: var(--bg-elev); border-bottom: 1px solid var(--border);
 }
-.sk-logo { font-weight: 700; letter-spacing: 0.02em; display: flex; align-items: center; gap: 6px; color: var(--text); }
+.sk-logo { font-weight: 700; letter-spacing: 0.02em; display: flex; white-space: nowrap; flex-shrink: 0; min-width: max-content; align-items: center; gap: 6px; color: var(--text); }
 .sk-logo-mark { color: var(--accent); }
 .sk-spacer { flex: 1; }
 .sk-btn {

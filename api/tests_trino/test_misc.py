@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from console_api.core.comments import merge_tail, split_tail, strip_tail
-from console_api.core.tags import parse_tags, console_tags
+from console_api.core.tags import console_tags, parse_tags
 from console_api.core.timeparse import parse_since
 
 

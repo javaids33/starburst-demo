@@ -6,7 +6,7 @@ import re
 from typing import Any
 
 from ...core.sqlsafe import split_fqn, sql_literal
-from ...core.tags import source_for, console_tags
+from ...core.tags import console_tags, source_for
 
 FEATURE_ID = "business_logic"
 KINDS = ("view", "routine", "snippet")

@@ -14,9 +14,9 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `sidecar/src/dlsidecar/config.py`
-- `sidecar/src/dlsidecar/iceberg/reader.py`
-- `sidecar/src/dlsidecar/iceberg/manager.py`
+- `sidecar/src/starkey/config.py`
+- `sidecar/src/starkey/iceberg/reader.py`
+- `sidecar/src/starkey/iceberg/manager.py`
 - `sidecar/tests/test_policy_load.py`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,

@@ -242,7 +242,7 @@ export default function Page() {
     <div style={{ display: 'grid', gap: 16 }}>
       <PageHeader
         title="Pod config builder"
-        subtitle="Generate a tenant's sidecar config, Compose service or Helm values from live Iceberg metadata."
+        subtitle="Generate a tenant's Starkey sidecar config, Compose service or Helm values from live Iceberg metadata."
       />
       <section className="sk-card" style={{ display: 'grid', gap: 12, padding: 16 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>

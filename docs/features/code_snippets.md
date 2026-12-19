@@ -23,7 +23,7 @@ canonical fqn, watermark + `internal` filter, run.finished, admin guard, UI feat
 UI only. generators.ts pure functions gen(sql, {host, port, user, catalog, schema}) -> {filename, code}: python_trino (trino.dbapi,
 triple-quoted SQL with escaping), pandas_sqlalchemy (trino://user@host:port/catalog/schema + pd.read_sql), jdbc_java (text block),
 dbt (profiles.yml for dbt-trino + models/my_model.sql with config(materialized='table')), curl_rest (POST /v1/statement + nextUri loop),
-console_api_curl (POST /api/v1/query), sidecar (dlsidecar tenant YAML table entry matching sidecar/examples/iceberg-sidecar/config/team-alpha.yaml + DuckDB query).
+console_api_curl (POST /api/v1/query), sidecar (Starkey tenant YAML table entry matching sidecar/examples/iceberg-sidecar/config/team-alpha.yaml + DuckDB query).
 host/port from /api/v1/settings/public public_trino_url; passwords never inlined (os.environ['TRINO_PASSWORD'] etc).
 registerEditorAction 'Get code' opens a modal via ctx.openPanel or Modal (language tabs, Copy, Download). Hidden page 'query/snippets' (parent query_editor).
 ## Acceptance

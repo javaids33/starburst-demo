@@ -153,6 +153,8 @@ async def test_compose_and_helm_render_without_secrets(client):
             svc = doc["services"]["team-alpha-sidecar"]
             assert svc["deploy"]["resources"]["limits"]["memory"] == "2g"
             assert svc["environment"]["AWS_SECRET_ACCESS_KEY"] == "${AWS_SECRET_ACCESS_KEY}"
+            assert svc["image"] == "starkey:local"
+            assert svc["environment"]["STARKEY_CONSOLE_URL"] == "http://api:8700"
         else:
             assert doc["resources"]["limits"]["memory"] == "2Gi"
             assert doc["sidecar"]["config"]["fileName"] == "team-alpha.yaml"

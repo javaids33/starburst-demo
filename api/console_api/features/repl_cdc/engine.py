@@ -46,7 +46,7 @@ from psycopg.types.json import Jsonb
 
 from ...core import runs
 from ...core.sqlsafe import split_fqn
-from ...core.tags import source_for, console_tags
+from ...core.tags import console_tags, source_for
 from . import connect, service, sqlgen
 from .config import CdcConfig
 

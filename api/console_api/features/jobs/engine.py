@@ -13,7 +13,7 @@ from typing import Any
 
 from ...core import runs as core_runs
 from ...core.db import Jsonb
-from ...core.tags import source_for, console_tags
+from ...core.tags import console_tags, source_for
 from . import params as P
 from .outputs import statement_outputs
 

@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from ...core import runs, watermark
-from ...core.tags import source_for, console_tags
+from ...core.tags import console_tags, source_for
 from . import service, templates
 
 log = logging.getLogger("console.quality_checks")

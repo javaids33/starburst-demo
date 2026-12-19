@@ -15,8 +15,8 @@
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
 - `api/console_api/features/pod_audit_ingest/`
-- `sidecar/src/dlsidecar/governance/audit.py`
-- `sidecar/src/dlsidecar/console_reporter.py`
+- `sidecar/src/starkey/governance/audit.py`
+- `sidecar/src/starkey/console_reporter.py`
 - `sidecar/tests/test_audit_flush.py`
 
 Follow the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every-task) (ownership, dependency superset, Postgres schemas,

@@ -12,7 +12,7 @@ from typing import Any
 
 from ...core import runs
 from ...core.sqlsafe import fqn
-from ...core.tags import source_for, console_tags
+from ...core.tags import console_tags, source_for
 from . import service, sqlgen
 
 log = logging.getLogger("console.repl_jobs")

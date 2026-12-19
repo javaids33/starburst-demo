@@ -1,4 +1,4 @@
--- pod_registry: embedded data pods (dlsidecar) that register and heartbeat to Trino Console.
+-- pod_registry: embedded data pods (Starkey sidecars) that register and heartbeat to Trino Console.
 -- Applied inside schema `console` (search_path). Tokens are stored only as sha256 hex.
 
 CREATE TABLE IF NOT EXISTS console.pod_registry_pods (

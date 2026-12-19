@@ -1,4 +1,4 @@
-# pod_trino_spike: Spike: run dlsidecar against public Trino 484 (router paths, auth headers, paging)
+# pod_trino_spike: Spike: run Starkey against public Trino 484 (router paths, auth headers, paging)
 
 | Field | Value |
 | --- | --- |
@@ -14,9 +14,9 @@
 
 **Owns paths** (edit nothing else; you may append findings to this spec file):
 
-- `sidecar/src/dlsidecar/sources/starburst.py`
-- `sidecar/src/dlsidecar/engine/query_router.py`
-- `sidecar/src/dlsidecar/engine/scale_router.py`
+- `sidecar/src/starkey/sources/starburst.py`
+- `sidecar/src/starkey/engine/query_router.py`
+- `sidecar/src/starkey/engine/scale_router.py`
 - `sidecar/tests/test_trino_live.py`
 - `sidecar/docs/oss-trino.md`
 
@@ -29,14 +29,14 @@ Retire the sidecar's biggest risk (OSS engine support) before pod features are b
 never push -- the orchestrator runs `scripts/tc.sh sidecar-sync push` once per wave).
 
 ## Task
-Run the full dlsidecar (src/dlsidecar/main.py) in Docker on network trino-console_default against http://trino:8080 (no JWT on dev):
-X-Trino-User, X-Trino-Source 'dlsidecar', Client-Tags ['dlsidecar', tenant]. Confirm path B (/*+ ENGINE(starburst) */ hint)
+Run the full Starkey sidecar (src/starkey/main.py) in Docker on network trino-console_default against http://trino:8080 (no JWT on dev):
+X-Trino-User, X-Trino-Source 'starkey', Client-Tags ['starkey', tenant]. Confirm path B (/*+ ENGINE(starburst) */ hint)
 and path D (heavy-scan routing) return results for iceberg.demo.t; large results page correctly. Fix auth-header,
 session-property and paging differences in owned files only. tests/test_trino_live.py marked integration.
 sidecar/docs/oss-trino.md documents OSS-vs-Starburst differences and what pod_* tasks must assume.
 
 ## Acceptance
-- [ ] Hinted query returns Trino results; query_events shows source dlsidecar with the tenant tag (after wave-0 gate).
+- [ ] Hinted query returns Trino results; query_events shows source `starkey` with the tenant tag (after wave-0 gate).
 - [ ] Integration test passes against the stack; existing sidecar unit tests pass. Report lists sidecar files changed.
 
 ## Definition of done

@@ -1,4 +1,4 @@
-"""Pure rendering of pod tenant configs: sidecar YAML, docker compose and Helm values. No I/O.
+"""Pure rendering of pod tenant configs: Starkey sidecar YAML, docker compose and Helm values. No I/O.
 
 The YAML keys follow sidecar/examples/iceberg-sidecar/config/team-alpha.yaml exactly:
 tenant, catalog.uri, s3.{endpoint,region,use_ssl,url_style}, refresh_interval_seconds,
@@ -7,7 +7,7 @@ the user selected a subset (team-alpha has no such key).
 
 Environment (feature-local, read at call time):
   CONSOLE_POD_MEMORY_BUDGET  per-pod memory budget, default 2GB (bytes or 512MB / 2GB style)
-  CONSOLE_POD_IMAGE          sidecar image, default duck-sidecar:local
+  CONSOLE_POD_IMAGE          Starkey sidecar image, default starkey:local
   CONSOLE_API_URL            console.api_url written into the config, default http://api:8700
   CONSOLE_POD_S3_REGION      s3.region, default us-east-1
 Credentials are never rendered: compose and Helm output reference host env / secrets by name only.
@@ -30,7 +30,7 @@ from console_api.core.settings import Settings
 log = logging.getLogger("console.pod_config_builder")
 
 DEFAULT_BUDGET = "2GB"
-DEFAULT_IMAGE = "duck-sidecar:local"
+DEFAULT_IMAGE = "starkey:local"
 DEFAULT_API_URL = "http://api:8700"
 DEFAULT_REGION = "us-east-1"
 CONFIG_FILE_TEMPLATE = "{tenant}.yaml"
@@ -151,6 +151,7 @@ def render(fmt: str, tenant: str, cfg: dict[str, Any], budget: int) -> str:
                     "image": image,
                     "environment": {
                         "SIDECAR_CONFIG": f"/config/{config_file}",
+                        "STARKEY_CONSOLE_URL": cfg["console"]["api_url"],
                         # host/CI environment or a secret store supplies these; never written here
                         "AWS_ACCESS_KEY_ID": "${AWS_ACCESS_KEY_ID}",
                         "AWS_SECRET_ACCESS_KEY": "${AWS_SECRET_ACCESS_KEY}",
@@ -167,7 +168,10 @@ def render(fmt: str, tenant: str, cfg: dict[str, Any], budget: int) -> str:
             "tenant": tenant,
             "image": {"repository": repo, "tag": tag, "pullPolicy": "IfNotPresent"},
             "sidecar": {
-                "env": {"SIDECAR_CONFIG": f"/config/{config_file}"},
+                "env": {
+                    "SIDECAR_CONFIG": f"/config/{config_file}",
+                    "STARKEY_CONSOLE_URL": cfg["console"]["api_url"],
+                },
                 "config": {"fileName": config_file, "content": config_yaml},
             },
             "resources": {"limits": {"memory": _helm_mem(budget)}},

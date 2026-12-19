@@ -21,12 +21,12 @@ from .service import (
     SOURCE,
     PrefsError,
     apply_patch,
+    console_version,
     feature_rows,
     filter_items,
     load_raw,
     save_raw,
     session_rows_to_items,
-    console_version,
     unknown_session_names,
     with_defaults,
 )

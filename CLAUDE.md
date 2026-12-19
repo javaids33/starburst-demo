@@ -1,6 +1,8 @@
 # Trino Console
 
-Trino Console is an open, Starburst-style data platform built on **public Trino (trinodb/trino:484)**. It closes the gaps in [docs/wishlist.md](docs/wishlist.md): SQL DAGs, freshness and failure subscriptions, cost chargeback, workload intelligence, environment promotion, live config, governance tags, plus a web UI and the embedded data pod (`sidecar/`).
+Trino Console is an open, Starburst-style web console and control plane built on **public Trino (trinodb/trino:484)**. It closes the gaps in [docs/wishlist.md](docs/wishlist.md): SQL DAGs, freshness and failure subscriptions, cost chargeback, workload intelligence, environment promotion, live config and governance tags, through a FastAPI control plane (`console_api`) and a React web UI.
+
+**Starkey** is a separate project: the sidecar, a container that runs next to an application and gives it a local DuckDB on localhost plus a read-only or read-write connection to Starburst/Trino. It lives in `sidecar/` and is not part of the UI or the control plane. Trino Console only manages and observes Starkey pods (registry, policy, freshness, audit).
 
 The work plan and task status live in [docs/PLAN.md](docs/PLAN.md). Each feature's spec is at `docs/features/<feature-id>.md`.
 
@@ -16,7 +18,8 @@ api/                       control plane: Python 3.12, FastAPI, package `console
 ui/                        web UI: React 18 + TypeScript + Vite
   src/shell/               app shell: nav, layout, api client, shared components
   src/features/<feature_id>/           one directory per feature
-sidecar/                   dlsidecar, the embedded data pod. Git subtree of the starkey repo
+sidecar/                   Starkey, the sidecar (local DuckDB + read-only/read-write connection to
+                           Starburst/Trino; package `starkey`, env `STARKEY_*`). Git subtree of the starkey repo
                            (local ../starkey, origin github.com/javaids33/starkey). Sync with
                            `git subtree pull|push --prefix=sidecar ../starkey main`.
 scripts/tc.sh              wrapper: `scripts/tc.sh up|down|logs|ps|test` (adds every deploy/services/*.yaml)

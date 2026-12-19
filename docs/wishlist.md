@@ -106,7 +106,7 @@ Asks:
 ## 8. Bigger product ideas
 
 ### Embedded data pod for applications
-A pod in the app's environment acting as a Starburst client: handles auth, provides a scoped database quickly, possibly mixing local and cluster compute. Hard parts: row filters/masks must hold in the local copy, cache freshness, OSS engine support, version drift, egress. Best for read-heavy, low-latency, isolated governed slices. **This is the `sidecar/` (dlsidecar) in this repo.**
+A pod in the app's environment acting as a Starburst client: handles auth, provides a scoped database quickly, possibly mixing local and cluster compute. Hard parts: row filters/masks must hold in the local copy, cache freshness, OSS engine support, version drift, egress. Best for read-heavy, low-latency, isolated governed slices. **This is the `sidecar/` (Starkey) in this repo.**
 
 ### Moving data efficiently between warehouses
 Managed, incremental replication from other warehouses into Iceberg (beyond federation and one-off CTAS). Also: a connector that pushes work to Databricks serverless SQL instead of reading S3 + Unity Catalog.

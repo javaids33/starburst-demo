@@ -9,7 +9,7 @@ from typing import Any
 from psycopg.types.json import Jsonb
 
 from ...core.sqlsafe import qualified, quote_ident, validate_ident
-from ...core.tags import source_for, console_tags
+from ...core.tags import console_tags, source_for
 from ..repl_jobs import sqlgen
 from . import drift
 

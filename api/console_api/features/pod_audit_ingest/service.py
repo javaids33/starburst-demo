@@ -1,6 +1,6 @@
 """PodAuditService: batch ingest, per-pod usage summary and 30-day retention.
 
-Records come from dlsidecar's audit buffer (POST /batch with the pod's Bearer token). The pod is identified by
+Records come from Starkey's audit buffer (POST /batch with the pod's Bearer token). The pod is identified by
 the token: sha256(token) must equal pod_registry_pods.token_sha256 (the pod_registry producer contract).
 """
 
