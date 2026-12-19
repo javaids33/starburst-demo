@@ -219,37 +219,37 @@ Upstream-failure subscriptions, visual workbench, coordinated MV refresh, import
 
 | Task | Title | Model | Effort | Impact | Depends on | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| [subscriptions](features/subscriptions.md) | Subscribe to upstream failures following lineage | sonnet | M | 5 | lineage, notify_api, incidents, ui_shell, ui_components | todo |
-| [cost_alerts](features/cost_alerts.md) | Cost spike, budget and runaway-query alerts | haiku | S | 3 | cost_model, chargeback_api, incidents, ui_shell, ui_components | todo |
-| [bundle_export](features/bundle_export.md) | Promotion bundle export (catalogs, schemas, DDL, comments, providers) with signing | sonnet | L | 5 | catalogs_admin_api, environments, ui_shell, ui_components | todo |
-| [prod_env](features/prod_env.md) | Second Trino environment (prod, reusable for UAT) for promotion demos | sonnet | L | 4 | environments, infra_ops | todo |
-| [repl_jobs](features/repl_jobs.md) | Managed incremental replication jobs into Iceberg (full + watermark MERGE) | sonnet | L | 5 | catalogs_admin_api, schedules, source_dbs, incidents | todo |
-| [gov_metadata_ui](features/gov_metadata_ui.md) | Governance metadata console: browse objects, edit tags/contacts, review suggestions | haiku | M | 4 | gov_tags, gov_inventory, gov_owner_inference, ui_shell, ui_components | todo |
-| [gov_ai_fill](features/gov_ai_fill.md) | AI fill of metadata gaps (descriptions, domain, sensitivity) with heuristics fallback | sonnet | M | 4 | llm_gateway, gov_inventory, gov_tags | todo |
-| [gov_coverage](features/gov_coverage.md) | Metadata coverage scorecard | haiku | S | 3 | gov_inventory, gov_tags, ui_shell, ui_components | todo |
-| [gov_comment_sync](features/gov_comment_sync.md) | Mirror governance tags into Trino COMMENTs and import existing ones | sonnet | M | 3 | gov_tags, gov_inventory | todo |
-| [workflow_dashboard](features/workflow_dashboard.md) | Orchestration overview dashboard (runs, failures, held DAGs, cost per workflow) | haiku | M | 4 | jobs_api, dags, ui_shell, ui_components | todo |
-| [dag_edge_inference](features/dag_edge_inference.md) | Suggest DAG edges from observed lineage | haiku | S | 3 | dags, jobs_api, lineage | todo |
-| [storage_bucket_usage](features/storage_bucket_usage.md) | Object-store bucket usage trends and orphan-file estimates | sonnet | M | 3 | storage_growth, ui_shell, ui_components | todo |
-| [tuning_advisor](features/tuning_advisor.md) | Config tuning advisor: rule framework, rules R1-R4, findings API | sonnet | M | 4 | catalogs_admin_api, api_core, api_trino, api_events | todo |
-| [business_logic](features/business_logic.md) | Portable business logic registry (managed views, routines, snippets) as bundle assets | sonnet | M | 3 | sql_lint, query_editor, ui_shell, ui_components | todo |
-| [import_sql](features/import_sql.md) | Import SQL files/folders as jobs and an inferred DAG | sonnet | M | 4 | jobs_api, dags, sql_lint, ui_shell, ui_components | todo |
-| [import_dbt](features/import_dbt.md) | Import dbt projects from compiled manifest.json | sonnet | M | 4 | jobs_api, dags, managed_mv_api, ui_shell, ui_components | todo |
-| [import_airflow](features/import_airflow.md) | Import Airflow SQL DAGs by static AST analysis | sonnet | M | 3 | jobs_api, dags, schedules, ui_shell, ui_components | todo |
-| [workflow_ui](features/workflow_ui.md) | Visual workflow workbench: DAG canvas editor and live run view | sonnet | L | 5 | dags, ui_shell, ui_components | todo |
-| [mv_groups](features/mv_groups.md) | Coordinated MV refresh: auto-derived MV chains with hold-until-fresh | sonnet | M | 5 | managed_mv_api, dags, ui_shell, ui_components | todo |
-| [workflow_state_iceberg](features/workflow_state_iceberg.md) | Workflow definitions and run history mirrored into Iceberg (portable, time-travel) | sonnet | L | 4 | jobs_api, dags, managed_mv_api | todo |
-| [workflow_rbac](features/workflow_rbac.md) | Self-service team ownership and permissions for workflows | sonnet | M | 3 | jobs_api, dags, teams, ui_shell, ui_components | todo |
-| [event_triggers](features/event_triggers.md) | Data-driven triggers on upstream Iceberg table change | sonnet | M | 3 | jobs_api, dags, managed_mv_api, ui_shell, ui_components | todo |
-| [health_score](features/health_score.md) | Health score per table and data product | sonnet | M | 4 | freshness_sla, quality_checks, usage, incidents, ui_shell, ui_components | todo |
-| [profile_to_check](features/profile_to_check.md) | One-click scheduled check from personal query profile | haiku | S | 4 | user_profile, quality_checks, schedules, ui_shell, ui_components | todo |
-| [catalog_rollout_api](features/catalog_rollout_api.md) | Live connector config rollout via canary catalog with automatic rollback | sonnet | L | 5 | catalogs_admin_api, connector_health, incidents | todo |
-| [gov_audience_flagging](features/gov_audience_flagging.md) | Flag sensitive data feeding broader-audience dashboards/apps | sonnet | M | 4 | gov_sensitive_reads, impact_analysis, incidents, teams, ui_shell, ui_components | todo |
-| [nl2sql_assistant](features/nl2sql_assistant.md) | NL-to-SQL assistant API with safety guard and validate-repair loop | sonnet | M | 4 | nl2sql_context, llm_gateway | todo |
-| [pod_reporter](features/pod_reporter.md) | Sidecar-side Starkey registration and heartbeat reporter | haiku | S | 3 | pod_registry, pod_trino_spike | todo |
-| [pod_freshness](features/pod_freshness.md) | Pod snapshot lag vs Iceberg head | sonnet | M | 4 | pod_registry | todo |
-| [pod_policy_api](features/pod_policy_api.md) | Pod policy compiler API: row filters and column masks compiled to load queries | sonnet | M | 5 | pod_registry, gov_tags | todo |
-| [seed_demo_config](features/seed_demo_config.md) | Demo configuration seeder (tags, contacts, channels, routes, SLAs, checks, consumers, budgets, products) | haiku | S | 4 | gov_tags, notify_api, freshness_sla, quality_checks, impact_analysis, teams, usage, chargeback_api, traffic_generator | todo |
+| [subscriptions](features/subscriptions.md) | Subscribe to upstream failures following lineage | sonnet | M | 5 | lineage, notify_api, incidents, ui_shell, ui_components | done |
+| [cost_alerts](features/cost_alerts.md) | Cost spike, budget and runaway-query alerts | haiku | S | 3 | cost_model, chargeback_api, incidents, ui_shell, ui_components | done |
+| [bundle_export](features/bundle_export.md) | Promotion bundle export (catalogs, schemas, DDL, comments, providers) with signing | sonnet | L | 5 | catalogs_admin_api, environments, ui_shell, ui_components | done |
+| [prod_env](features/prod_env.md) | Second Trino environment (prod, reusable for UAT) for promotion demos | sonnet | L | 4 | environments, infra_ops | done |
+| [repl_jobs](features/repl_jobs.md) | Managed incremental replication jobs into Iceberg (full + watermark MERGE) | sonnet | L | 5 | catalogs_admin_api, schedules, source_dbs, incidents | done |
+| [gov_metadata_ui](features/gov_metadata_ui.md) | Governance metadata console: browse objects, edit tags/contacts, review suggestions | haiku | M | 4 | gov_tags, gov_inventory, gov_owner_inference, ui_shell, ui_components | done |
+| [gov_ai_fill](features/gov_ai_fill.md) | AI fill of metadata gaps (descriptions, domain, sensitivity) with heuristics fallback | sonnet | M | 4 | llm_gateway, gov_inventory, gov_tags | done |
+| [gov_coverage](features/gov_coverage.md) | Metadata coverage scorecard | haiku | S | 3 | gov_inventory, gov_tags, ui_shell, ui_components | done |
+| [gov_comment_sync](features/gov_comment_sync.md) | Mirror governance tags into Trino COMMENTs and import existing ones | sonnet | M | 3 | gov_tags, gov_inventory | done |
+| [workflow_dashboard](features/workflow_dashboard.md) | Orchestration overview dashboard (runs, failures, held DAGs, cost per workflow) | haiku | M | 4 | jobs_api, dags, ui_shell, ui_components | done |
+| [dag_edge_inference](features/dag_edge_inference.md) | Suggest DAG edges from observed lineage | haiku | S | 3 | dags, jobs_api, lineage | done |
+| [storage_bucket_usage](features/storage_bucket_usage.md) | Object-store bucket usage trends and orphan-file estimates | sonnet | M | 3 | storage_growth, ui_shell, ui_components | done |
+| [tuning_advisor](features/tuning_advisor.md) | Config tuning advisor: rule framework, rules R1-R4, findings API | sonnet | M | 4 | catalogs_admin_api, api_core, api_trino, api_events | done |
+| [business_logic](features/business_logic.md) | Portable business logic registry (managed views, routines, snippets) as bundle assets | sonnet | M | 3 | sql_lint, query_editor, ui_shell, ui_components | done |
+| [import_sql](features/import_sql.md) | Import SQL files/folders as jobs and an inferred DAG | sonnet | M | 4 | jobs_api, dags, sql_lint, ui_shell, ui_components | done |
+| [import_dbt](features/import_dbt.md) | Import dbt projects from compiled manifest.json | sonnet | M | 4 | jobs_api, dags, managed_mv_api, ui_shell, ui_components | done |
+| [import_airflow](features/import_airflow.md) | Import Airflow SQL DAGs by static AST analysis | sonnet | M | 3 | jobs_api, dags, schedules, ui_shell, ui_components | done |
+| [workflow_ui](features/workflow_ui.md) | Visual workflow workbench: DAG canvas editor and live run view | sonnet | L | 5 | dags, ui_shell, ui_components | done |
+| [mv_groups](features/mv_groups.md) | Coordinated MV refresh: auto-derived MV chains with hold-until-fresh | sonnet | M | 5 | managed_mv_api, dags, ui_shell, ui_components | done |
+| [workflow_state_iceberg](features/workflow_state_iceberg.md) | Workflow definitions and run history mirrored into Iceberg (portable, time-travel) | sonnet | L | 4 | jobs_api, dags, managed_mv_api | done |
+| [workflow_rbac](features/workflow_rbac.md) | Self-service team ownership and permissions for workflows | sonnet | M | 3 | jobs_api, dags, teams, ui_shell, ui_components | done |
+| [event_triggers](features/event_triggers.md) | Data-driven triggers on upstream Iceberg table change | sonnet | M | 3 | jobs_api, dags, managed_mv_api, ui_shell, ui_components | done |
+| [health_score](features/health_score.md) | Health score per table and data product | sonnet | M | 4 | freshness_sla, quality_checks, usage, incidents, ui_shell, ui_components | done |
+| [profile_to_check](features/profile_to_check.md) | One-click scheduled check from personal query profile | haiku | S | 4 | user_profile, quality_checks, schedules, ui_shell, ui_components | done |
+| [catalog_rollout_api](features/catalog_rollout_api.md) | Live connector config rollout via canary catalog with automatic rollback | sonnet | L | 5 | catalogs_admin_api, connector_health, incidents | done |
+| [gov_audience_flagging](features/gov_audience_flagging.md) | Flag sensitive data feeding broader-audience dashboards/apps | sonnet | M | 4 | gov_sensitive_reads, impact_analysis, incidents, teams, ui_shell, ui_components | done |
+| [nl2sql_assistant](features/nl2sql_assistant.md) | NL-to-SQL assistant API with safety guard and validate-repair loop | sonnet | M | 4 | nl2sql_context, llm_gateway | done |
+| [pod_reporter](features/pod_reporter.md) | Sidecar-side Starkey registration and heartbeat reporter | haiku | S | 3 | pod_registry, pod_trino_spike | done |
+| [pod_freshness](features/pod_freshness.md) | Pod snapshot lag vs Iceberg head | sonnet | M | 4 | pod_registry | done |
+| [pod_policy_api](features/pod_policy_api.md) | Pod policy compiler API: row filters and column masks compiled to load queries | sonnet | M | 5 | pod_registry, gov_tags | done |
+| [seed_demo_config](features/seed_demo_config.md) | Demo configuration seeder (tags, contacts, channels, routes, SLAs, checks, consumers, budgets, products) | haiku | S | 4 | gov_tags, notify_api, freshness_sla, quality_checks, impact_analysis, teams, usage, chargeback_api, traffic_generator | done |
 
 ## Wave 4: Depth and UIs over finished APIs
 
