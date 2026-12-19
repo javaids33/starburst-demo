@@ -161,3 +161,78 @@ def test_bad_input_exit_codes(tmp_path, no_network, capsys):
     assert sk.main(["inspect", str(junk)]) == 2
     assert sk.main(["verify", str(tmp_path / "missing.skbundle")]) == 2
     assert sk.main(["diff", str(junk), str(junk)]) == 2
+
+
+@pytest.fixture
+def fake_api(signed: Path):
+    """A local stand-in for the Starkey API's bundle_export and bundle_import endpoints."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    seen: dict[str, object] = {}
+    blob = signed.read_bytes()
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):  # keep test output quiet
+            pass
+
+        def _send(self, code: int, body: bytes, ctype: str = "application/json") -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length", "0"))
+            body = self.rfile.read(n)
+            seen.setdefault("headers", {})["user"] = self.headers.get("X-Starkey-User")
+            seen["auth"] = self.headers.get("Authorization")
+            if self.path == "/api/v1/bundle_export/exports":
+                seen["export_body"] = body
+                self._send(200, b'{"id": "11111111-2222-3333-4444-555555555555"}')
+            elif self.path == "/api/v1/bundle_import/plans":
+                seen["import_ctype"] = self.headers.get("Content-Type")
+                seen["import_body"] = body
+                self._send(200, b'{"id": "plan-1", "items": [{"action": "create"}, {"action": "noop"}]}')
+            else:
+                self._send(404, b"{}")
+
+        def do_GET(self):
+            if self.path.endswith("/download"):
+                self._send(200, blob, "application/zip")
+            else:
+                self._send(404, b"{}")
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        yield f"http://127.0.0.1:{srv.server_address[1]}", seen
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_export_and_import_over_http(fake_api, tmp_path: Path, monkeypatch, capsys):
+    url, seen = fake_api
+    monkeypatch.setenv("STARKEY_TOKEN", "tok-123")
+    out = tmp_path / "got.skbundle"
+    rc = sk.main(["export", "--api", url, "--user", "alice", "--schema", "iceberg.demo", "--out", str(out)])
+    assert rc == 0, capsys.readouterr()
+    assert out.read_bytes() == (tmp_path / "dev.skbundle").read_bytes()  # the blob the fake API serves
+    assert fmt.verify(out.read_bytes(), KEY) == []
+    assert seen["auth"] == "Bearer tok-123"
+    assert b'"schemas": [\n    "iceberg.demo"' in seen["export_body"]
+
+    rc = sk.main(["import", str(out), "--api", url, "--user", "alice"])
+    assert rc == 0
+    assert str(seen["import_ctype"]).startswith("multipart/form-data; boundary=")
+    assert b'name="file"; filename="got.skbundle"' in seen["import_body"]
+    text = capsys.readouterr().out
+    assert "plan plan-1" in text and "create=1" in text and "noop=1" in text
+
+
+def test_http_errors_exit_one(tmp_path: Path, capsys):
+    assert sk.main(["export", "--api", "http://127.0.0.1:9", "--out", str(tmp_path / "x")]) == 1
+    assert "cannot reach" in capsys.readouterr().err
