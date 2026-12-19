@@ -109,7 +109,7 @@ export async function extensionSuggest(sql: string, offset: number, env: Pick<Co
     getCompletionSources().map(async (s) => {
       try {
         const items = await s.provide({ sql, prefix, catalog: env.catalog, schema: env.schema, cursor: offset });
-        for (const i of items) out.push({ label: i.label, insertText: i.insertText ?? i.label, detail: i.detail, kind: (i.kind as Suggestion['kind']) ?? 'keyword' });
+        for (const i of items) out.push({ label: i.label, insertText: i.insertText ?? i.label, detail: i.detail, kind: (i.kind as Suggestion['kind']) ?? 'keyword', score: i.score });
       } catch {
         /* a failing source must not break completion */
       }

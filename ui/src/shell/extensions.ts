@@ -46,6 +46,8 @@ export interface CompletionItem {
   insertText?: string;
   detail?: string;
   kind?: string;
+  /** Ranking hint: higher sorts earlier within its kind (usage-based sources use it). */
+  score?: number;
 }
 export interface CompletionContext {
   sql: string;

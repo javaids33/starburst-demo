@@ -1,0 +1,67 @@
+.sk-ui h4 {
+  margin: 8px 0 6px;
+  font-weight: 600;
+}
+.sk-ui-note {
+  font-size: 12px;
+}
+.sk-ui-partner {
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+  margin-bottom: 8px;
+}
+.sk-ui-partner-head {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.sk-ui-cond {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  padding: 2px 0;
+}
+.sk-ui-cond code,
+.sk-ui-shape pre {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.sk-ui-cond code {
+  background: var(--bg-sunken);
+  padding: 1px 6px;
+  border-radius: var(--radius);
+}
+.sk-ui-who {
+  color: var(--accent);
+  font-weight: 500;
+}
+.sk-ui-shape {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  background: var(--bg-elev);
+}
+.sk-ui-shape pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--bg-sunken);
+  padding: 6px 8px;
+  border-radius: var(--radius);
+}
+.sk-ui-finder {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.sk-ui-finder input {
+  min-width: 280px;
+}
