@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from console_api.features.workload_impact import worker
 from console_api.features.workload_impact.router import board_status
 from console_api.features.workload_impact.worker import ANOMALY_CODE, dedup_key, group_windows
 from console_api.testing import FakeDb, app_client
@@ -114,3 +115,12 @@ def test_group_windows_falls_back_to_sql_tables_for_analysis_failures():
     )
     ws = group_windows([r])
     assert ws[0]["tables"] == {"iceberg.accept_s3.accept_s3_impact_1", "iceberg.other.t2"}
+
+
+def test_stale_cleared_when_versioned_tables_are_fresh_again():
+    read = ["iceberg.acme.exec_kpi", "iceberg.acme.exec_kpi__v7"]
+    assert not worker.stale_cleared(read, {"iceberg.acme.exec_kpi"})
+    assert not worker.stale_cleared(read, {"iceberg.acme.exec_kpi__v8"})
+    assert worker.stale_cleared(read, {"iceberg.acme.other"})
+    assert worker.stale_cleared(read, set())
+    assert not worker.stale_cleared([], set())  # nothing known about what was read: keep the quiet-period rule

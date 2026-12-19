@@ -140,6 +140,12 @@ def stale_reads(rows: list[dict[str, Any]], stale: set[str]) -> list[dict[str, A
     return out
 
 
+def stale_cleared(read_tables: list[str], stale: set[str]) -> bool:
+    """True when none of the tables a consumer read while they were stale is stale any more."""
+    keys = {norm_table(t) for t in stale}
+    return bool(read_tables) and not any(norm_table(t) in keys for t in read_tables)
+
+
 async def stale_tables(db: Any) -> set[str]:
     """Tables whose data is known stale: breached freshness SLAs and outputs of open failed runs / refreshes."""
     return {str(r["fqn"]) for r in await db.fetch(_STALE_SQL)}
@@ -297,6 +303,7 @@ async def open_incidents(ctx: Any, svc: Any) -> list[str]:
 async def resolve_quiet(ctx: Any, svc: Any) -> list[str]:
     """Resolve incidents with no failure for 30 min, or a later success of the same fingerprint."""
     resolved: list[str] = []
+    stale_now: set[str] | None = None
     rows = await ctx.db.fetch(
         "SELECT s.app_name, s.error_code, "
         "(SELECT max(last_failure_at) FROM workload_impact_windows w "
@@ -312,6 +319,17 @@ async def resolve_quiet(ctx: Any, svc: Any) -> list[str]:
         )
         if quiet:
             reason = f"no failures for {QUIET_MINUTES} minutes"
+        elif err == STALE_CODE:
+            # stale-data incidents end when the data is fresh again, not only after a quiet period
+            if stale_now is None:
+                stale_now = await stale_tables(ctx.db)
+            read = await ctx.db.fetchval(
+                "SELECT array_agg(DISTINCT t) FROM workload_impact_windows w, unnest(w.tables) t "
+                "WHERE w.app_name = %s AND w.error_code = %s AND w.window_start > now() - interval '24 hours'",
+                app, err,
+            )
+            if stale_cleared(list(read or []), stale_now):
+                reason = "the stale tables are fresh again"
         elif err not in (ANOMALY_CODE, STALE_CODE):
             ok = await ctx.db.fetchval(
                 "SELECT EXISTS (SELECT 1 FROM query_events_completed e WHERE NOT e.internal AND e.state = 'FINISHED' "
