@@ -72,7 +72,7 @@ def main() -> int:
     ensure_mapping(TEST_TEAM, "user_regex", "^accept_", 10)
 
     api.call("PUT", "/api/v1/chargeback/settings", {"allocate_idle": True})
-    rr = api.call("POST", "/api/v1/chargeback/reresolve?since=90d")
+    rr = api.call("POST", "/api/v1/chargeback/reresolve?since=90d", timeout=900)  # ~50k events: minutes, not seconds
     print({**made, "allocate_idle": True, "reresolved": rr})
     return 0
 

@@ -873,7 +873,13 @@ def setup_federated(pool: Pool, log: Callable[[str], None]) -> list[str]:
     for c, s, t in avail:
         name = f"{c.replace('src_', '')}_{t}"
         try:
-            tr.execute(f"CREATE OR REPLACE VIEW {CAT}.federated.{name} AS SELECT * FROM {c}.{s}.{t}")
+            # Iceberg views reject timestamp(0) columns (MySQL DATETIME/TIMESTAMP): widen them to precision 6.
+            cols = [
+                f'CAST("{col}" AS timestamp(6){" with time zone" if "with time zone" in typ else ""}) AS "{col}"'
+                if typ.startswith("timestamp(0)") else f'"{col}"'
+                for col, typ, *_ in tr.rows(f"DESCRIBE {c}.{s}.{t}")
+            ]
+            tr.execute(f"CREATE OR REPLACE VIEW {CAT}.federated.{name} AS SELECT {', '.join(cols)} FROM {c}.{s}.{t}")
             made.append(f"{CAT}.federated.{name}")
         except TrinoError as e:
             log(f"  federated {name} failed: {e}")

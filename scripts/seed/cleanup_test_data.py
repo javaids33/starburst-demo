@@ -277,7 +277,7 @@ def apply_db(db: Db, api: Any | None) -> Report:
         if api is None:
             continue
         try:
-            api.call("DELETE", f"/api/v1/catalogs_admin/catalogs/{urllib.parse.quote(name)}")
+            api.call("DELETE", f"/api/v1/catalogs_admin/catalogs/{urllib.parse.quote(name)}?confirm={urllib.parse.quote(name)}")
             removed += 1
         except Exception as e:  # noqa: BLE001
             print(f"  warn: delete catalog {name}: {e}")
