@@ -123,15 +123,15 @@ Freeze every shared contract in parallel (API framework, Trino layer, event inge
 
 | Task | Title | Model | Effort | Impact | Depends on | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| [api_core](features/api_core.md) | API framework: app, DB, migrations, topo loader, bus, registry, bundles, runs, auth deps, test DB kit | opus | L | 5 | - | todo |
-| [api_trino](features/api_trino.md) | API Trino layer: Trino client, query API, sqlsafe/fqn, tags, timeparse, comment tails, FakeTrino | sonnet | M | 5 | - | todo |
-| [api_events](features/api_events.md) | Event ingest: query_events (+plans), single-writer completed_seq, env/internal mapping, sqlnorm, watermark helper, fixtures | sonnet | L | 5 | - | todo |
-| [ui_shell](features/ui_shell.md) | UI shell: Vite app, feature registry with lazy pages, nav groups, extension slots, API/Trino clients, nginx | sonnet | M | 5 | - | todo |
-| [ui_components](features/ui_components.md) | UI component library: DataTable, charts, Monaco wrappers, DagView, CronInput, dialogs, formatters | sonnet | M | 4 | - | todo |
-| [seed_data](features/seed_data.md) | Seed warehouse and a managed-MV-ready view/mart dependency graph | haiku | M | 4 | - | todo |
-| [infra_ops](features/infra_ops.md) | Compose hardening, Trino conf.d entrypoint, postgres reader catalog, sk.sh, verify.sh, alert sinks, sidecar sync | sonnet | M | 4 | - | todo |
-| [trino_verify](features/trino_verify.md) | Scout: verify remaining Trino 484 behaviours and publish docs/trino-verified.md | haiku | S | 4 | - | todo |
-| [e2e_smoke](features/e2e_smoke.md) | End-to-end smoke script used by every wave gate | haiku | S | 3 | - | todo |
+| [api_core](features/api_core.md) | API framework: app, DB, migrations, topo loader, bus, registry, bundles, runs, auth deps, test DB kit | opus | L | 5 | - | failed |
+| [api_trino](features/api_trino.md) | API Trino layer: Trino client, query API, sqlsafe/fqn, tags, timeparse, comment tails, FakeTrino | sonnet | M | 5 | - | failed |
+| [api_events](features/api_events.md) | Event ingest: query_events (+plans), single-writer completed_seq, env/internal mapping, sqlnorm, watermark helper, fixtures | sonnet | L | 5 | - | failed |
+| [ui_shell](features/ui_shell.md) | UI shell: Vite app, feature registry with lazy pages, nav groups, extension slots, API/Trino clients, nginx | sonnet | M | 5 | - | failed |
+| [ui_components](features/ui_components.md) | UI component library: DataTable, charts, Monaco wrappers, DagView, CronInput, dialogs, formatters | sonnet | M | 4 | - | failed |
+| [seed_data](features/seed_data.md) | Seed warehouse and a managed-MV-ready view/mart dependency graph | haiku | M | 4 | - | failed |
+| [infra_ops](features/infra_ops.md) | Compose hardening, Trino conf.d entrypoint, postgres reader catalog, sk.sh, verify.sh, alert sinks, sidecar sync | sonnet | M | 4 | - | failed |
+| [trino_verify](features/trino_verify.md) | Scout: verify remaining Trino 484 behaviours and publish docs/trino-verified.md | haiku | S | 4 | - | failed |
+| [e2e_smoke](features/e2e_smoke.md) | End-to-end smoke script used by every wave gate | haiku | S | 3 | - | failed |
 
 ## Wave 1: Console and top-5 engines
 
