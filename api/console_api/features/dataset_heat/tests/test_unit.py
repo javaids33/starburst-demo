@@ -103,6 +103,12 @@ def test_aggregate_counts_reads_writes_users_tools():
     assert by[("iceberg.s.a", "ana", "dbt")]["reads"] == 2 and by[("iceberg.s.a", "ana", "dbt")]["min_seq"] == 3
 
 
+def test_a_view_read_counts_although_input_tables_only_lists_its_base_table():
+    e = {**ev(1, ["iceberg.s.base"]), "tables": ["iceberg.s.v", "iceberg.s.base"]}
+    by = {c["fqn"]: c for c in rollup.aggregate([e])}
+    assert by["iceberg.s.v"]["reads"] == 1 and by["iceberg.s.base"]["reads"] == 1
+
+
 async def test_store_guards_replays_with_min_seq():
     db = FakeDb()
     cells = rollup.aggregate([ev(5, ["iceberg.s.a"])])

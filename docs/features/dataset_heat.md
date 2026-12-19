@@ -26,7 +26,7 @@ Follows the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every
 
 1. **Rollup (worker, 15 s).** `core.watermark.batch(ctx, 'dataset_heat', limit=2000)` drains completed, non-internal `query_events`
    and folds them into `dataset_heat_daily(fqn, day, user_name, tool, reads, writes, last_read_at, last_write_at, last_seq)`.
-   - A *read* is each table in `input_tables` (fallback `tables`) of a query, once per query, any state. A *write* is `output_table` of a FINISHED query.
+   - A *read* is each table in `input_tables` or `tables` of a query (views appear only in `tables`), once per query, any state. A *write* is `output_table` of a FINISHED query.
    - `tool` is the lowercased `source` (fallback: user agent); every `console-*` source folds into `console`.
    - `system`/`jmx` catalogs and `information_schema` are skipped; `t$meta` suffixes are stripped; a managed MV's physical `mv__vN` folds into the MV's own fqn.
    - The rollup **outlives `query_events` retention** (default 30 days): counts are kept for 400 days. Idempotent: a stored row only accepts a batch whose

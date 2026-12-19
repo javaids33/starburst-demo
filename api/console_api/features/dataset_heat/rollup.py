@@ -74,7 +74,10 @@ def aggregate(rows: list[dict[str, Any]], mv_fqns: set[str] | None = None) -> li
         user = (r.get("user_name") or "unknown").strip() or "unknown"
         tool = tool_of(r)
         seq = int(r.get("completed_seq") or 0)
-        reads = {f for f in (norm_fqn(t, mv_fqns) for t in (r.get("input_tables") or r.get("tables") or [])) if f}
+        # input_tables holds only physical inputs; views appear only in `tables`, so read both (a view that is
+        # queried every day must not be rated dormant and offered as safe to delete)
+        raw = [*(r.get("input_tables") or []), *(r.get("tables") or [])]
+        reads = {f for f in (norm_fqn(t, mv_fqns) for t in raw) if f}
         for f in reads:
             c = cell(f, ts, user, tool, seq)
             c["reads"] += 1
