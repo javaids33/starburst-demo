@@ -257,24 +257,24 @@ Promotion import, rollout UI, tuning rules, replication drift/reconcile/UI, reli
 
 | Task | Title | Model | Effort | Impact | Depends on | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| [tuning_advisor_rules2](features/tuning_advisor_rules2.md) | Tuning advisor rules R5-R9 (small files, JDBC pushdown, read/write ratio, snapshots, partition suggestions) | sonnet | M | 4 | tuning_advisor | todo |
-| [tuning_advisor_ui](features/tuning_advisor_ui.md) | Tuning advisor UI: findings, evidence, copy/apply | haiku | S | 3 | tuning_advisor, ui_shell, ui_components | todo |
-| [catalog_rollout_ui](features/catalog_rollout_ui.md) | Catalog rollout UI: wizard, live run timeline, charts, rollback | haiku | M | 4 | catalog_rollout_api, ui_shell, ui_components | todo |
-| [bundle_import_api](features/bundle_import_api.md) | Promotion bundle import: verify, plan (dry-run diff), secrets step, ordered apply, remote push | sonnet | L | 5 | bundle_export, environments, catalogs_admin_api | todo |
-| [bundle_import_ui](features/bundle_import_ui.md) | Promotion import UI: dropzone, plan table, secrets form, apply log, push | haiku | M | 4 | bundle_export, ui_shell, ui_components | todo |
-| [workflow_history_ui](features/workflow_history_ui.md) | Workflow history UI: Iceberg-backed version timeline, diff, restore | haiku | S | 3 | workflow_state_iceberg, workflow_ui | todo |
-| [repl_schema_drift](features/repl_schema_drift.md) | Replication schema drift detection and evolution | sonnet | M | 3 | repl_jobs | todo |
-| [repl_reconcile](features/repl_reconcile.md) | Replication reconciliation and hard-delete detection | sonnet | M | 3 | repl_jobs | todo |
-| [repl_ui](features/repl_ui.md) | Replication UI: sources, jobs, runs, drift and reconcile | sonnet | M | 4 | repl_jobs, catalogs_admin_ui, ui_shell, ui_components | todo |
-| [nl2sql_ui](features/nl2sql_ui.md) | NL-to-SQL chat panel | haiku | S | 4 | nl2sql_assistant, query_editor, ui_shell, ui_components | todo |
-| [nl2sql_eval](features/nl2sql_eval.md) | NL-to-SQL evaluation harness on tpch | haiku | M | 2 | nl2sql_assistant, ui_shell, ui_components | todo |
-| [pod_fleet_ui](features/pod_fleet_ui.md) | Pods fleet page: status, tables, snapshot lag | haiku | S | 3 | pod_registry, pod_freshness, ui_shell, ui_components | todo |
-| [pod_policy_sidecar](features/pod_policy_sidecar.md) | Sidecar: apply compiled select/filter policies at load time and report policy_version | sonnet | M | 4 | pod_policy_api, pod_reporter | todo |
-| [pod_parity_check](features/pod_parity_check.md) | Pod vs Trino parity validator at the pod's pinned snapshot | sonnet | M | 3 | pod_registry, pod_freshness | todo |
-| [pod_audit_ingest](features/pod_audit_ingest.md) | Pod audit/usage ingest and per-pod usage summary | haiku | M | 2 | pod_registry, pod_reporter | todo |
-| [reliability_ui](features/reliability_ui.md) | Reliability console: SLAs, checks, usage-ranked focus list, health leaderboard, products | sonnet | L | 4 | freshness_sla, quality_checks, usage, health_score, impact_analysis, ui_shell, ui_components | todo |
-| [gateway_router](features/gateway_router.md) | Optional trino-gateway workload router (dashboards/prod vs adhoc) across dev and prod clusters | sonnet | M | 2 | prod_env, workload_classifier | todo |
-| [repl_cdc_infra](features/repl_cdc_infra.md) | CDC infrastructure: Redpanda + Kafka Connect/Debezium profile and Trino kafka mounts | sonnet | M | 3 | source_dbs, catalogs_admin_api, infra_ops | todo |
+| [tuning_advisor_rules2](features/tuning_advisor_rules2.md) | Tuning advisor rules R5-R9 (small files, JDBC pushdown, read/write ratio, snapshots, partition suggestions) | sonnet | M | 4 | tuning_advisor | done |
+| [tuning_advisor_ui](features/tuning_advisor_ui.md) | Tuning advisor UI: findings, evidence, copy/apply | haiku | S | 3 | tuning_advisor, ui_shell, ui_components | done |
+| [catalog_rollout_ui](features/catalog_rollout_ui.md) | Catalog rollout UI: wizard, live run timeline, charts, rollback | haiku | M | 4 | catalog_rollout_api, ui_shell, ui_components | done |
+| [bundle_import_api](features/bundle_import_api.md) | Promotion bundle import: verify, plan (dry-run diff), secrets step, ordered apply, remote push | sonnet | L | 5 | bundle_export, environments, catalogs_admin_api | done |
+| [bundle_import_ui](features/bundle_import_ui.md) | Promotion import UI: dropzone, plan table, secrets form, apply log, push | haiku | M | 4 | bundle_export, ui_shell, ui_components | done |
+| [workflow_history_ui](features/workflow_history_ui.md) | Workflow history UI: Iceberg-backed version timeline, diff, restore | haiku | S | 3 | workflow_state_iceberg, workflow_ui | done |
+| [repl_schema_drift](features/repl_schema_drift.md) | Replication schema drift detection and evolution | sonnet | M | 3 | repl_jobs | done |
+| [repl_reconcile](features/repl_reconcile.md) | Replication reconciliation and hard-delete detection | sonnet | M | 3 | repl_jobs | done |
+| [repl_ui](features/repl_ui.md) | Replication UI: sources, jobs, runs, drift and reconcile | sonnet | M | 4 | repl_jobs, catalogs_admin_ui, ui_shell, ui_components | done |
+| [nl2sql_ui](features/nl2sql_ui.md) | NL-to-SQL chat panel | haiku | S | 4 | nl2sql_assistant, query_editor, ui_shell, ui_components | done |
+| [nl2sql_eval](features/nl2sql_eval.md) | NL-to-SQL evaluation harness on tpch | haiku | M | 2 | nl2sql_assistant, ui_shell, ui_components | done |
+| [pod_fleet_ui](features/pod_fleet_ui.md) | Pods fleet page: status, tables, snapshot lag | haiku | S | 3 | pod_registry, pod_freshness, ui_shell, ui_components | done |
+| [pod_policy_sidecar](features/pod_policy_sidecar.md) | Sidecar: apply compiled select/filter policies at load time and report policy_version | sonnet | M | 4 | pod_policy_api, pod_reporter | done |
+| [pod_parity_check](features/pod_parity_check.md) | Pod vs Trino parity validator at the pod's pinned snapshot | sonnet | M | 3 | pod_registry, pod_freshness | done |
+| [pod_audit_ingest](features/pod_audit_ingest.md) | Pod audit/usage ingest and per-pod usage summary | haiku | M | 2 | pod_registry, pod_reporter | done |
+| [reliability_ui](features/reliability_ui.md) | Reliability console: SLAs, checks, usage-ranked focus list, health leaderboard, products | sonnet | L | 4 | freshness_sla, quality_checks, usage, health_score, impact_analysis, ui_shell, ui_components | done |
+| [gateway_router](features/gateway_router.md) | Optional trino-gateway workload router (dashboards/prod vs adhoc) across dev and prod clusters | sonnet | M | 2 | prod_env, workload_classifier | done |
+| [repl_cdc_infra](features/repl_cdc_infra.md) | CDC infrastructure: Redpanda + Kafka Connect/Debezium profile and Trino kafka mounts | sonnet | M | 3 | source_dbs, catalogs_admin_api, infra_ops | done |
 
 ## Wave 5: Stretch
 
