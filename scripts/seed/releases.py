@@ -6,8 +6,9 @@ Creates two releases through the releases API, matched by name:
   1. "Add steward column to marketing status summary": an ADD COLUMN on a hot mart table, planned, approved and
      applied (state `applied`, with rollback info recorded per step).
   2. "Q1 reporting refresh": an ADD COLUMN on a supply mart table plus a CREATE OR REPLACE VIEW on a hot finance
-     view (adds an as_of column), planned, approved and scheduled for tomorrow 06:00 UTC (state `scheduled`; it
-     appears on the Calendar as a release).
+     view (adds an as_of column), planned, approved and scheduled for 7 days ahead at 06:00 UTC (state `scheduled`;
+     it appears on the Calendar as a release). Re-running keeps it upcoming: when the scheduled release is less than
+     48 hours away it is rescheduled 7 days ahead, and when it was already applied a fresh one is scheduled.
 
 Usage:  python scripts/seed/releases.py [--api http://localhost:8700] [--dry-run]
 Exit status 1 when a step failed.
@@ -31,9 +32,30 @@ TABLE_B = "iceberg.supply_mart.lineitem_shipmode_mix_emea"
 VIEW_B = "iceberg.finance_mart.lineitem_returns_by_flag_weekly"
 
 
+MIN_LEAD = timedelta(hours=48)
+LEAD_DAYS = 7
+
+
 def tomorrow_6utc(now: datetime | None = None) -> datetime:
     n = (now or datetime.now(UTC)).astimezone(UTC)
     return datetime(n.year, n.month, n.day, 6, 0, tzinfo=UTC) + timedelta(days=1)
+
+
+def upcoming_6utc(now: datetime | None = None) -> datetime:
+    """06:00 UTC, LEAD_DAYS days after today."""
+    n = (now or datetime.now(UTC)).astimezone(UTC)
+    return datetime(n.year, n.month, n.day, 6, 0, tzinfo=UTC) + timedelta(days=LEAD_DAYS)
+
+
+def parse_ts(v: str) -> datetime:
+    return datetime.fromisoformat(v).astimezone(UTC)
+
+
+def needs_reschedule(window_start: str | None, now: datetime | None = None) -> bool:
+    """True when a scheduled release is missing a window or is less than MIN_LEAD away."""
+    if not window_start:
+        return True
+    return parse_ts(window_start) - (now or datetime.now(UTC)) < MIN_LEAD
 
 
 def add_column_sql(table: str, column: str, typ: str = "varchar") -> str:
@@ -71,9 +93,18 @@ def ensure_applied(api: Api, log: Any) -> None:
 
 
 def ensure_scheduled(api: Api, log: Any) -> None:
-    cur = find(api, SCHEDULED_NAME)
-    if cur:
-        log(f"  '{SCHEDULED_NAME}': already {cur['state']}")
+    same = [r for r in api.get("/api/v1/releases?limit=500")["items"] if r["name"] == SCHEDULED_NAME]
+    live = max((r for r in same if r["state"] in ("scheduled", "approved")), key=lambda r: r["id"], default=None)
+    if live and live["state"] == "scheduled" and not needs_reschedule(live.get("window_start")):
+        log(f"  '{SCHEDULED_NAME}': already scheduled for {live['window_start']}")
+        return
+    if live:  # approved but unscheduled, or scheduled too close: (re)schedule it 7 days ahead
+        when = upcoming_6utc()
+        out = api.call("POST", f"/api/v1/releases/{live['id']}/schedule", {"window_start": when.isoformat()})
+        log(f"  '{SCHEDULED_NAME}': rescheduled to {when:%Y-%m-%d %H:%M} UTC ({out['state']}, #{live['id']})")
+        return
+    if same and any(r["state"] not in ("applied", "failed", "cancelled", "rolled_back") for r in same):
+        log(f"  '{SCHEDULED_NAME}': already {same[0]['state']}")
         return
     exp = api.get("/api/v1/releases/export?catalog=iceberg&schemas=finance_mart")
     view = exp["schemas"].get("finance_mart", {}).get("views", {}).get(VIEW_B.split(".")[2])
@@ -88,7 +119,7 @@ def ensure_scheduled(api: Api, log: Any) -> None:
     if rel.get("plan_error") or rel["summary"].get("errors"):
         raise ApiError(422, f"plan failed: {rel.get('plan_error') or rel['summary']}")
     api.call("POST", f"/api/v1/releases/{rel['id']}/approve")
-    when = tomorrow_6utc()
+    when = upcoming_6utc()
     out = api.call("POST", f"/api/v1/releases/{rel['id']}/schedule", {"window_start": when.isoformat()})
     log(f"  '{SCHEDULED_NAME}': {out['state']} for {when:%Y-%m-%d %H:%M} UTC, risk {out['risk']} (#{rel['id']})")
 
@@ -101,7 +132,7 @@ def main() -> int:
     api = Api(args.api, "admin")
     log = print
     if args.dry_run:
-        log(f"releases: would create '{APPLIED_NAME}' (applied) and '{SCHEDULED_NAME}' ({tomorrow_6utc():%Y-%m-%d %H:%M} UTC)")
+        log(f"releases: would create '{APPLIED_NAME}' (applied) and '{SCHEDULED_NAME}' ({upcoming_6utc():%Y-%m-%d %H:%M} UTC)")
         return 0
     try:
         feats = {f["id"]: f["status"] for f in api.get("/api/v1/features")}

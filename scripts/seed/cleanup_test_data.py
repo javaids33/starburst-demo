@@ -2,22 +2,27 @@
 """Remove acceptance-test and other test artifacts from the demo without touching the tests themselves.
 
 What counts as test data (everything else is kept: the Acme Retail scenario, the shared catalog seed, the demo
-seeds demo_* / kpi / marts / stg / tpch_raw, and the platform users and teams):
+seeds demo_* / kpi / marts / stg / tpch_raw, and the platform users and teams). The prefixes are the ones the
+acceptance tests use (api/tests_acceptance): accept_, acc_ / acc5_ style (acc<digits>_), pm_, test_, scratch_ (a
+hyphen works as well as the underscore). The same list drives the platform_metrics exclusion
+(api/console_api/features/platform_metrics/testdata.py; a unit test keeps the two equal).
 
-  * users named accept_* / test_* / scratch_*, and query events whose client source names an acceptance run
+  * users named with a test prefix, and query events whose client source names an acceptance run
     (accept-s3-bi, console-acceptance, ...) or that read/write only test schemas
-  * Iceberg schemas named accept_* / scratch_* / test_* (and team_accept_* self-service schemas)
-  * console objects whose name / fqn has a segment starting with accept_ / scratch_ / test_, or whose team is
-    accept_* / acceptance* / test*
+  * Iceberg schemas with a test prefix (and team_accept_* self-service schemas)
+  * console objects whose name / fqn has a segment starting with a test prefix, or whose team is a test team
+    (test prefix or acceptance*)
 
 Phases (apply order): resolve incidents (API), mark query_events internal (Postgres), delete the derived rows of those
 queries (cost, chargeback assignment, usage, anomalies, workload class), delete console objects, drop the schemas
-through Trino (CASCADE, falling back to per-object drops). Every step is idempotent: a second --apply finds nothing.
+through Trino (CASCADE, falling back to per-object drops), then rebuild the platform_metrics rollups from scratch
+(POST /api/v1/platform_metrics/recompute) so the dashboard no longer counts what was removed.
+Every step is idempotent: a second --apply finds nothing.
 
 Usage:
     python scripts/seed/cleanup_test_data.py              # --dry-run (default): print counts per kind
     python scripts/seed/cleanup_test_data.py --apply
-    options: --api URL  --database-url DSN  --trino-url URL  --skip-trino
+    options: --api URL  --database-url DSN  --trino-url URL  --skip-trino  --skip-recompute
 """
 
 from __future__ import annotations
@@ -35,14 +40,16 @@ sys.path.insert(0, str(HERE))
 
 # --------------------------------------------------------------------------------------------- name rules
 # POSIX regexes: identical meaning in Postgres (~*) and Python (re.IGNORECASE).
-USER_RE = r"^(accept|test|scratch)_"
-NAME_RE = r"^(team_)?(accept|scratch|test)_"  # a schema / catalog / object name
-SEG_RE = r"(^|\.)(team_)?(accept|scratch|test)_"  # any dot-segment of an fqn or job name
-TEAM_RE = r"^(accept[_-]|acceptance|test([_-]|$))"
+PREFIXES = ("accept", r"acc\d*", "pm", "test", "scratch")  # keep equal to platform_metrics/testdata.py
+_P = "(" + "|".join(PREFIXES) + ")"
+USER_RE = rf"^{_P}[_-]"
+NAME_RE = rf"^(team_)?{_P}[_-]"  # a schema / catalog / object name
+SEG_RE = rf"(^|\.)(team_)?{_P}[_-]"  # any dot-segment of an fqn or job name
+TEAM_RE = rf"^({_P}[_-]|acceptance|test$)"
 SRC_RE = r"(^|[-_])accept(ance)?([-_]|$)"  # client source of acceptance traffic
-TBL_RE = r"^[^.]+\.(team_)?(accept|scratch|test)_"  # catalog.schema.table where the schema is a test schema
-TITLE_RE = r"(^|[ .])(team_)?(accept|scratch|test)_"
-MAPPING_RE = r"^\^?(accept|test)"
+TBL_RE = rf"^[^.]+\.(team_)?{_P}[_-]"  # catalog.schema.table where the schema is a test schema
+TITLE_RE = rf"(^|[ .])(team_)?{_P}[_-]"
+MAPPING_RE = rf"^\^?{_P}([_-]|$)"
 
 PARAMS: dict[str, str] = {
     "usr": USER_RE, "name": NAME_RE, "seg": SEG_RE, "team": TEAM_RE, "src": SRC_RE, "tbl": TBL_RE,
@@ -120,10 +127,10 @@ DELETE_OPS: tuple[DeleteOp, ...] = (
     DeleteOp("quality checks", "quality_checks_checks",
              "fqn ~* %(seg)s OR name ~* %(seg)s OR owner ~* %(usr)s OR created_by ~* %(usr)s"),
     DeleteOp("impact consumers", "impact_analysis_consumers",
-             "name ~* '^(accept|test|scratch)[_-]' OR owner ~* %(usr)s OR match_user ~* %(usr)s"),
+             "name ~* %(usr)s OR owner ~* %(usr)s OR match_user ~* %(usr)s"),
     DeleteOp("catalog rollouts", "catalog_rollout_runs", "catalog ~* %(name)s OR requested_by ~* %(usr)s"),
     DeleteOp("releases", "releases_releases",
-             "name ~* '^(accept|test|scratch)[_-]' OR catalog ~* %(name)s OR created_by ~* %(usr)s"),
+             "name ~* %(usr)s OR catalog ~* %(name)s OR created_by ~* %(usr)s"),
     DeleteOp("iceberg maintenance policies", "iceberg_maintenance_policies", "table_fqn ~* %(seg)s"),
     DeleteOp("managed MVs", "managed_mv_defs",
              "schema_name ~* %(name)s OR name ~* %(name)s OR team ~* %(team)s OR owner ~* %(usr)s"),
@@ -142,6 +149,7 @@ DELETE_OPS: tuple[DeleteOp, ...] = (
     DeleteOp("search index rows", "explorer_search_index", "fqn ~* %(seg)s"),
     DeleteOp("lineage edges", "lineage_edges", "src ~* %(seg)s OR dst ~* %(seg)s"),
     DeleteOp("lineage nodes", "lineage_nodes", "id ~* %(seg)s"),
+    DeleteOp("denied-request records", "core_access_events", "user_name ~* %(usr)s"),
     DeleteOp("test login users", "auth_users", "user_name ~* %(usr)s"),
 )
 
@@ -323,6 +331,18 @@ def drop_schema(trino: Any, schema: str, catalog: str = "iceberg") -> str:
     return "per-object"
 
 
+# --------------------------------------------------------------------------------------------- platform_metrics
+
+
+def recompute_platform_metrics(api: Any) -> str:
+    """Rebuild the platform_metrics rollups from scratch so they stop counting what was just removed."""
+    try:
+        out = api.call("POST", "/api/v1/platform_metrics/recompute", timeout=900)
+    except Exception as e:  # noqa: BLE001  - an older API without the endpoint, or the feature not installed
+        return f"skipped ({e})"
+    return f"{out.get('events', 0)} events re-read, {out.get('api_denials', 0)} API denials, purged {out.get('purged_test_rows') or 'nothing'}"
+
+
 # --------------------------------------------------------------------------------------------- main
 
 
@@ -335,6 +355,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--database-url", default=os.environ.get("CONSOLE_DATABASE_URL", "postgresql://console:console@localhost:5433/console"))
     p.add_argument("--trino-url", default=os.environ.get("CONSOLE_TRINO_URL", "http://localhost:8080"))
     p.add_argument("--skip-trino", action="store_true", help="leave the Iceberg schemas alone")
+    p.add_argument("--skip-recompute", action="store_true", help="do not rebuild the platform_metrics rollups at the end")
     args = p.parse_args(argv)
 
     from common import Trino
@@ -366,8 +387,12 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {schema}: FAILED {e}")
         trino_ctx.close()
         if failed:
+            db.close()
             return 1
     db.close()
+    if not args.skip_recompute:
+        print("\nRebuilding platform_metrics rollups")
+        print(f"  {recompute_platform_metrics(api)}")
     return 0
 
 

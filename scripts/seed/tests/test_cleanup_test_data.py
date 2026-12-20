@@ -104,3 +104,41 @@ def test_delete_order_children_before_parents() -> None:
     assert order.index("schedules_schedules") < order.index("jobs_jobs")
     assert order.index("teams_members") < order.index("teams_teams")
     assert order.index("lineage_edges") < order.index("lineage_nodes")
+
+
+def test_every_acceptance_prefix_is_covered_and_matches_platform_metrics() -> None:
+    """The prefixes the acceptance tests use (accept_, acc_, acc5_, pm_, test_, scratch_) are test data everywhere."""
+    for name in ("accept_s9", "acc_ui_x", "acc5_ab12", "pm_dee_1", "pm-audit-3f", "test_x", "scratch_y"):
+        assert m(c.USER_RE, name), name
+        assert c.is_test_name(name), name
+        assert m(c.SEG_RE, f"iceberg.{name}.t"), name
+        assert m(c.TEAM_RE, name), name
+    for keep in ("ana.lyst", "admin", "accepted_values", "pmo_team", "testing", "account_team", "acme"):
+        assert not m(c.USER_RE, keep) and not m(c.TEAM_RE, keep), keep
+    assert m(c.MAPPING_RE, "^pm_") and m(c.MAPPING_RE, "accept_") and not m(c.MAPPING_RE, "^finance")
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "api"))
+    from console_api.features.platform_metrics import testdata
+
+    assert c.PREFIXES == testdata.PREFIXES
+    assert c.USER_RE == testdata.USER_RE and c.NAME_RE == testdata.NAME_RE and c.SEG_RE == testdata.SEG_RE and c.TEAM_RE == testdata.TEAM_RE
+
+
+def test_recompute_is_called_through_the_api_and_a_failure_is_not_fatal() -> None:
+    calls: list[tuple[str, str]] = []
+
+    class Api:
+        def call(self, method: str, path: str, body: Any = None, timeout: float = 0) -> Any:
+            calls.append((method, path))
+            return {"events": 12, "api_denials": 3, "purged_test_rows": {"hourly": 2}}
+
+    out = c.recompute_platform_metrics(Api())
+    assert calls == [("POST", "/api/v1/platform_metrics/recompute")] and "12 events" in out and "hourly" in out
+
+    class Broken:
+        def call(self, *a: Any, **k: Any) -> Any:
+            raise RuntimeError("404")
+
+    assert c.recompute_platform_metrics(Broken()).startswith("skipped")
