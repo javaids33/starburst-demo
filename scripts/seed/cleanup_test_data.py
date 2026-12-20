@@ -62,9 +62,12 @@ PROTECTED_SCHEMAS = frozenset({
 })
 PROTECTED_PREFIXES = ("demo",)
 
+# A table (read: tables, or input_tables, which the rollups fall back to) counts when its schema (tbl) or its
+# catalog (name, matched at the start of the fqn) has a test prefix.
+# A write into a test schema counts too: CTAS and INSERT ... VALUES events carry only output_table, no tables.
 Q_TEST = (
-    "(user_name ~* %(usr)s OR source ~* %(src)s "
-    "OR EXISTS (SELECT 1 FROM unnest(tables) t WHERE t ~* %(tbl)s))"
+    "(user_name ~* %(usr)s OR source ~* %(src)s OR output_table ~* %(tbl)s OR output_table ~* %(name)s "
+    "OR EXISTS (SELECT 1 FROM unnest(tables || input_tables) t WHERE t ~* %(tbl)s OR t ~* %(name)s))"
 )
 TEST_QUERY_IDS = f"(SELECT query_id FROM query_events WHERE {Q_TEST})"
 JOB_WHERE = "(name ~* %(seg)s OR team ~* %(team)s OR owner ~* %(usr)s)"

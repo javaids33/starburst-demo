@@ -42,6 +42,20 @@ def test_users_teams_sources() -> None:
     assert m(c.TBL_RE, "iceberg.accept_s1.t") and not m(c.TBL_RE, "iceberg.acme.t")
 
 
+def test_writes_into_test_schemas_are_test_queries() -> None:
+    """A CTAS or INSERT ... VALUES into a scratch schema has no input tables, only output_table."""
+    assert "output_table ~* %(tbl)s" in c.Q_TEST
+    assert m(c.TBL_RE, "iceberg.scratch_storage_growth.growth_probe")
+    assert not m(c.TBL_RE, "iceberg.acme_src.lineitem") and not m(c.TBL_RE, "iceberg.acme.stg_orders")
+
+
+def test_reads_through_test_catalogs_are_test_queries() -> None:
+    """A dynamic catalog the acceptance suite created (accept_s6_pg) marks its reads as test traffic."""
+    assert "t ~* %(name)s" in c.Q_TEST and "unnest(tables || input_tables)" in c.Q_TEST
+    assert m(c.NAME_RE, "accept_s6_pg.console_public.console_freshness")
+    assert not m(c.NAME_RE, "iceberg.acme.test_results") and not m(c.NAME_RE, "postgres.public.t")
+
+
 def test_schema_selection_protects_kept_schemas() -> None:
     got = c.test_schemas(["acme", "acme_src", "accept_s1", "scratch_x", "kpi", "demo_wf", "test_a", "team_accept_s1_selfsvc",
                           "finance_mart", "tpch_raw", "information_schema"])
