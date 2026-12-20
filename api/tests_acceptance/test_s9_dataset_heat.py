@@ -27,6 +27,20 @@ def rolled_up(api):
         _ROLLED["done"] = True
 
 
+@pytest.fixture
+def seeded_estate_is_old_enough(api):
+    """The shared catalog's tables are physically created by the seed (CTAS), so for `write_grace_days` after a fresh seed
+    every table carries a real "written recently" hard blocker and nothing is safe to drop. The seed simulates months of
+    traffic, so these tests look past the creation write: the grace is set to 0 for the test and restored afterwards.
+    The written_recently blocker itself is covered by the unit tests."""
+    grace = api.json_ok("GET", f"{P}/config")["config"]["write_grace_days"]
+    api.json_ok("PUT", f"{P}/config", json={"write_grace_days": 0})
+    try:
+        yield
+    finally:
+        api.json_ok("PUT", f"{P}/config", json={"write_grace_days": grace})
+
+
 def _tags(api, fqn: str) -> dict[str, str]:
     items = api.json_ok("GET", f"/api/v1/gov_tags/objects/{fqn}/tags")["items"]
     return {t["key"]: t["value"] for t in items}
@@ -64,7 +78,7 @@ def test_dataset_list_filters_by_rating_schema_and_idle_days(api, evidence):
     assert detail["series"] and detail["top_users"] and detail["top_tools"]
 
 
-def test_cleanup_candidates_have_a_safety_check_and_safe_sort(api, evidence):
+def test_cleanup_candidates_have_a_safety_check_and_safe_sort(api, evidence, seeded_estate_is_old_enough):
     ev = evidence("S2.4", "S4.2")
     c = api.json_ok("GET", f"{P}/cleanup", params={"idle_days": 60})
     s = c["summary"]
@@ -80,7 +94,7 @@ def test_cleanup_candidates_have_a_safety_check_and_safe_sort(api, evidence):
     assert longer["summary"]["candidates"] <= s["candidates"]
 
 
-def test_actions_deprecate_notify_and_schedule_drop(api, evidence):
+def test_actions_deprecate_notify_and_schedule_drop(api, evidence, seeded_estate_is_old_enough):
     ev = evidence("S7.2", "S2.4")
     safe = api.json_ok("GET", f"{P}/cleanup", params={"idle_days": 60, "safe_only": True})["items"]
     assert safe, "no safe candidates"
