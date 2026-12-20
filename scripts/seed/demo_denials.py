@@ -62,9 +62,10 @@ RETRIES: tuple[Retry, ...] = (
     Retry("noah.ads", "marketing", "sales_mart", "sales_mart", admin_grant=True),
     Retry("pat.prod", "product", "support_mart", "support_mart", admin_grant=True),
 )
-# user, team they are not in, their own team, a schema their own team may write
+# user, a managed team they are not in, their own team, a schema their own team may write. Members come from
+# deploy/seed/teams.json (a team without members is unmanaged and admits everyone, so it cannot refuse anybody).
 WRONG_TEAM: tuple[tuple[str, str, str, str], ...] = (
-    ("gus.spark", "finance", "data-eng", "acme"),
+    ("finn.dbt", "finance", "data-eng", "acme_src"),
 )
 NOT_RETRIED_403: tuple[tuple[str, str, str, dict[str, Any] | None], ...] = (
     ("ana.lyst", "POST", "/api/v1/platform_metrics/refresh", None),
@@ -73,7 +74,7 @@ NOT_RETRIED_403: tuple[tuple[str, str, str, dict[str, Any] | None], ...] = (
     ("tara.feat", "POST", "/api/v1/teams", {"name": "denial-demo-team"}),
     ("uma.freight", "POST", "/api/v1/workflow_rbac/grants",
      {"team": "supply-chain", "catalog": "iceberg", "schema_name": "finance_mart", "allow_write": True}),
-    ("kai.queue", "POST", f"{JOBS}", job_body(PREFIX + "kai.queue", "hr-analytics", "hr_mart")),  # not an hr-analytics member
+    ("kai.queue", "POST", f"{JOBS}", job_body(PREFIX + "kai.queue", "finance", "finance_mart")),  # not a finance member
 )
 RETRIED_AND_REFUSED = ("omar.territory", "POST", "/api/v1/platform_metrics/refresh", None)
 
@@ -104,13 +105,15 @@ class Seeder:
     def expect_denied(self, user: str, method: str, path: str, body: Any, codes: tuple[int, ...] = (403, 422)) -> bool:
         """Make the call as `user`; True when it was refused with one of `codes` (a real, recorded denial)."""
         try:
-            self.as_user(user).call(method, path, body)
+            out = self.as_user(user).call(method, path, body)
         except ApiError as e:
             if e.status in codes:
                 self.rep.denied += 1
                 return True
             raise
         print(f"  warn: {user} {method} {path} was not refused", file=sys.stderr)
+        if path == JOBS and isinstance(out, dict) and out.get("id"):  # never leave a job the demo did not mean to make
+            self.admin.call("DELETE", f"{JOBS}/{out['id']}")
         return False
 
     def retry(self, user: str, path: str, body: Any) -> bool:

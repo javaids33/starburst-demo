@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 
 import demo_denials as d
 from demo_config import ApiError
 
-MEMBERS = {"finance": {"fin.fox", "gina.ledger"}, "hr-analytics": {"hugh.people"}, "data-eng": {"eve.etl", "gus.spark"}}
+# The real memberships (deploy/seed/teams.json), so the scenarios cannot rely on a member that is not seeded.
+_TEAMS_JSON = Path(__file__).resolve().parents[3] / "deploy" / "seed" / "teams.json"
+_TEAMS = json.loads(_TEAMS_JSON.read_text(encoding="utf-8"))
+MEMBERS: dict[str, set[str]] = {}
+for _m in _TEAMS["members"]:
+    MEMBERS.setdefault(_m["team"], set()).add(_m["user_name"])
 GRANTS = {"analytics": {"demo_wf"}, "data-eng": {"acme_src", "acme"}, "finance": {"finance_mart"}, "marketing": {"demo_wf"},
           "product": {"product_mart"}}
 
@@ -42,6 +49,9 @@ class FakeApi:
             return 200, {}
         if path.startswith("/api/v1/platform_metrics") or path in ("/api/v1/teams", "/api/v1/workflow_rbac/grants"):
             return 403, None  # require_admin
+        if method == "DELETE" and path.startswith(d.JOBS + "/") and self.user == "admin":
+            self.w.jobs = {n: j for n, j in self.w.jobs.items() if j.get("id") != path.rsplit("/", 1)[1]}
+            return 204, None
         if path == d.JOBS:
             team = body["team"]
             if team in MEMBERS and self.user not in MEMBERS[team]:
@@ -49,8 +59,9 @@ class FakeApi:
             schema = body["statements"][0]["sql"].split("iceberg.")[1].split(".")[0]
             if schema not in self.w.grants.get(team, set()):
                 return 422, None
-            self.w.jobs[body["name"]] = body
-            return 201, {}
+            job = {**body, "id": f"j{len(self.w.jobs) + 1}"}
+            self.w.jobs[body["name"]] = job
+            return 201, job
         raise AssertionError(path)
 
 
@@ -69,11 +80,11 @@ def test_first_run_makes_real_denials_and_some_users_retry_successfully() -> Non
     assert len(users) >= 10 and all(u != "admin" for u in users)
     assert rep.retried_ok == 6 and rep.grants == 2 and rep.retried_refused == 1
     # every retry that worked is on the same endpoint as its denial, by the same user, after it
-    for user in ("ben.bi", "eve.etl", "gina.ledger", "noah.ads", "pat.prod", "gus.spark"):
+    for user in ("ben.bi", "eve.etl", "gina.ledger", "noah.ads", "pat.prod", "finn.dbt"):
         seq = [st for u, _, p, st in w.log if u == user and p == d.JOBS]
         assert seq[0] in (403, 422) and seq[-1] == 201, (user, seq)
     assert [st for u, _, _, st in w.log if u == "omar.territory"] == [403, 403]
-    assert {n for n in w.jobs} == {d.PREFIX + u for u in ("ben.bi", "eve.etl", "gina.ledger", "noah.ads", "pat.prod", "gus.spark")}
+    assert {n for n in w.jobs} == {d.PREFIX + u for u in ("ben.bi", "eve.etl", "gina.ledger", "noah.ads", "pat.prod", "finn.dbt")}
     assert "marketing" in w.grants and {"sales_mart"} <= w.grants["marketing"]  # the admin's grant is real
 
 
@@ -89,3 +100,25 @@ def test_missing_features_skip_cleanly() -> None:
     w = World(features=["teams"])
     rep = run(w)
     assert w.log == [] and rep.skipped == ["features"]
+
+
+def test_every_scenario_targets_a_managed_team() -> None:
+    """A team without members admits everyone, so a scenario aimed at one would not be refused."""
+    for r in d.RETRIES:
+        assert r.user in MEMBERS[r.team], r
+    for user, other, own, _ in d.WRONG_TEAM:
+        assert user in MEMBERS[own] and other in MEMBERS and user not in MEMBERS[other]
+    for user, _, path, body in d.NOT_RETRIED_403:
+        if path == d.JOBS:
+            assert body["team"] in MEMBERS and user not in MEMBERS[body["team"]]
+
+
+def test_an_unexpected_success_does_not_leave_a_job() -> None:
+    w = World()
+    s = d.Seeder("http://x", pause=0)
+    s.admin = FakeApi(w, "admin")  # type: ignore[assignment]
+    s.as_user = lambda u: FakeApi(w, u)  # type: ignore[method-assign,assignment]
+    body = d.job_body(d.PREFIX + "x", "unmanaged-team", "demo_wf")  # no members: admits everyone
+    w.grants["unmanaged-team"] = {"demo_wf"}
+    assert s.expect_denied("kai.queue", "POST", d.JOBS, body, (403,)) is False
+    assert w.jobs == {}
