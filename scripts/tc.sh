@@ -85,7 +85,9 @@ case "$cmd" in
     if [ "$demo" = 1 ] && [ -f scripts/seed/demo_teams.py ]; then
       echo "== seed: demo_teams.py"; "$py" scripts/seed/demo_teams.py
     fi
-    [ "$demo" = 1 ] && [ -f scripts/seed/demo_denials.py ] && { echo "== seed: demo_denials.py"; "$py" scripts/seed/demo_denials.py; }
+    if [ "$demo" = 1 ] && [ -f scripts/seed/demo_denials.py ]; then
+      echo "== seed: demo_denials.py"; "$py" scripts/seed/demo_denials.py
+    fi
     if [ "$demo" = 1 ] && [ -f scripts/seed/releases.py ]; then
       echo "== seed: releases.py"; "$py" scripts/seed/releases.py
     fi
