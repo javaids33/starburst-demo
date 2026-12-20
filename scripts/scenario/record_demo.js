@@ -3,6 +3,9 @@
 // params.json: dag, healthy_run, failed_run, failed_job_run, mv_supplier, mv_exec (Acme scenario ids), dbt_dag, dbt_run,
 // mv_15m (shared catalog ids), cb_line, cb_idle (chapter A chargeback captions, checked against the page) and e: {...}
 // fallback captions for chapter E (used only when the live numbers cannot be read from the page).
+// Segment H is chapter E's dataset-heat scene on its own, for splicing into an existing E: it opens on the catalogs
+// page under a magenta marker and ends under one, so the clip between the two markers drops in where E's heat
+// scene was (after the catalogs caption, before the MV list loads).
 const { chromium } = require('/app/node_modules/playwright-core');
 const fs = require('fs');
 const P = JSON.parse(fs.readFileSync('/work/params.json', 'utf8'));
@@ -139,6 +142,52 @@ const OVERLAY = () => {
     }
   };
   const D = P.dag;
+  // Dataset heat (chapter E, and segment H on its own): overview, grid, per-object table, cleanup candidates.
+  const heatScene = async () => {
+    const E = P.e;
+    await go('/observability/heat', null, null, 200);
+    await waitText(/Heat grid by schema/i);
+    await sleep(800);
+    await cap('Dataset heat: where the traffic goes', await live(/HOT ([\d,]+) .*?WARM ([\d,]+) .*?COOL ([\d,]+) .*?COLD ([\d,]+) .*?DORMANT ([\d,]+) .*?([\d,]+) objects, .*?\((\d+)%\) sits in cold or dormant/i,
+      (m) => `${m[6]} tables, views and MVs rated by reads: ${m[1]} hot, ${m[2]} warm, ${m[3]} cool, ${m[4]} cold, ${m[5]} dormant. ${m[7]}% of the stored bytes sit in cold or dormant objects.`, E.heat_line)); await sleep(6500);
+    await snap('heat', 900);
+    await hover(page.getByText(/Heat grid by schema/i), 'A heat grid by schema: one square per table, view or MV, hottest first', await live(/(iceberg\.\w+) \d+ objects, [\d.]+ \w+, (\d+)% hot\/warm/,
+      (m) => `${m[1]} is ${m[2]}% hot or warm. Click a square for details, a schema name to list it.`, 'Click a square for details, a schema name to list it.'), 4500);
+    await click(page.getByRole('tab', { name: 'Datasets' }), null, null, 200);
+    await waitText(/objects match/);
+    await sleep(800);
+    await cap('Per object: reads in 7, 30 and 90 days, distinct users and tools, last read and write', await live(/Owner Status iceberg\.(\S+) \w+ \w+ \w+ ([\d,]+) ([\d,]+) ([\d,]+) ([\d,]+) ([\d,]+)/,
+      (m) => `The hottest, ${m[1]}: ${m[3]} reads in 30 days by ${m[5]} people from ${m[6]} tools.`, '')); await sleep(6000);
+    await snap('heat datasets', 600);
+    await click(page.getByRole('tab', { name: 'Cleanup candidates' }), null, null, 300);
+    await waitText(/Safety check/);
+    const idle = '60';  // the default idle_days, typed in so the field shows it
+    await fill(page.getByLabel('Idle days'), idle);
+    await sleep(1500);
+    await snap('cleanup ' + idle, 900);
+    await cap(`Cleanup candidates: nothing read in the last ${idle} days`, await live(/CANDIDATES ([\d,]+) SAFE TO DELETE ([\d,]+) BLOCKED ([\d,]+)/i,
+      (m) => `${m[1]} candidates, ${m[2] === '0' ? `none passes every safety check: all ${m[3]} are blocked` : `${m[2]} pass every safety check, ${m[3]} are blocked`}. Only tables, views and MVs: no system or metadata tables.`, E.cleanup_line));
+    await sleep(6500);
+    await hover(page.getByText('written recently').first(), 'Why nothing is safe to drop yet: “written recently”',
+      'Each of these was written in the last 7 days, when this demo was seeded. A write inside that grace period blocks a drop.', 6500);
+    await fill(page.getByLabel('Name contains'), 'lineitem_legacy');
+    await sleep(1200);
+    await snap('cleanup legacy', 900);
+    await cap('Each candidate is checked before anything is dropped', 'Blockers such as “written recently”, “dependents idle” and “registered consumer” keep it off the safe list.');
+    await sleep(5500);
+    await click(page.getByLabel('select iceberg.finance_raw.lineitem_legacy'), 'Select candidates, then deprecate, notify the owner, keep, or schedule a drop', 'Schedule drop only takes objects that pass every safety check, and creates a planned release instead of dropping now.', 1500);
+    await hover(page.getByRole('button', { name: 'Notify owner' }), null, null, 5000);
+  };
+
+  if (SEG === 'H') {
+    await page.goto(BASE + '/admin/catalogs', { waitUntil: 'networkidle', timeout: 30000 }).catch(() => {});
+    await page.evaluate(() => localStorage.setItem('console.sidebar.collapsed', '1')).catch(() => {});
+    await page.goto(BASE + '/admin/catalogs', { waitUntil: 'networkidle', timeout: 30000 }).catch(() => {});
+    await mark(true); await sleep(1500);
+    await heatScene();
+    await mark(true); await sleep(1200);
+  }
+
 
   if (SEG === 'A') {
     await card('Trino Console', 'An open, Starburst-style console and control plane on the stock <b>trinodb/trino:484</b> image. No fork, no plugins.<br><br>Use case: the Acme Retail daily revenue pipeline', 'Demo for Starburst', 6000);
@@ -179,15 +228,30 @@ const OVERLAY = () => {
 
   if (SEG === 'B') {
     await card('Overnight, someone renames a column upstream', '<code style="font-size:19px">ALTER TABLE acme_src.supplier RENAME COLUMN acctbal TO account_balance</code><br><br>The 06:00 run hits it. What does the platform do?', 'Breaking it on purpose', 6500);
-    await go('/observability/incidents', 'An incident opens and is routed to the owning team', 'The failed write is attributed to its table, its owner (data-eng) and the run that caused it.', 6500);
+    await go('/observability/incidents', null, null, 600);
+    await fill(page.getByPlaceholder(/catalog, schema or table/i), 'iceberg.acme', 50);
+    await waitText(/Write to iceberg\.acme\.supplier_scorecard/); await sleep(600);
+    await snap('incidents', 1400);
+    await cap('Incidents open on their own, one per failure', 'Filtered to iceberg.acme: the failed write, the failed runs, the MV refresh failure and the SLA breach.');
+    await sleep(6500);
+    await click(page.getByRole('tab', { name: 'By team' }), null, null, 300);
+    await snap('incidents by team', 1400);
+    await cap('…and are routed to the owning team', await live(/Team All ((?:[a-z][\w-]* \(\d+\) ?)+)Search/,
+      (m) => { const t = m[1].trim().split(/\) ?/).filter(Boolean).map((x) => x.replace(' (', ': ')); return t.length === 1 ? `All ${t[0].split(': ')[1]} go to ${t[0].split(': ')[0]}, the team that owns the DAG, the MVs and the tables.` : `By team: ${t.join(', ')}.`; },
+      'Each incident carries the team that owns the DAG, the MV or the table.'));
+    await sleep(6000);
     await go(`/workflows/dags/${D}/runs/${P.failed_run}`, 'The run: supplier_scorecard failed', 'exec_kpi is HELD instead of refreshing on partial data.', 4500);
-    await click(page.getByText(/exec_kpi/i).last(), 'The hold explains itself', 'Which upstream failed, in which run, and why.', 6500);
+    await click(page.locator('.react-flow__node').filter({ hasText: /mv_exec_kpi/ }), 'The hold explains itself', 'Which upstream failed, in which run, and why.', 6500);
+    await snap('held node', 900);
     await go(`/workflows/jobs/runs/${P.failed_job_run}`, 'The exact error from Trino', 'Column cannot be resolved: the upstream rename. One click to the failing Trino query.', 7000);
     await go(`/workflows/mvs/${P.mv_supplier}`, 'Protection: the last good version keeps serving', 'The failed refresh never swapped the view, so dashboards still read correct data.', 7000);
+    await snap('mv supplier', 600);
     await go('/observability/lineage?root=iceberg.acme.exec_kpi&up=3&down=1&broken=1', 'Broken-flows mode shows where the chain broke', 'Everything downstream of the failure is flagged.', 7000);
     await go('/reliability/table/iceberg.acme.supplier_scorecard', 'Reliability: SLA, checks and impact in one place', 'The freshness SLA has breached and the health score has dropped.', 7000);
+    await snap('reliability', 900);
     await asUser('fiona.finance');
     await go('/observability/alerts', 'Fiona from finance was told, automatically', 'She subscribed to exec_kpi and everything upstream of it. The alert follows lineage.', 7000);
+    await snap('alerts', 900);
     await go('/observability/subscriptions', 'Her subscriptions', 'No one had to know the dependency chain to get notified.', 5500);
     await asUser('admin');
   }
@@ -195,17 +259,27 @@ const OVERLAY = () => {
   if (SEG === 'C') {
     await card('The fix', 'Rename the column back, then press <b>Retry failed</b>.<br>Only the failed and held nodes run again.', 'Recovery', 5000);
     await go(`/workflows/dags/${D}/runs/${P.failed_run}`, 'Retry failed: the same run, now all green', 'supplier_scorecard and the held exec_kpi refreshed in order.', 7000);
-    await go('/catalogs/iceberg/acme/exec_kpi', 'exec_kpi is fresh again', 'Refreshed moments ago. Readers moved to the new version in one swap.', 6000);
-    await go('/observability/incidents', 'Incidents resolve on their own once data is fresh', '', 1200);
-    try {
-      const sel = page.locator('select').first();
-      const val = await sel.evaluate((el) => { const o = [...el.options].find((x) => /^(all|any)$/i.test(x.text.trim())) || [...el.options].find((x) => /resolved/i.test(x.text)); return o ? o.value : null; });
-      if (val !== null) { await point(sel); await sel.selectOption(val); }
-      const obj = page.getByPlaceholder(/catalog, schema or table/i).first(); await point(obj); await obj.click();
-      await page.keyboard.type('iceberg.acme', { delay: 50 }); await page.waitForLoadState('networkidle').catch(() => {}); await sleep(800);
-      await cap('Incidents resolve on their own once data is fresh', 'Every Acme incident from the break (failed write, held run, SLA breach) is now resolved. Nothing is still open.');
-      await sleep(6500);
-    } catch (e) { console.log('incident filter', e.message.slice(0, 80)); await sleep(4000); }
+    await snap('retried run', 900);
+    await go('/catalogs/iceberg/acme/exec_kpi', null, null, 300);
+    await waitText(/Last refreshed/);
+    await cap('exec_kpi is fresh again', await live(/Last refreshed (\d+\s?\w+ ago)/, (m) => `Last refreshed ${m[1]}, by the retry. Readers moved to the new version in one swap.`,
+      'Readers moved to the new version in one swap.'));
+    await sleep(6000);
+    await go('/observability/incidents', null, null, 600);
+    await fill(page.getByPlaceholder(/catalog, schema or table/i), 'iceberg.acme', 50);
+    await waitText(/No incidents|Nothing matches/); await sleep(600);
+    await snap('incidents acme', 900);
+    await cap('Incidents resolve on their own once data is fresh', await live(/INCIDENTS (\d+) OCCURRENCES \d+ OPEN (\d+)/,
+      (m) => `Filtered to iceberg.acme: ${m[2]} open. Nobody closed them by hand: the successful retry resolved the failed write, the failed runs and the SLA breach.`,
+      'Nothing on iceberg.acme is still open.'));
+    await sleep(6500);
+    await choose(page.locator('main select').first(), 'resolved', null, null, 300);
+    await waitText(/Freshness SLA breached/, 15000);
+    await sleep(800);
+    await snap('incidents acme resolved', 900);
+    await cap('Status “resolved”: the history stays', await live(/INCIDENTS (\d+) OCCURRENCES \d+ OPEN (\d+)/,
+      (m) => `${m[1]} resolved incidents on iceberg.acme, from this break and from earlier runs of the scenario; ${m[2]} open.`, ''));
+    await sleep(6000);
   }
 
   if (SEG === 'E') {
@@ -229,35 +303,7 @@ const OVERLAY = () => {
     await hover(page.getByText(/Heaviest federated queries/i), 'The heaviest federated queries, each with a pushdown verdict', 'From EXPLAIN: “No predicate”, “Filter in Trino”, “Aggregation in Trino” or pushed down.', 5500);
     await go('/admin/catalogs', 'Every catalog: probe, failure rate, p95 and rows pulled from source in the last hour', 'iceberg.federated holds the views over src_pg and src_mysql (pg_orders, mysql_orders and more).', 6000);
     await snap('admin catalogs', 900);
-    // (5) dataset heat
-    await go('/observability/heat', null, null, 200);
-    await waitText(/Heat grid by schema/i);
-    await sleep(800);
-    await cap('Dataset heat: where the traffic goes', await live(/HOT ([\d,]+) .*?WARM ([\d,]+) .*?COOL ([\d,]+) .*?COLD ([\d,]+) .*?DORMANT ([\d,]+) .*?([\d,]+) objects, .*?\((\d+)%\) sits in cold or dormant/i,
-      (m) => `${m[6]} tables, views and MVs rated by reads: ${m[1]} hot, ${m[2]} warm, ${m[3]} cool, ${m[4]} cold, ${m[5]} dormant. ${m[7]}% of the stored bytes sit in cold or dormant objects.`, E.heat_line)); await sleep(6500);
-    await snap('heat', 700);
-    await hover(page.getByText(/Heat grid by schema/i), 'A heat grid by schema: one square per table, view or MV, hottest first', 'iceberg.finance_mart is 91% hot or warm; the raw schemas are much colder.', 4000);
-    await click(page.getByRole('tab', { name: 'Datasets' }), null, null, 200);
-    await waitText(/objects match/);
-    await sleep(800);
-    await cap('Per object: reads in 7, 30 and 90 days, distinct users and tools, last read and write', await live(/Owner Status iceberg\.(\S+) \w+ \w+ \w+ ([\d,]+) ([\d,]+) ([\d,]+) ([\d,]+) ([\d,]+)/,
-      (m) => `The hottest, ${m[1]}: ${m[3]} reads in 30 days by ${m[5]} people from ${m[6]} tools.`, '')); await sleep(6000);
-    await snap('heat datasets', 600);
-    await click(page.getByRole('tab', { name: 'Cleanup candidates' }), null, null, 300);
-    await waitText(/Safety check/);
-    await fill(page.getByLabel('Idle days'), '90');
-    await sleep(1500);
-    await snap('cleanup 90', 600);
-    await cap('Cleanup candidates: nothing read in the last 90 days', await live(/CANDIDATES ([\d,]+) SAFE TO DELETE ([\d,]+) BLOCKED ([\d,]+)/i,
-      (m) => `${m[1]} candidates at 90 days: ${m[2]} passes every safety check, ${m[3]} are blocked. Sort by safety, size, idle time or cost.`, E.cleanup_line));
-    await sleep(6000);
-    await fill(page.getByLabel('Name contains'), 'lineitem_legacy');
-    await sleep(1200);
-    await snap('cleanup legacy', 900);
-    await cap('Each candidate is checked before anything is dropped', 'Blockers such as “written recently”, “dependents idle” and “registered consumer” keep it off the safe list.');
-    await sleep(5500);
-    await click(page.getByLabel('select iceberg.finance_raw.lineitem_legacy'), 'Select candidates, then deprecate, notify the owner, keep, or schedule a drop', 'Schedule drop only takes objects that pass every safety check, and creates a planned release instead of dropping now.', 1500);
-    await hover(page.getByRole('button', { name: 'Notify owner' }), null, null, 5000);
+    await heatScene();
     // (4) MV trust
     await go('/workflows/mvs', 'Every managed MV carries a trust verdict', 'Here “Trustworthy” or “Fresh (manual refresh only)”; an MV past its schedule or failing its refresh shows Stale or Failing. Plus last and next refresh.', 6500);
     await snap('mvs', 900);
@@ -365,7 +411,9 @@ const OVERLAY = () => {
 
   if (SEG === 'F') {
     // Each metric card: scroll to it, then caption it with the numbers read from the screen and the data source.
+    // Park the real mouse at the right edge first: a chart that scrolls under it would show its tooltip.
     const lc = async (name, title, re, fmt, fallback, hold = 5000) => {
+      await page.mouse.move(W - 3, H / 2);
       await toCard(name, null, null, 200);
       await cap(title, re ? await live(re, fmt, fallback) : fallback); await sleep(hold);
     };
@@ -386,7 +434,7 @@ const OVERLAY = () => {
     await click(page.getByRole('button', { name: 'by team', exact: true }), null, null, 600);
     await toCard('CPU and scan cost', 'CPU and scan cost by user, team or Trino group', 'Here by team, using the teams mapping rules. CPU seconds and bytes scanned per query event.', 5000);
     await lc('Scan efficiency', 'Scan efficiency: bytes scanned per row returned', /Overall: ([\d.]+) B scanned per row returned/,
-      (m) => `Overall ${Math.round(Number(m[1]))} bytes per row returned, ranked by user (the pm_ users are acceptance-test data). A high ratio means filters or partitions are not pruning.`, QE);
+      (m) => `Overall ${Math.round(Number(m[1]))} bytes per row returned, ranked by user. A high ratio means filters or partitions are not pruning.`, QE);
     await lc('Write footprint', 'Write footprint: bytes and rows written, by output table and team', /([\d.]+ [KMGT]?B) written in the window/,
       (m) => `${m[1]} written in 30 days, led by the Acme pipeline’s landing tables. From the output statistics of finished queries.`, QE);
     await lc('Table heat and dead tables', 'Table heat and dead tables', /DORMANT (\d+) ([\d.]+ [KMGT]?B) dead table/,
@@ -419,8 +467,12 @@ const OVERLAY = () => {
     await click(page.getByRole('tab', { name: 'Governance and platform' }), null, null, 300);
     await waitText(/Discovery and retention volume/);
     await snap('pm gov', 300);
-    await lc('Access-denied rate', 'Access-denied rate', /DENIED QUERIES (\d+) ([\d.]+%) of queries API 403 (\d+)/,
-      (m) => `${m[1]} denied queries (${m[2]}) and ${m[3]} API 403s in 30 days. This demo Trino has no access control, so the denied queries are acceptance-test events.`, '', 6000);
+    await lc('Access-denied rate', 'Access-denied rate: Trino denials and the console’s own refusals',
+      /DENIED \(ALL\) ([\d,]+) ([\d.]+%) of gated actions USERS DENIED ([\d,]+) DENIED QUERIES ([\d,]+) [\d.]+% of queries API 403 ([\d,]+) WRITE-GUARD 422 ([\d,]+) API 401 ([\d,]+)/,
+      (m) => `${m[1]} denials in 30 days (${m[2]} of gated actions) from ${m[3]} users: ${m[5]} API 403s, ${m[6]} writes outside a team’s grants (422), ${m[7]} 401s. ${m[4]} denied Trino queries: this demo Trino runs without access control.`, '', 7000);
+    await snap('pm denied', 2600);
+    await hover(page.getByText(/^(POST|GET|PUT|PATCH|DELETE) \/api\//).first(), 'Who was denied, and where', await live(/([a-z]+\.[a-z]+) (\d+) .*?(POST|GET|PUT|PATCH|DELETE) (\/api\/\S+) (\d+)/,
+      (m) => `Most denied user: ${m[1]} (${m[2]}). Top endpoint: ${m[3]} ${m[4]} with ${m[5]}. From the console’s access-event record, written by the request middleware.`, ''), 6000);
     await lc('Grant and role churn', 'Grant and role churn (seeded history)', /CHANGES IN WINDOW (\d+)/,
       (m) => `Changes to workflow grants, team members and team mappings, found by snapshot diff: ${m[1]} in 30 days.`, '');
     await lc('Worksheet usage', 'Worksheet usage', /SAVED QUERIES (\d+) (\d+) shared EDITOR RUNS (\d+)/,
@@ -436,8 +488,13 @@ const OVERLAY = () => {
       (m) => `Hourly p95 queue wait and failed queries on the same axis as cluster CPU; cluster load in seeded hours is simulated.`, '', 5500);
     await lc('Cost per resource group by hour', 'Cost per resource group by hour', /TOTAL IN WINDOW (\$[\d.]+) GLOBAL (\$[\d.]+)/,
       (m) => `Query cost (cost model rates, before idle capacity) per resource group and hour: ${m[1]} in 30 days, all in the global group.`, '');
-    await lc('Denied, then retried', 'Denied, then retried', /DENIED (\d+) RETRIED (\d+)/,
-      (m) => `Users denied access who ran the same table or query again within the retry window: ${m[1]} denied, ${m[2]} retried.`, '', 5500);
+    await page.mouse.move(W - 3, H / 2);
+    await toCard('Denied, then retried', null, null, 300);
+    const win = await page.locator('main select').evaluateAll((els) => { const s = els.find((e) => [...e.options].some((o) => /minutes/.test(o.text))); return s ? s.options[s.selectedIndex].text : ''; }).catch(() => '');
+    await snap('pm retried', 2600);
+    await cap(`Denied, then retried${win ? ` (${win.replace(/ minutes$/, '-minute')} window)` : ''}`, await live(/DENIED (\d+) \d+ API USERS DENIED (\d+) USERS DENIED, THEN RETRIED (\d+) (\d+) then succeeded RETRIED (\d+) (\d+%) RETRY SUCCEEDED (\d+) MEDIAN TIME TO RETRY ([\d.]+\s?\w+)/,
+      (m) => `${m[1]} denials; ${m[5]} were retried (${m[6]}) by the same user on the same endpoint and ${m[7]} then succeeded, median ${m[8]} to retry. ${m[2]} users denied, ${m[3]} retried, ${m[4]} succeeded after retrying.`, ''));
+    await sleep(7000);
   }
 
   if (SEG === 'D') {
