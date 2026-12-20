@@ -35,7 +35,7 @@ Follows the **Common rules** in [docs/PLAN.md](../PLAN.md#common-rules-for-every
    `cost_model_query` is folded into `platform_metrics_cost` per resource group and hour (last 72 h each pass, everything on `POST /refresh`).
 3. **Audit trail (same tick).** `workflow_rbac` and `teams` keep no history, so the worker snapshots `workflow_rbac_grants`, `teams_members` and `teams_mappings` and writes what changed to
    `platform_metrics_audit` (add / change / remove). The first snapshot of each kind is a silent baseline. Read-only on their tables; nothing in those features changes. A change is dated when it is noticed (within one tick).
-4. **API 401/403.** A logging handler on `console.access` (attached in `on_startup`, no core edit) counts 401 and 403 responses per hour and user; the worker flushes them to `platform_metrics_api`. Counts start with the API process.
+4. **API denials.** The core request middleware (`core/reqlog.py`) writes every refused request to the core table `core_access_events` (user, method, path, status, request id, time): 401, 403 (`require_admin`, team authz) and the 422 of the workflow_rbac write guard (recognised by its body, so plain validation errors are not denials). It also keeps the successful writes (POST/PUT/PATCH/DELETE, 2xx) of a user denied in the last hour, so a retry can be told from a first attempt; nothing else is recorded. The worker folds denials by id watermark into `platform_metrics_api` (hour, status, user), so they survive restarts. RBAC-filtered list endpoints return 200 and leave no record.
 5. **Read model.** Every page reads the rollups only (no scan of `query_events`), except the denied-then-retried lookup, which joins the few denial rows to `query_events` by index.
    Rollups outlive `query_events` retention (kept 400 days). A metric that fails reports `error` and does not take its tab down.
 
@@ -114,7 +114,7 @@ Charts are `recharts` with theme variables only; seeded points are dashed and th
 - Percentiles come from log buckets (1 ms to 1 h), so a value is exact to its bucket, not to the millisecond.
 - Node churn counts changes of the active-node count between 15 s samples; a node that leaves and returns within one sample is invisible. CPU is the coordinator JVM's `processCpuLoad` (`/v1/status`).
 - Resource-group samples are taken every 30 s; a burst shorter than that can be missed. Live resource-group rows only exist from when the worker started.
-- API 401/403 are counted from the access log since the API process started (in memory until flushed every 30 s).
+- API denials come from `core_access_events` (written by the request middleware, one insert per refused request); a failed insert never affects the response.
 - The audit trail dates a change when the worker notices it, not when it was made, and has no actor (the owning tables do not record one).
 - `cost_by_rg_hour` follows `cost_model` (which prices per query from its own rates); queries without a resource group count under `unassigned`.
 - Event retention runs are not recorded anywhere by core; the panel shows the retention policy, oldest event and count instead of run history.
@@ -135,3 +135,14 @@ Charts are `recharts` with theme variables only; seeded points are dashed and th
 ## Seed hook (the one edit outside owned paths)
 
 `scripts/seed/shared_catalog.py`: a `backfill_capacity(api, log)` helper and one call at the end of `main()` (flag `--skip-capacity`). It posts `/refresh` then `/capacity/backfill`, tolerating a missing feature (404).
+
+## Test data and rebuilding
+
+Acceptance tests create users and objects with the prefixes `accept_`, `acc_` / `acc5_` (`acc<digits>_`), `pm_`, `test_` and `scratch_` (hyphen or underscore), and send events with an `accept...` source. `testdata.py` holds the rules; `rollup.aggregate`, the API-denial fold, the cost rollup, the audit trail and the job/worksheet reads all skip internal events, test users, test sources and test objects (a query that touches only test objects is skipped; a mixed one counts without the test tables).
+
+`POST /api/v1/platform_metrics/recompute` (admin) rebuilds every event-derived rollup from scratch: it clears the rollups for the span `query_events` still holds, resets the watermarks, re-reads every event (and `core_access_events`) and re-derives cost. Rollup rows older than event retention cannot be replayed, so test users' and test objects' rows are deleted from them by name. `scripts/seed/cleanup_test_data.py --apply` calls it at the end (`--skip-recompute` to leave it out).
+
+## Demo denials
+
+`scripts/seed/demo_denials.py` (run by `scripts/tc.sh seed --demo` after `demo_teams.py`) makes seeded non-admin users really attempt admin-only or out-of-grant actions through the API: five are refused by the write guard and retry (three with their own team's schema, two after an admin adds the grant), one calls another team's job endpoint (403) and retries for its own team, six admin-only calls are refused and never retried, and one user is refused twice. It is idempotent (jobs named `denial_demo_*` mark what was done).
+

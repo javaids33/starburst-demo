@@ -49,7 +49,7 @@ const govPlane = {
   tab: 'governance',
   window: win,
   metrics: {
-    access_denied: { ...info('access_denied', 'Access-denied rate'), totals: { queries: 100, denied_queries: 3, rate: 0.03, api_403: 4, api_401: 1 }, series: [], top_users: [{ user: 'dee', denied: 3 }], top_tables: [], api_note: 'API 401/403 are counted from the access log' },
+    access_denied: { ...info('access_denied', 'Access-denied rate'), totals: { queries: 100, denied_queries: 3, rate: 0.03, api_403: 4, api_401: 1, api_422: 2, api_denied: 7, denied_total: 10, denied_users: 4, combined_rate: 0.093 }, series: [], top_users: [{ user: 'dee', denied: 3 }], top_tables: [], top_endpoints: [{ endpoint: 'POST /api/v1/jobs', denied: 2 }], api_note: 'API 401/403 are counted from the access log' },
     grant_churn: { ...info('grant_churn', 'Grant and role churn'), current: { grants: 20, members: 18, mappings: 51 }, total_changes: 9, series: [], recent: [{ ts: '2026-12-10T10:00:00Z', kind: 'grant', action: 'add', subject: 'finance -> iceberg.finance_mart', detail: {}, simulated: true }], seeded: true },
     worksheet_usage: { ...info('worksheet_usage', 'Worksheet usage'), totals: { saved: 5, shared: 2, editor_runs: 40 }, series: [], by_team: [], by_user: [] },
     job_reliability: { ...info('job_reliability', 'Job and DAG reliability'), jobs: { series: [], totals: { runs: 200, succeeded: 183, success_rate: 0.915, retries: 2 } }, dags: { series: [], totals: { runs: 49, succeeded: 42, success_rate: 0.857, retries: 0 } }, recovery: { failures: 17, recovered: 7, mttr_s: 462 }, least_reliable: [] },
@@ -62,7 +62,7 @@ const crossPlane = {
   window: win,
   metrics: {
     cost_by_rg_hour: { ...info('cost_by_rg_hour', 'Cost per resource group by hour'), total_usd: 2.75, totals: [{ resource_group: 'prod', cost_usd: 2 }], groups: ['prod'], series: [{ t: 'x', prod: 2 }] },
-    denied_retries: { ...info('denied_retries', 'Denied, then retried'), window_minutes: 30, denied: 3, retried: 2, retried_ok: 2, retry_rate: 0.67, median_retry_s: 300, rows: [{ query_id: 'a', ts: '2026-12-18T10:00:00Z', user: 'dee', tables: ['iceberg.s.secret'], retried: true, retries: 2, retry_after_s: 300, succeeded: true, success_after_s: 720 }] },
+    denied_retries: { ...info('denied_retries', 'Denied, then retried'), window_minutes: 30, denied: 3, retried: 2, retried_ok: 2, retry_rate: 0.67, median_retry_s: 300, users_denied: 2, users_retried: 1, users_retried_ok: 1, api_denied: 1, rows: [{ query_id: 'api-1', ts: '2026-12-18T11:00:00Z', user: 'eve', kind: 'api', tables: ['POST /api/v1/jobs (422)'], retried: false, retries: 0, retry_after_s: null, succeeded: null, success_after_s: null }, { query_id: 'a', ts: '2026-12-18T10:00:00Z', user: 'dee', tables: ['iceberg.s.secret'], retried: true, retries: 2, retry_after_s: 300, succeeded: true, success_after_s: 720 }] },
     queue_vs_load: { ...info('queue_vs_load', 'Queue time and failures against cluster load'), hours: 703, hours_with_cluster_load: 703, seeded: true, seeded_hours: 696, note: 'cluster load in seeded hours is simulated, not live', series: [sim('h1', { cpu_pct: 40, queue_p95_s: 0.1, failed: 2 })] },
   },
 };
@@ -175,6 +175,9 @@ describe('platform_metrics page', () => {
     mockFetch(routes());
     renderPage('/?tab=governance');
     expect(await screen.findByRole('region', { name: 'Access-denied rate' })).toBeInTheDocument();
+    const ad = screen.getByRole('region', { name: 'Access-denied rate' });
+    expect(within(ad).getByText('Write-guard 422')).toBeInTheDocument();
+    expect(within(ad).getByText('POST /api/v1/jobs')).toBeInTheDocument();
     expect(screen.getByText('finance -> iceberg.finance_mart')).toBeInTheDocument();
     expect(screen.getByText('7.7 min')).toBeInTheDocument(); // 462 s mean time to recover
     expect(screen.getByText('91.5%')).toBeInTheDocument();
@@ -182,6 +185,8 @@ describe('platform_metrics page', () => {
     const dr = await screen.findByRole('region', { name: 'Denied, then retried' });
     expect(within(dr).getByText('iceberg.s.secret')).toBeInTheDocument();
     expect(within(dr).getByText('succeeded')).toBeInTheDocument();
+    expect(within(dr).getByText('POST /api/v1/jobs (422)')).toBeInTheDocument();
+    expect(within(dr).getByText('Users denied, then retried')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Queue time and failures against cluster load' })).toBeInTheDocument();
   });
 

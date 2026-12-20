@@ -9,6 +9,8 @@ GET  /governance?days=30              access denied, grant churn, worksheets, jo
 GET  /cross-plane?days=7&retry_minutes=30   cost per group by hour, denied-then-retried, queue/failures over load
 GET  /status                          rollup freshness, history coverage, seeded (simulated) hours
 POST /refresh (admin)                 roll up pending events and samples now
+POST /recompute (admin)               rebuild every event-derived rollup from scratch (test users, test objects and
+                                      internal events excluded); run it after cleanup_test_data.py
 POST /capacity/backfill (admin)       write simulated capacity history  {days, seed}
 DELETE /capacity/backfill (admin)     remove every simulated row
 """
@@ -24,7 +26,7 @@ from console_api.core import watermark
 from console_api.core.context import Ctx
 from console_api.core.deps import get_ctx, require_admin
 
-from . import capacity, catalog, cplane, gplane, qplane, worker, xplane
+from . import capacity, catalog, cplane, gplane, qplane, recompute, worker, xplane
 from .common import iso
 
 router = APIRouter(tags=["platform_metrics"])
@@ -80,6 +82,11 @@ async def status(ctx: Ctx = Depends(get_ctx)) -> dict[str, Any]:
 @router.post("/refresh", dependencies=[Depends(require_admin)])
 async def refresh(ctx: Ctx = Depends(get_ctx)) -> dict[str, Any]:
     return await worker.refresh_all(ctx, full_cost=True)
+
+
+@router.post("/recompute", dependencies=[Depends(require_admin)])
+async def recompute_rollups(ctx: Ctx = Depends(get_ctx)) -> dict[str, Any]:
+    return await recompute.recompute(ctx)
 
 
 @router.post("/capacity/backfill", dependencies=[Depends(require_admin)])

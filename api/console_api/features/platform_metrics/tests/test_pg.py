@@ -11,12 +11,14 @@ from typing import Any
 import pytest
 
 from console_api.features.platform_metrics import (
+    apilog,
     audit,
     capacity,
     catalog,
     cplane,
     gplane,
     qplane,
+    recompute,
     rollup,
     worker,
     xplane,
@@ -217,3 +219,50 @@ async def test_refresh_all_end_to_end_with_watermarks(pg_db):
     assert await pg_db.fetchval("SELECT sum(queries) FROM platform_metrics_internal WHERE source = 'gov_inventory'") == 1
     assert (await worker.refresh_all(ctx))["events"] == 0  # idempotent: the watermark advanced
     assert await pg_db.fetchval("SELECT sum(queries) FROM platform_metrics_hourly") == 3
+
+
+async def add_access(db: Any, user: str, method: str, path: str, status: int, denied: bool, minutes_ago: float) -> None:
+    await db.execute("INSERT INTO core_access_events (ts, user_name, method, path, status, denied) VALUES (%s, %s, %s, %s, %s, %s)",
+                     ago(minutes=minutes_ago), user, method, path, status, denied)
+
+
+async def test_api_denials_are_real_records_counted_and_retried(pg_db):
+    await add_access(pg_db, "ann", "POST", "/api/v1/jobs", 422, True, 30)
+    await add_access(pg_db, "ann", "POST", "/api/v1/jobs", 200, False, 20)  # retried with the right schema: succeeded
+    await add_access(pg_db, "bob", "POST", "/api/v1/platform_metrics/refresh", 403, True, 25)  # never retried
+    await add_access(pg_db, "accept_s9_x", "POST", "/api/v1/platform_metrics/refresh", 403, True, 25)  # a test user
+    assert await apilog.flush(pg_db) == 2 and await apilog.flush(pg_db) == 0
+    ctx = make_ctx(db=pg_db)
+    d = (await gplane.governance(ctx, 2))["metrics"]["access_denied"]
+    assert d["totals"]["api_403"] == 1 and d["totals"]["api_422"] == 1 and d["totals"]["denied_users"] == 2
+    assert {e["endpoint"] for e in d["top_endpoints"]} == {"POST /api/v1/jobs", "POST /api/v1/platform_metrics/refresh"}
+    r = (await xplane.cross_plane(ctx, 2, 30))["metrics"]["denied_retries"]
+    assert (r["denied"], r["api_denied"], r["retried"], r["retried_ok"], r["users_denied"], r["users_retried_ok"]) == (2, 2, 1, 1, 2, 1)
+    ann = next(x for x in r["rows"] if x["user"] == "ann")
+    assert ann["kind"] == "api" and ann["succeeded"] is True and ann["retry_after_s"] == 600.0
+
+
+async def test_recompute_drops_test_data_counted_earlier(pg_db):
+    await add_event(pg_db, user_name="ana")
+    await add_event(pg_db, user_name="accept_s9_a", source="accept-s9-pm")
+    late = await add_event(pg_db, user_name="ben", tables=["iceberg.accept_s9_pm.orders"])  # only test objects
+    await add_event(pg_db, user_name="ben", tables=["iceberg.s.t", "iceberg.scratch_x.t"])
+    # counted before anything knew it was test data: roll up the raw events, then mark one internal like cleanup does
+    rows = await pg_db.fetch("SELECT * FROM query_events")
+    rows = [r | {"internal": False} for r in rows]
+    await rollup.store(pg_db, rollup.aggregate([r for r in rows if r["user_name"] == "ana"]))
+    await pg_db.execute("INSERT INTO platform_metrics_hourly (hour, user_name, tool, driver, driver_version, resource_group, queries) "
+                        "VALUES (%s, 'accept_s9_a', 'x', 'y', '1', 'adhoc', 5), (%s, 'pm_old', 'x', 'y', '1', 'adhoc', 5)", ago(days=60).replace(minute=0), ago(hours=9).replace(minute=0))
+    await pg_db.execute("INSERT INTO platform_metrics_api (hour, status, user_name, n) VALUES (%s, 403, 'test_u', 4)", ago(hours=2).replace(minute=0))
+    await add_access(pg_db, "test_u", "POST", "/x", 403, True, 10)
+    await add_access(pg_db, "ann", "POST", "/x", 403, True, 10)
+    out = await recompute.recompute(make_ctx(db=pg_db))
+    assert out["events"] == 4 and out["api_denials"] == 1  # four events read, two of them test data
+    users = {r["user_name"]: int(r["q"]) for r in await pg_db.fetch("SELECT user_name, sum(queries) AS q FROM platform_metrics_hourly GROUP BY 1")}
+    assert users == {"ana": 1, "ben": 1}, users  # the test users, the old test row and the test-object-only query are gone
+    assert {r["user_name"] for r in await pg_db.fetch("SELECT user_name FROM platform_metrics_api")} == {"ann"}
+    assert not await pg_db.fetch("SELECT 1 FROM platform_metrics_tables WHERE fqn ~* %s", "scratch_|accept_")
+    assert late["query_id"]
+    again = await recompute.recompute(make_ctx(db=pg_db))
+    assert again["events"] == 4  # idempotent: a second rebuild gives the same rollups, not double
+    assert int(await pg_db.fetchval("SELECT sum(queries) FROM platform_metrics_hourly")) == 2

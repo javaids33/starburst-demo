@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Any
 
-from . import client, hist
+from . import client, hist, testdata
 
 SKIP_CATALOGS = frozenset({"system", "jmx"})
 DENIED_CODES = frozenset({"PERMISSION_DENIED", "ACCESS_DENIED"})
@@ -32,6 +32,8 @@ def norm_fqn(raw: str | None) -> str | None:
         return None
     parts = raw.strip().lower().split("$", 1)[0].split(".")
     if len(parts) != 3 or not all(parts) or parts[0] in SKIP_CATALOGS or parts[1] == "information_schema":
+        return None
+    if testdata.is_test_fqn(".".join(parts)):
         return None
     return ".".join(parts)
 
@@ -88,6 +90,8 @@ ADD_COLS = ("queries", "finished", "failed", "canceled", "user_errors", "system_
 def aggregate(rows: list[dict[str, Any]]) -> Agg:
     a = Agg()
     for r in rows:
+        if testdata.is_test_event(r):  # internal events, test users and test objects are not platform traffic
+            continue
         hr = hour_of(r)
         user = (r.get("user_name") or "unknown").lower()
         tool = client.tool_of(r.get("source"), r.get("user_agent"))
@@ -173,7 +177,7 @@ def aggregate(rows: list[dict[str, Any]]) -> Agg:
 def aggregate_internal(rows: list[dict[str, Any]]) -> dict[tuple, dict[str, float]]:
     out: dict[tuple, dict[str, float]] = {}
     for r in rows:
-        if not r.get("internal"):
+        if not r.get("internal") or testdata.is_test_user(r.get("user_name")) or testdata.is_test_source(r.get("source")):
             continue
         feat = next((t[8:] for t in (r.get("client_tags") or []) if t.startswith("feature:")), None)
         k = (hour_of(r), feat or (r.get("source") or "console-internal").lower())

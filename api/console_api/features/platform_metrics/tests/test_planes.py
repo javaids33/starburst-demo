@@ -6,8 +6,6 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import pytest
-
 from console_api.features.platform_metrics import (
     apilog,
     audit,
@@ -106,7 +104,16 @@ def test_denied_shape_combines_queries_and_api():
     q = [{"t": datetime(2026, 12, 1), "queries": 200, "denied": 4}]
     api = [{"t": datetime(2026, 12, 1), "status": 403, "n": 7}, {"t": datetime(2026, 12, 1), "status": 401, "n": 2}]
     r = gplane.shape_denied(q, api, [{"user_name": "bo", "denied": 4}], [{"tbl": "iceberg.s.t", "n": 3}], "day")
-    assert r["totals"] == {"queries": 200, "denied_queries": 4, "rate": 0.02, "api_403": 7, "api_401": 2} and r["top_tables"][0]["table"] == "iceberg.s.t"
+    assert r["totals"] == {"queries": 200, "denied_queries": 4, "rate": 0.02, "api_403": 7, "api_401": 2, "api_422": 0, "api_denied": 9,
+                           "denied_total": 13, "denied_users": 1, "combined_rate": round(13 / 209, 6)} and r["top_tables"][0]["table"] == "iceberg.s.t"
+
+
+def test_denied_shape_counts_write_guard_and_merges_users_and_endpoints():
+    api = [{"t": datetime(2026, 12, 1), "status": 422, "n": 2}]
+    r = gplane.shape_denied([], api, [{"user_name": "bo", "denied": 1}], [], "day", [{"user_name": "bo", "n": 2}, {"user_name": "cy", "n": 1}],
+                            [{"endpoint": "POST /api/v1/jobs", "n": 2}])
+    assert r["totals"]["api_422"] == 2 and r["totals"]["denied_users"] == 2 and r["series"][0]["api_denied"] == 2
+    assert r["top_users"][0] == {"user": "bo", "denied_queries": 1, "api_denied": 2, "denied": 3} and r["top_endpoints"] == [{"endpoint": "POST /api/v1/jobs", "denied": 2}]
 
 
 def test_churn_shape_counts_kinds_and_flags_seeded():
@@ -165,7 +172,19 @@ async def test_retry_sql_is_parameterised_by_window_minutes():
     db = FakeDb()
     await xplane.denied_retries(make_ctx(db=db), T0, "day", retry_minutes=15)
     sql, args = db.executed[-1]
-    assert "make_interval(mins => %s)" in sql and args[0] == 15 and "q.tables && d.tables" in sql and "q.fingerprint = d.fingerprint" in sql
+    assert "make_interval(mins => %s)" in sql and args[0] == 15 and args[2] == xplane.testdata.USER_RE and "q.tables && d.tables" in sql and "q.fingerprint = d.fingerprint" in sql
+
+
+def test_retries_shape_mixes_api_and_query_denials_and_counts_users():
+    d = hr(0)
+    rows = [{"query_id": "api-1", "ts": d, "user_name": "ann", "status": 422, "method": "POST", "path": "/api/v1/jobs", "n": 1,
+             "first_at": d + timedelta(seconds=60), "ok": True, "ok_at": d + timedelta(seconds=60)},
+            {"query_id": "api-2", "ts": d, "user_name": "bob", "status": 403, "method": "POST", "path": "/api/v1/platform_metrics/refresh", "n": None,
+             "first_at": None, "ok": None, "ok_at": None},
+            {"query_id": "q", "ts": d, "user_name": "ann", "tables": ["t"], "fingerprint": "f", "n": None, "first_at": None, "ok": None, "ok_at": None}]
+    r = xplane.shape_retries(rows, 30)
+    assert (r["denied"], r["api_denied"], r["users_denied"], r["users_retried"], r["users_retried_ok"]) == (3, 2, 2, 1, 1)
+    assert r["rows"][0]["kind"] == "api" and r["rows"][0]["tables"] == ["POST /api/v1/jobs (422)"] and r["rows"][2]["kind"] == "query"
 
 
 def test_overlay_marks_seeded_hours_and_joins_load():
@@ -261,22 +280,47 @@ async def test_snapshot_first_run_is_a_silent_baseline_then_records_changes():
 
 
 # ------------------------------------------------------------------------------------------ api log
-def test_apilog_parse_and_drain():
-    assert apilog.parse("rid=a user=bob method=GET path=/x status=403 ms=3") == ("bob", 403)
-    assert apilog.parse("rid=a user=bob method=GET path=/x status=200 ms=3") is None
-    apilog.drain()
-    apilog.record("Bob", 403, T0)
-    apilog.record("bob", 403, T0 + timedelta(minutes=3))
-    assert apilog.drain() == {(T0, 403, "bob"): 2} and apilog.drain() == {}
+def test_apilog_aggregate_counts_hours_and_skips_test_users():
+    rows = [{"id": 1, "ts": T0 + timedelta(minutes=1), "user_name": "Bob", "status": 403},
+            {"id": 2, "ts": T0 + timedelta(minutes=3), "user_name": "bob", "status": 403},
+            {"id": 3, "ts": T0, "user_name": "bob", "status": 422},
+            {"id": 4, "ts": T0, "user_name": "accept_s9_x", "status": 403},
+            {"id": 5, "ts": T0, "user_name": "pm_dee_1", "status": 403}]
+    assert apilog.aggregate(rows) == {(T0, 403, "bob"): 2, (T0, 422, "bob"): 1}
 
 
-async def test_apilog_flush_requeues_on_failure():
-    apilog.drain()
-    apilog.record("amy", 401, T0)
-    db = FakeDb().when("platform_metrics_api", error=RuntimeError("db down"))
-    with pytest.raises(RuntimeError):
-        await apilog.flush(db)
-    assert apilog.drain() == {(T0, 401, "amy"): 1}
+async def test_apilog_flush_stores_batch_and_advances_the_watermark():
+    rows = [{"id": 7, "ts": T0, "user_name": "amy", "status": 401}, {"id": 9, "ts": T0, "user_name": "test_u", "status": 403}]
+    db = FakeDb().when("FROM core_access_events", rows)
+    assert await apilog.flush(db) == 1
+    assert db.calls("INSERT INTO platform_metrics_api") and db.calls("INSERT INTO platform_metrics_state")
+    assert db.calls("INSERT INTO platform_metrics_state")[0][1][-1] == "9"
+
+
+async def test_apilog_flush_without_the_core_table_is_a_no_op():
+    db = FakeDb().when("FROM core_access_events", error=RuntimeError("undefined table"))
+    assert await apilog.flush(db) == 0
+
+
+async def test_recompute_clears_resets_and_rereads(monkeypatch):
+    from console_api.features.platform_metrics import recompute
+
+    seen: list[str] = []
+
+    def stub(name: str):
+        async def fn(*a, **k):
+            seen.append(name)
+            return 0
+        return fn
+    monkeypatch.setattr(recompute.worker, "consume", stub("consume"))
+    monkeypatch.setattr(recompute.worker, "consume_internal", stub("internal"))
+    monkeypatch.setattr(recompute.capacity, "refresh_cost", stub("cost"))
+    db = FakeDb().when(r"min\(COALESCE", [{"min": T0 + timedelta(minutes=20)}])
+    out = await recompute.recompute(make_ctx(db=db))
+    assert seen == ["consume", "internal", "cost"] and out["since"].startswith("2026-12-10T12:00")
+    assert db.calls("DELETE FROM platform_metrics_hourly WHERE hour >= %s") and db.calls("DELETE FROM platform_metrics_api")
+    assert db.calls("DELETE FROM platform_metrics_hourly WHERE user_name ~*")
+    assert len(db.calls("INSERT INTO core_watermarks")) == 2
 
 
 # ------------------------------------------------------------------------------------------ catalog + wiring

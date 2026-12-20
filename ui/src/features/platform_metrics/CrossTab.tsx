@@ -55,18 +55,20 @@ export default function CrossTab({ days }: { days: number }) {
           </label>
         </div>
         <div className="pm-stats">
-          <Stat label="Denied" value={fmtInt(dr?.denied)} />
+          <Stat label="Denied" value={fmtInt(dr?.denied)} hint={`${fmtInt(dr?.api_denied)} API`} />
+          <Stat label="Users denied" value={fmtInt(dr?.users_denied)} />
+          <Stat label="Users denied, then retried" value={fmtInt(dr?.users_retried)} hint={`${fmtInt(dr?.users_retried_ok)} then succeeded`} />
           <Stat label="Retried" value={fmtInt(dr?.retried)} hint={pct(dr?.retry_rate, 0)} />
           <Stat label="Retry succeeded" value={fmtInt(dr?.retried_ok)} />
           <Stat label="Median time to retry" value={fmtSecs(dr?.median_retry_s)} />
         </div>
         <Rows
           rows={dr?.rows ?? []}
-          empty="No denied queries in this window"
+          empty="No denied queries or API requests in this window"
           cols={[
             { key: 'ts', label: 'denied at', render: (x: any) => String(x.ts).replace('T', ' ').slice(0, 19) },
             { key: 'user', label: 'user' },
-            { key: 'tables', label: 'table', render: (x: any) => (x.tables ?? []).join(', ') || '-' },
+            { key: 'tables', label: 'table or endpoint', render: (x: any) => (x.tables ?? []).join(', ') || '-' },
             { key: 'retried', label: 'retried', render: (x: any) => (x.retried ? `yes, after ${fmtSecs(x.retry_after_s)}` : 'no') },
             { key: 'succeeded', label: 'then', render: (x: any) => (x.succeeded == null ? '-' : x.succeeded ? <span className="sk-badge" data-tone="success">succeeded</span> : <span className="sk-badge" data-tone="danger">failed again</span>) },
           ]}

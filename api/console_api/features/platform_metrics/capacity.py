@@ -17,6 +17,8 @@ from typing import Any
 
 from console_api.core.tags import console_tags
 
+from . import testdata
+
 HOUR = "(date_trunc('hour', {c} AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')"
 STATE_CAPACITY = "capacity_through"
 SLOTS_PER_NODE = 5
@@ -123,7 +125,9 @@ async def sample_resource_groups(ctx: Any, now: datetime | None = None) -> dict[
 COST_SQL = f"""
 INSERT INTO platform_metrics_cost (hour, resource_group, queries, cost_usd)
 SELECT {HOUR.format(c='end_time')}, COALESCE(NULLIF(resource_group, ''), 'unassigned'), count(*), sum(cost_total_usd)
-FROM cost_model_query WHERE end_time >= %s GROUP BY 1, 2
+FROM cost_model_query c WHERE end_time >= %s AND (user_name IS NULL OR user_name !~* %s) AND (source IS NULL OR source !~* %s)
+  AND NOT EXISTS (SELECT 1 FROM query_events e WHERE e.query_id = c.query_id AND e.internal)
+GROUP BY 1, 2
 ON CONFLICT (hour, resource_group) DO UPDATE SET queries = EXCLUDED.queries, cost_usd = EXCLUDED.cost_usd
 """
 
@@ -133,7 +137,7 @@ async def refresh_cost(db: Any, lookback_hours: int = 72, full: bool = False) ->
     since = datetime(1970, 1, 1, tzinfo=UTC) if full else datetime.now(UTC) - timedelta(hours=lookback_hours)
     try:
         await db.execute("DELETE FROM platform_metrics_cost WHERE hour >= %s", since)
-        await db.execute(COST_SQL, since)
+        await db.execute(COST_SQL, since, testdata.USER_RE, testdata.SRC_RE)
     except Exception:  # cost_model not installed
         return
 

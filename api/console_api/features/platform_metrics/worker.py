@@ -10,7 +10,7 @@ from typing import Any
 
 from console_api.core import watermark
 
-from . import apilog, audit, capacity, rollup
+from . import apilog, audit, capacity, recompute, rollup
 
 CONSUMER = "platform_metrics"
 CONSUMER_INTERNAL = "platform_metrics_internal"
@@ -51,6 +51,11 @@ async def consume_internal(ctx: Any, max_batches: int = 50) -> int:
 
 async def refresh_all(ctx: Any, full_cost: bool = False) -> dict[str, Any]:
     """One full pass (also behind POST /refresh)."""
+    async with recompute.LOCK:
+        return await _refresh_all(ctx, full_cost)
+
+
+async def _refresh_all(ctx: Any, full_cost: bool) -> dict[str, Any]:
     out: dict[str, Any] = {"events": await consume(ctx), "internal_events": await consume_internal(ctx)}
     out["capacity_hours"] = await capacity.fold_samples(ctx.db)
     out["audit"] = await audit.snapshot_once(ctx.db)
@@ -60,6 +65,11 @@ async def refresh_all(ctx: Any, full_cost: bool = False) -> dict[str, Any]:
 
 
 async def tick(ctx: Any) -> None:
+    async with recompute.LOCK:
+        await _tick(ctx)
+
+
+async def _tick(ctx: Any) -> None:
     n = await consume(ctx)
     m = await consume_internal(ctx)
     if n or m:

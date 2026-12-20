@@ -10,6 +10,8 @@ from typing import Any
 
 from psycopg.types.json import Jsonb
 
+from . import testdata
+
 SOURCES = {
     "grant": "SELECT team, catalog, schema_name, allow_write FROM workflow_rbac_grants",
     "member": "SELECT t.name AS team, m.user_name, m.role FROM teams_members m JOIN teams_teams t ON t.id = m.team_id",
@@ -43,6 +45,12 @@ def diff(kind: str, old: dict[str, dict[str, Any]], new: dict[str, tuple[dict[st
     return out
 
 
+def is_test_change(subject: str, detail: dict[str, Any]) -> bool:
+    """A change made by or for test data (test team, test user, test schema)."""
+    return (testdata.is_test_team(detail.get("team")) or testdata.is_test_user(subject) or testdata.is_test_fqn(detail.get("schema"))
+            or testdata.is_test_fqn(subject.split(" -> ")[-1]))
+
+
 def _subject_of(kind: str, key: str, doc: dict[str, Any]) -> str:
     if kind == "grant":
         t, c, s = key.split("|", 2)
@@ -66,7 +74,7 @@ async def snapshot_once(db: Any) -> dict[str, int]:
             new[key] = (doc, subject)
         stored = await db.fetch("SELECT key, doc FROM platform_metrics_snapshot WHERE kind = %s", kind)
         baseline = await db.fetchval("SELECT value FROM platform_metrics_state WHERE key = %s", f"audit_baseline_{kind}")
-        events = [] if not baseline else diff(kind, {r["key"]: r["doc"] for r in stored}, new)
+        events = [] if not baseline else [e for e in diff(kind, {r["key"]: r["doc"] for r in stored}, new) if not is_test_change(e[1], e[2])]
         async with db.transaction() as tx:
             for action, subject, detail in events:
                 await tx.execute("INSERT INTO platform_metrics_audit (kind, action, subject, detail) VALUES (%s, %s, %s, %s)",

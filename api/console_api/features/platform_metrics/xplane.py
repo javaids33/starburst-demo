@@ -6,8 +6,8 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
-from . import hist, qplane
-from .common import iso, label, num, ratio
+from . import hist, qplane, testdata
+from .common import iso, label, num, optional, ratio
 
 TOP_GROUPS = 6
 
@@ -46,7 +46,21 @@ LEFT JOIN LATERAL (
       AND q.end_time > d.ts AND q.end_time <= d.ts + make_interval(mins => %s)
       AND (q.fingerprint = d.fingerprint OR q.tables && d.tables)
 ) r ON r.n > 0
-WHERE d.ts >= %s ORDER BY d.ts DESC LIMIT 200
+WHERE d.ts >= %s AND d.user_name !~* %s ORDER BY d.ts DESC LIMIT 200
+"""
+
+# A denied API request (core_access_events) is "retried" by the same user repeating the same method and path inside the
+# window; it succeeded when one of those repeats was a 2xx (the middleware keeps successful writes of recently denied users).
+API_RETRY_SQL = """
+SELECT 'api-' || d.id AS query_id, d.ts, d.user_name, d.status, d.method, d.path, r.n, r.first_at, r.ok, r.ok_at
+FROM core_access_events d
+LEFT JOIN LATERAL (
+    SELECT count(*) AS n, min(e.ts) AS first_at, bool_or(NOT e.denied) AS ok, min(e.ts) FILTER (WHERE NOT e.denied) AS ok_at
+    FROM core_access_events e
+    WHERE e.user_name = d.user_name AND e.id <> d.id AND e.method = d.method AND e.path = d.path
+      AND e.ts > d.ts AND e.ts <= d.ts + make_interval(mins => %s)
+) r ON r.n > 0
+WHERE d.denied AND d.ts >= %s AND d.user_name !~* %s ORDER BY d.ts DESC LIMIT 200
 """
 
 
@@ -54,18 +68,29 @@ def shape_retries(rows: list[dict[str, Any]], window_min: int) -> dict[str, Any]
     out = []
     for r in rows:
         retried = bool(r.get("n"))
-        out.append({"query_id": r["query_id"], "ts": iso(r["ts"]), "user": r["user_name"], "tables": list(r["tables"] or [])[:3],
+        api = r.get("method") is not None
+        out.append({"query_id": r["query_id"], "ts": iso(r["ts"]), "user": r["user_name"], "kind": "api" if api else "query",
+                    "tables": [f"{r['method']} {r['path']} ({r['status']})"] if api else list(r["tables"] or [])[:3],
                     "retried": retried, "retries": int(r.get("n") or 0), "retry_after_s": round((r["first_at"] - r["ts"]).total_seconds(), 1) if retried else None,
                     "succeeded": bool(r.get("ok")) if retried else None,
                     "success_after_s": round((r["ok_at"] - r["ts"]).total_seconds(), 1) if r.get("ok_at") else None})
     retried = [x for x in out if x["retried"]]
     waits = sorted(x["retry_after_s"] for x in retried)
+    denied_users = {x["user"] for x in out}
+    retried_users = {x["user"] for x in retried}
+    ok_users = {x["user"] for x in retried if x["succeeded"]}
     return {"window_minutes": window_min, "denied": len(out), "retried": len(retried), "retried_ok": sum(1 for x in retried if x["succeeded"]),
-            "retry_rate": ratio(len(retried), len(out)), "median_retry_s": waits[len(waits) // 2] if waits else None, "rows": out[:50]}
+            "retry_rate": ratio(len(retried), len(out)), "median_retry_s": waits[len(waits) // 2] if waits else None,
+            "users_denied": len(denied_users), "users_retried": len(retried_users), "users_retried_ok": len(ok_users),
+            "api_denied": sum(1 for x in out if x["kind"] == "api"), "rows": out[:50]}
 
 
 async def denied_retries(ctx: Any, since: Any, bucket: str, retry_minutes: int = 30, **_: Any) -> dict[str, Any]:
-    return shape_retries(await ctx.db.fetch(RETRY_SQL, int(retry_minutes), since), int(retry_minutes))
+    mins = int(retry_minutes)
+    api = await optional(ctx.db.fetch(API_RETRY_SQL, mins, since, testdata.USER_RE), [])
+    rows = await ctx.db.fetch(RETRY_SQL, mins, since, testdata.USER_RE)
+    merged = sorted([*rows, *api], key=lambda r: r["ts"], reverse=True)
+    return shape_retries(merged, mins)
 
 
 # ------------------------------------------------------------------------------------------ queue + failures over load

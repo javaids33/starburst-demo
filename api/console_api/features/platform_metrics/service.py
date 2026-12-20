@@ -5,8 +5,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import apilog
-
 FEATURE_ID = "platform_metrics"
 
 
@@ -24,4 +22,3 @@ class MetricsService:
 
 async def startup(ctx: Any) -> None:
     ctx.registry.register("service", FEATURE_ID, MetricsService(ctx))
-    apilog.attach()

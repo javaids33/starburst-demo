@@ -17,18 +17,21 @@ export default function GovTab({ days }: { days: number }) {
     <div className="pm-grid">
       <MetricCard m={d}>
         <div className="pm-stats">
+          <Stat label="Denied (all)" value={fmtInt(d?.totals?.denied_total)} hint={`${pct(d?.totals?.combined_rate, 2)} of gated actions`} />
+          <Stat label="Users denied" value={fmtInt(d?.totals?.denied_users)} />
           <Stat label="Denied queries" value={fmtInt(d?.totals?.denied_queries)} hint={`${pct(d?.totals?.rate, 2)} of queries`} />
           <Stat label="API 403" value={fmtInt(d?.totals?.api_403)} />
+          <Stat label="Write-guard 422" value={fmtInt(d?.totals?.api_422)} />
           <Stat label="API 401" value={fmtInt(d?.totals?.api_401)} />
         </div>
         <SeriesChart
           data={(d?.series ?? []) as Point[]}
-          series={[{ key: 'denied_queries', label: 'denied queries', kind: 'bar', color: 'var(--danger)' }, { key: 'api_403', label: 'API 403', kind: 'bar', color: 'var(--warn)' }]}
+          series={[{ key: 'denied_queries', label: 'denied queries', kind: 'bar', color: 'var(--danger)' }, { key: 'api_403', label: 'API 403', kind: 'bar', color: 'var(--warn)' }, { key: 'api_422', label: 'write guard 422', kind: 'bar', color: 'var(--accent)' }]}
           height={160}
         />
         <div className="pm-two">
           <BarList items={(d?.top_users ?? []).map((u: any) => ({ label: u.user, value: u.denied }))} />
-          <BarList items={(d?.top_tables ?? []).map((t: any) => ({ label: t.table, value: t.denied }))} />
+          <BarList items={[...(d?.top_endpoints ?? []).map((e: any) => ({ label: e.endpoint, value: e.denied })), ...(d?.top_tables ?? []).map((t: any) => ({ label: t.table, value: t.denied }))]} />
         </div>
         <p className="sk-muted pm-note">{d?.api_note}</p>
       </MetricCard>
