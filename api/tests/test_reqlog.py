@@ -187,3 +187,72 @@ async def test_supervised_worker_has_no_request_id():
     finally:
         set_request_id(None)
     assert got == [None]
+
+
+# ---------------------------------------------------------------------------- core_access_events capture
+class _Db:
+    def __init__(self) -> None:
+        self.rows: list[tuple] = []
+
+    async def execute(self, sql: str, *args):
+        self.rows.append(args)
+        return 1
+
+
+def _guarded_app(db: _Db) -> FastAPI:
+    from types import SimpleNamespace
+
+    app = FastAPI()
+    app.state.ctx = SimpleNamespace(db=db)
+
+    @app.post("/api/v1/admin")
+    async def admin():
+        return JSONResponse({"detail": "admin only"}, status_code=403)
+
+    @app.post("/api/v1/jobs")
+    async def jobs(request: Request):
+        if request.headers.get("x-ok"):
+            return {"ok": True}
+        return JSONResponse({"detail": "writes outside the team's grants"}, status_code=422)
+
+    @app.post("/api/v1/bad")
+    async def bad():
+        return JSONResponse({"detail": "validation"}, status_code=422)
+
+    @app.get("/api/v1/read")
+    async def read():
+        return {"ok": True}
+
+    app.add_middleware(RequestIdMiddleware)
+    return app
+
+
+async def test_denials_and_follow_up_writes_are_recorded():
+    db = _Db()
+    async with _client(_guarded_app(db)) as c:
+        h = {"X-Console-User": "ann"}
+        await c.post("/api/v1/admin", headers=h)  # 403
+        await c.post("/api/v1/jobs", headers=h)  # 422 from the write guard
+        await c.post("/api/v1/bad", headers=h)  # a plain validation 422 is not a denial
+        await c.get("/api/v1/read", headers=h)  # reads are never recorded
+        await c.post("/api/v1/jobs", headers={**h, "x-ok": "1"})  # the retry that worked
+        await c.post("/api/v1/jobs", headers={"X-Console-User": "zed", "x-ok": "1"})  # never denied: not recorded
+    assert [(r[0], r[1], r[2], r[3], r[5]) for r in db.rows] == [
+        ("ann", "POST", "/api/v1/admin", 403, True),
+        ("ann", "POST", "/api/v1/jobs", 422, True),
+        ("ann", "POST", "/api/v1/jobs", 200, False),
+    ]
+
+
+async def test_recording_failure_never_breaks_the_response():
+
+    class Broken:
+        async def execute(self, *a):
+            raise RuntimeError("db down")
+
+    from types import SimpleNamespace
+
+    app = _guarded_app(_Db())
+    app.state.ctx = SimpleNamespace(db=Broken())
+    async with _client(app) as c:
+        assert (await c.post("/api/v1/admin", headers={"X-Console-User": "ann"})).status_code == 403

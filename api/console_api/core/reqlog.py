@@ -20,6 +20,10 @@ _HEADER_LC = HEADER.lower().encode()
 _VALID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")  # keeps ids safe for log lines and Trino client tags (no commas)
 QUIET_PATHS = ("/api/v1/health", "/api/v1/events/trino")  # logged only when status >= 400
 
+WRITE_GUARD_MARK = b"outside the team's grants"  # 422 body of the workflow_rbac write guard (a policy denial)
+WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+FOLLOWUP_WINDOW_S = 3600.0  # after a denial, successful writes by that user are kept as retry evidence
+
 access_log = logging.getLogger("console.access")
 _rid: ContextVar[str | None] = ContextVar("console_request_id", default=None)
 
@@ -59,6 +63,47 @@ def _user_of(scope: dict[str, Any]) -> str:
     return "-"
 
 
+def classify_access(
+    recent: dict[str, float], method: str, status: int, guard_body: bool, user: str, now: float | None = None
+) -> bool | None:
+    """True = a denial to record, False = a follow-up success to record, None = nothing to record.
+
+    `recent` maps user -> monotonic time of their last denial; it lives on the app (app.state), not in the module."""
+    now = time.monotonic() if now is None else now
+    if status in (401, 403) or (status == 422 and guard_body):
+        recent[user] = now
+        return True
+    if method in WRITE_METHODS and 200 <= status < 300:
+        last = recent.get(user)
+        if last is not None:
+            if now - last <= FOLLOWUP_WINDOW_S:
+                return False
+            recent.pop(user, None)
+    return None
+
+
+async def record_access(
+    scope: dict[str, Any], rid: str, user: str, method: str, path: str, status: int, guard_body: bool
+) -> None:
+    """Best effort: a failure here never affects the response. Needs the app's ctx.db (absent in bare tests)."""
+    state = getattr(scope.get("app"), "state", None)
+    db = getattr(getattr(state, "ctx", None), "db", None)
+    if db is None:
+        return
+    if not hasattr(state, "access_recent_denied"):
+        state.access_recent_denied = {}
+    denied = classify_access(state.access_recent_denied, method, status, guard_body, user)
+    if denied is None:
+        return
+    try:
+        await db.execute(
+            "INSERT INTO core_access_events (user_name, method, path, status, rid, denied) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            user, method, path[:300], status, rid, denied)
+    except Exception:
+        access_log.debug("could not record access event", exc_info=True)
+
+
 class RequestIdMiddleware:
     """Pure ASGI middleware (so the contextvar is visible to handlers): id in/out + access log."""
 
@@ -74,10 +119,13 @@ class RequestIdMiddleware:
         token = _rid.set(rid)
         scope.setdefault("state", {})  # shared with request.state, so we can read the resolved user afterwards
         status = 500
+        guard_body = False
         started = time.perf_counter()
 
         async def send_with_id(msg: dict[str, Any]) -> None:
-            nonlocal status
+            nonlocal status, guard_body
+            if msg["type"] == "http.response.body" and status == 422 and WRITE_GUARD_MARK in (msg.get("body") or b""):
+                guard_body = True
             if msg["type"] == "http.response.start":
                 status = msg["status"]
                 headers = [(k, v) for k, v in msg.get("headers", []) if k.lower() != _HEADER_LC]
@@ -100,4 +148,6 @@ class RequestIdMiddleware:
                     status,
                     round((time.perf_counter() - started) * 1000),
                 )
+            if status in (401, 403, 422) or 200 <= status < 300:
+                await record_access(scope, rid, _user_of(scope), scope.get("method", "-"), path, status, guard_body)
             _rid.reset(token)
