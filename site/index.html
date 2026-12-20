@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>What Starburst Could Look Like</title>
+<meta name="description" content="A working prototype of a Starburst customer's feature wishlist, built beside the stock Trino 484 engine, to show what Starburst Enterprise would look like with these features built in.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: phone-first long read. Header, chapter cards (video + four explainer blocks), how it plugs into Trino, status, roadmap. */
+:root {
+  --bg: #f4f5f8; --panel: #ffffff; --sunken: #e9ecf2; --line: #d3d8e1; --ink: #1a2130; --muted: #5b6678;
+  --accent: #3a6df0; --accent-soft: #e3ebff; --good: #1e8e4e; --good-soft: #def2e6; --warn: #a2660d; --warn-soft: #faefd9;
+  --sans: 'IBM Plex Sans', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #11151c; --panel: #181e28; --sunken: #0d1117; --line: #2d3644; --ink: #dfe5ee; --muted: #93a0b4;
+  --accent: #7096ff; --accent-soft: #1d2a4a; --good: #46c57e; --good-soft: #15301f; --warn: #e2aa45; --warn-soft: #33270f; color-scheme: dark; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.6; }
+.wrap { max-width: 980px; margin: 0 auto; padding-left: max(18px, env(safe-area-inset-left)); padding-right: max(18px, env(safe-area-inset-right)); }
+a { color: var(--accent); }
+code { font-family: var(--mono); font-size: .86em; background: var(--sunken); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.25; margin: 0; }
+p { margin: 0; }
+header { background: var(--panel); border-bottom: 1px solid var(--line); }
+header .wrap { padding-block: 40px 30px; display: grid; gap: 16px; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+h1 { font-size: clamp(30px, 6vw, 44px); font-weight: 700; }
+.lede { font-size: 18px; color: var(--muted); max-width: 64ch; }
+.lede b { color: var(--ink); font-weight: 600; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.facts div { background: var(--panel); padding: 12px 14px; display: grid; }
+.facts b { font-family: var(--mono); font-size: 20px; font-weight: 500; }
+.facts span { font-size: 13px; color: var(--muted); }
+.links { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 14px; }
+nav.toc { display: flex; flex-wrap: wrap; gap: 8px; }
+nav.toc a { font-size: 14px; text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; color: var(--ink); background: var(--panel); }
+section { padding-block: 44px 6px; display: grid; gap: 18px; }
+section > .head { display: grid; gap: 6px; }
+h2 { font-size: 26px; }
+.sub { color: var(--muted); max-width: 70ch; }
+.chapter { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: grid; }
+.chapter .top { padding: 18px 20px 14px; display: grid; gap: 6px; }
+.chapter .num { font-family: var(--mono); font-size: 12px; color: var(--accent); letter-spacing: .08em; text-transform: uppercase; }
+.chapter h3 { font-size: 22px; }
+.player { position: relative; background: #000; aspect-ratio: 1280 / 800; }
+.player video { width: 100%; height: 100%; display: block; background: #000; }
+.player img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .55; }
+.player button.play { position: absolute; inset: 0; margin: auto; width: 84px; height: 84px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 30px; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.player .status { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; color: #fff; font-size: 14px; }
+.explain { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border-top: 1px solid var(--line); }
+.explain > div { background: var(--panel); padding: 16px 20px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.explain h4 { margin: 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.explain ul, .explain ol { margin: 0; padding-left: 18px; display: grid; gap: 5px; font-size: 15px; }
+.explain .ask { border-left: 3px solid var(--accent); padding-left: 10px; font-size: 15px; }
+.pending { border-style: dashed; }
+.today { font-size: 14px; color: var(--warn); background: var(--warn-soft); border-radius: 6px; padding: 8px 12px; }
+.pending .top { padding-bottom: 18px; }
+.tag { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 1px 9px; }
+.tag.now { color: var(--warn); background: var(--warn-soft); }
+.tag.done { color: var(--good); background: var(--good-soft); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.card h3 { font-size: 17px; }
+.card ul { margin: 0; padding-left: 18px; display: grid; gap: 5px; font-size: 15px; }
+.card p { font-size: 15px; color: var(--muted); }
+.flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; counter-reset: step; }
+.flow .card::before { counter-increment: step; content: "Step " counter(step); font-family: var(--mono); font-size: 12px; color: var(--accent); }
+.tbl { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 15px; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); background: var(--sunken); }
+tr:last-child td { border-bottom: 0; }
+footer { padding-block: 40px 60px; color: var(--muted); font-size: 14px; }
+@media (max-width: 720px) {
+  .explain { grid-template-columns: minmax(0, 1fr); }
+  .flow { grid-template-columns: minmax(0, 1fr); }
+  h2 { font-size: 22px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <span class="eyebrow">Feature proposal for Starburst · December 2026</span>
+    <h1>What Starburst Enterprise could look like</h1>
+    <p class="lede">We run Starburst as a shared data platform for many teams. This is a <b>working prototype of our feature wishlist</b>: the features we would like built into Starburst Enterprise and Galaxy, running for real so you can see exactly how they would look and behave. Our top asks are <b>SQL pipelines with dependencies, freshness and failure subscriptions, cost chargeback per team, workload intelligence, and safe promotion and config changes</b>.</p>
+    <p class="lede">The prototype is called <b>Trino Console</b>. It runs beside the stock <code>trinodb/trino:484</code> engine with <b>no fork and no plugins</b>, using only what Trino already ships, which is also why some features had to be built around engine gaps that Starburst could close properly.</p>
+    <div class="links">
+      <a href="https://github.com/javaids33/starburst-demo">Trino Console on GitHub</a>
+      <a href="https://github.com/javaids33/starkey">Starkey sidecar on GitHub</a>
+    </div>
+    <nav class="toc" aria-label="Sections">
+      <a href="#demo">Watch the demo</a><a href="#trino">How Starburst could build it</a><a href="#status">What the prototype covers</a><a href="#next">What comes next</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section id="demo">
+    <div class="head">
+      <h2>Watch the demo</h2>
+      <p class="sub">Every clip was recorded in a real browser against the running prototype. The pipeline was broken and fixed for real between chapters 2 and 3, and the numbers in the captions of chapters 4 and 5 were read from the screen while recording. Under each clip: what you are seeing, what Starburst does today (from our wishlist), the ask, and what the prototype adds. Tap a clip to play it.</p>
+    </div>
+
+    <article class="chapter" id="ch-a">
+      <div class="top"><span class="num">Chapter 1 · 1:53</span><h3>A healthy pipeline</h3>
+        <p class="sub">The Acme Retail daily revenue pipeline: land raw orders, stage them, refresh four materialized views, then an executive KPI view that waits until all four are fresh.</p>
+        <p class="today">Starburst today: Galaxy SQL jobs run up to 10 statements in order, with no dependencies between jobs. SEP materialized views refresh on a cron or interval, with no MV-to-MV chains. Cost is a whole-cluster estimate; a team chargeback view is announced but not released.</p></div>
+      <div class="player" data-src="videos/ch_A.mp4"><img src="videos/poster_A.jpg" alt=""><button class="play" type="button" aria-label="Play chapter 1">▶</button><span class="status"></span></div>
+      <div class="explain">
+        <div><h4>What you are seeing</h4><ol>
+          <li>A query on the KPI table, run through the console's API on Trino.</li>
+          <li>The pipeline as one SQL DAG, then a healthy run and its Gantt chart.</li>
+          <li>The pipeline's five managed materialized views, and the calendar filtered to DAGs with the 06:00 run.</li>
+          <li>Lineage drawn automatically, and "last refreshed" on the table page.</li>
+          <li>Chargeback for December so far: cost per team against its budget (data-eng about $35.6, 79% of budget), idle capacity shared out by usage, the platform team's service accounts shown only when "Real users only" is unticked, and a drill-down into finance by user.</li></ol></div>
+        <div><h4>What the prototype adds</h4><ul>
+          <li><b>SQL jobs and DAGs</b> that run in dependency order, with retries.</li>
+          <li><b>Managed materialized views:</b> each refresh writes a new versioned table, then swaps the view.</li>
+          <li>A scheduler with a <b>calendar</b> of what runs when.</li>
+          <li><b>Lineage and freshness</b> from Trino's own query events.</li>
+          <li><b>Chargeback by team</b> with budgets, idle capacity allocated by usage, and service accounts kept off team bills.</li></ul></div>
+        <div><h4>The ask</h4>
+          <p class="ask">"Run SQL jobs and MV refreshes in a dependency order, so Airflow no longer has to start containers only to run SQL."</p>
+          <p class="ask">"Show when each table or MV last refreshed." · "Chargeback by team or group."</p></div>
+        <div><h4>Where it lives in the prototype</h4><ul>
+          <li>Pages: Workflows (DAGs, Materialized views, Calendar), Observability (Lineage), Insights (Chargeback).</li>
+          <li>Code: <code>api/console_api/features/dags</code>, <code>managed_mv</code>, <code>schedules</code>, <code>lineage</code>, <code>freshness</code>, <code>chargeback</code>.</li></ul></div>
+      </div>
+    </article>
+
+    <article class="chapter" id="ch-b">
+      <div class="top"><span class="num">Chapter 2 · 1:20</span><h3>Break it, then debug it from the console</h3>
+        <p class="sub">Overnight, someone renames a column in an upstream table. The next run hits it. Everything after that is what the platform does on its own.</p>
+        <p class="today">Starburst today: an MV's last refresh is visible only through EXPLAIN or the event listener, and there is no documented way for consumers to subscribe to upstream refresh failures.</p></div>
+      <div class="player" data-src="videos/ch_B.mp4"><img src="videos/poster_B.jpg" alt=""><button class="play" type="button" aria-label="Play chapter 2">▶</button><span class="status"></span></div>
+      <div class="explain">
+        <div><h4>What you are seeing</h4><ol>
+          <li>An incident opens, tied to the table, its owner and the run.</li>
+          <li>One MV fails; the KPI view is <b>held</b> instead of refreshing on partial data, and says why.</li>
+          <li>Trino's exact error, one click from the failed step.</li>
+          <li>The failed MV <b>keeps serving its last good version</b>.</li>
+          <li>Lineage shows where the chain broke; the SLA breach drops the health score.</li>
+          <li>The finance analyst who subscribed gets the alert automatically.</li></ol></div>
+        <div><h4>What the prototype adds</h4><ul>
+          <li><b>Incidents</b> routed to the owning team from owner tags.</li>
+          <li><b>Hold until fresh:</b> a downstream step waits and explains.</li>
+          <li><b>Versioned swaps</b> so readers never see a broken refresh.</li>
+          <li><b>Freshness SLAs, health scores</b> and a broken-flows lineage view.</li>
+          <li><b>Subscriptions that follow lineage</b> upstream.</li></ul></div>
+        <div><h4>The ask</h4>
+          <p class="ask">"If a table I depend on fails to refresh, I'm notified automatically; notifications follow lineage."</p>
+          <p class="ask">"A fifth MV refreshes only after all four succeed. It holds, and says why, if any fails."</p></div>
+        <div><h4>Where it lives in the prototype</h4><ul>
+          <li>Pages: Observability (Incidents, Alerts, My subscriptions, Lineage), Reliability.</li>
+          <li>Code: <code>incidents</code>, <code>notify</code>, <code>subscriptions</code>, <code>freshness_sla</code>, <code>health_score</code>, <code>dags</code> (hold reasons).</li></ul></div>
+      </div>
+    </article>
+
+    <article class="chapter" id="ch-c">
+      <div class="top"><span class="num">Chapter 3 · 0:33</span><h3>Recovery</h3>
+        <p class="sub">Rename the column back and press <b>Retry failed</b>. Only the failed step and the held step run again.</p>
+        <p class="today">Starburst today: Galaxy SQL jobs retry once, then pause and notify.</p></div>
+      <div class="player" data-src="videos/ch_C.mp4"><img src="videos/poster_C.jpg" alt=""><button class="play" type="button" aria-label="Play chapter 3">▶</button><span class="status"></span></div>
+      <div class="explain">
+        <div><h4>What you are seeing</h4><ol>
+          <li>The same run, now all green.</li>
+          <li>The KPI view is fresh again; readers moved to the new version in one swap.</li>
+          <li>No incident is left open for the pipeline.</li></ol></div>
+        <div><h4>What the prototype adds</h4><ul>
+          <li><b>Retry failed</b> on a DAG run, re-running only what failed or waited.</li>
+          <li>Incidents that <b>resolve themselves</b> once data is fresh.</li></ul></div>
+        <div><h4>The ask</h4><p class="ask">Recovering from one bad step should not mean re-running the whole pipeline or closing tickets by hand.</p></div>
+        <div><h4>Where it lives in the prototype</h4><ul><li>Code: <code>dags</code> (retry), <code>incidents</code> and <code>workload_impact</code> (auto-resolve).</li></ul></div>
+      </div>
+    </article>
+
+    <article class="chapter" id="ch-e">
+      <div class="top"><span class="num">Chapter 4 · 5:07</span><h3>Running a shared catalog</h3>
+        <p class="sub">One platform engineer, one Trino, and a shared catalog of over 1,000 ETL'd tables, views and MVs in 24 raw, staging and mart schemas: dbt models, managed MVs on cron, and views federated over direct connections to Postgres and MySQL, used by many teams from many tools. The questions: what can be trusted, what is hot or dead, what changes are coming, and is the catalog under version control?</p>
+        <p class="today">Starburst today: SEP materialized views refresh on a cron or an interval, and their last refresh is visible only through EXPLAIN or the event listener. Data Products as Code exports and imports YAML for data products only. Galaxy has schema change monitoring and a 30-day query history that includes the client tool. The SEP and Galaxy editors have autocomplete.</p></div>
+      <div class="player" data-src="videos/ch_E.mp4"><img src="videos/poster_E.jpg" alt=""><button class="play" type="button" aria-label="Play chapter 4">▶</button><span class="status"></span></div>
+      <div class="explain">
+        <div><h4>What you are seeing</h4><ol>
+          <li>The <code>iceberg.sales_mart</code> schema page: tags, owner, last update, reads in 30 days, heat and health per object. The heat facet set to hot leaves 3 of 47.</li>
+          <li>The dbt models running as the <code>shared_dbt_nightly</code> DAG at 03:00 UTC; the last run succeeded with 0 failed nodes.</li>
+          <li>Direct connections: rows and bytes pulled per JDBC catalog and how much was not pushed down, "Protect the source" advice, load by team and client tool, and the heaviest federated queries with their pushdown verdicts.</li>
+          <li>Admin &gt; Catalogs: probe, failure rate, p95 and rows pulled from the source in the last hour, per catalog.</li>
+          <li>Dataset heat: 1,101 objects rated 72 hot, 509 warm, 365 cool, 75 cold and 80 dormant; 69% of the stored bytes sit in cold or dormant objects. A heat grid by schema (<code>finance_mart</code> is 91% hot or warm).</li>
+          <li>Per object: reads in 7, 30 and 90 days, users and tools. The hottest table had 1,671 reads in 30 days by 42 people from 17 tools.</li>
+          <li>Cleanup candidates with no reads in 90 days: 81, of which 1 passes every safety check and 80 are blocked. <code>finance_raw.lineitem_legacy</code> shows its blockers, then is selected to show Mark deprecated, Notify owner, Keep and Schedule drop.</li>
+          <li>The MV list with its Trust column, then <code>mv_revenue_15m</code>: Trustworthy, last refresh, next refresh, source snapshots stored against head, and its refresh history.</li>
+          <li>The calendar for Sunday 20 December filtered to MVs (refreshes every 10, 15 and 60 minutes), then all types, with <code>shared_dbt_nightly</code> at 03:00.</li>
+          <li>Catalog as code: the baseline commit with 1,131 JSON files and 0 differences. <code>ALTER TABLE iceberg.finance_raw.customer_daily ADD COLUMN demo_col2 varchar</code> runs in the editor, and the drift banner turns amber.</li>
+          <li>The diff showing <code>+ demo_col2</code>, unified and side by side; Export and commit; the new commit at the top of History, compared with its parent. The two long waits are cut, and the captions say so.</li>
+          <li>Planned releases: release #2, scheduled for 2026-12-20 06:00 UTC, with its two-step plan, impact (reads, owners, consumers) and diff; applied release #1 with its rollback step; release #2 on the calendar.</li>
+          <li>Ctrl+Space after <code>ON</code> suggests <code>l.suppkey = s.suppkey</code>, labelled "used by 15 people - 25 queries".</li>
+          <li>The table's "How others use this" tab: 4,614 queries in 90 days by 42 people, with commonly joined tables, join keys, filters, popular columns and tools.</li></ol></div>
+        <div><h4>What the prototype adds</h4><ul>
+          <li><b>A shared catalog at 1,000+ tables:</b> a paged schema browser with facets for certified, PII, tier and heat, and owner, reads and health per object.</li>
+          <li><b>Dataset heat and cleanup:</b> hot to dormant per table, view and MV from real reads; cleanup candidates after N idle days, checked against safety blockers, and dropped only through a planned release.</li>
+          <li><b>MV trust:</b> a verdict per MV (Trustworthy, Fresh, Stale, Failing) with last and next refresh; MV cron schedules on the calendar.</li>
+          <li><b>Catalog as code:</b> the catalog exported as JSON into a git repo, with history, diffs between commits or against live, and a drift banner.</li>
+          <li><b>Planned releases:</b> catalog changes as a plan with impact, owners and consumers, a scheduled window on the calendar, and a rollback per applied step.</li>
+          <li><b>Suggestions from other people's usage:</b> joins, filters and columns, only over tables you may read (RBAC) and only from patterns 3 or more people share; no user is named.</li>
+          <li><b>Direct-connection visibility:</b> rows pulled from each source, pushdown verdicts from EXPLAIN, and load by team and tool.</li>
+          <li><b>Per-team chargeback</b> on real usage (chapter 1): budgets, idle capacity shared out by usage, service accounts kept off team bills.</li></ul></div>
+        <div><h4>The ask</h4>
+          <p class="ask">"Usage analytics for published data: most-queried tables and data products over time ("what's selling in our bazaar")."</p>
+          <p class="ask">"'Last refreshed' on every MV and table." · "Observability for cron-scheduled MVs." · "Calendar view for schedules: when jobs/refreshes run, overlaps, what's next."</p>
+          <p class="ask">"Export catalog, schema, MV set, job set and permissions from dev/UAT as one bundle." · "Smarter autocomplete: suggest tables/columns ranked by popularity." · "Chargeback by team or group."</p>
+          <p class="sub" style="font-size:15px">Not in the wishlist: cleanup candidates with safety checks, a git history and drift check for the catalog, planned releases with rollback, MV trust verdicts, suggestions from other people's joins, and pushdown visibility for direct connections. These are new asks from running the shared catalog day to day.</p></div>
+        <div><h4>Where it lives in the prototype</h4><ul>
+          <li>Pages: Data (catalog browser, "How others use this" on table pages), Observability (Dataset heat, Connectors &gt; Direct connections), Workflows (DAGs, Materialized views, Calendar, Releases), Admin (Catalogs, Catalog as code), Query (editor suggestions).</li>
+          <li>Code: <code>catalog_explorer</code>, <code>dataset_heat</code>, <code>managed_mv</code> (trust), <code>calendar</code>, <code>catalog_as_code</code>, <code>releases</code>, <code>usage_insights</code>, <code>connector_health</code>, <code>catalogs_admin</code>, <code>import_dbt</code>; demo data from <code>scripts/seed/shared_catalog.py</code>.</li></ul></div>
+      </div>
+    </article>
+
+    <article class="chapter" id="ch-f">
+      <div class="top"><span class="num">Chapter 5 · 3:07</span><h3>Operating the platform</h3>
+        <p class="sub">One dashboard for the query plane, the cluster, governance and where they meet, over 30 days. Query metrics come from Trino's HTTP event listener; capacity metrics from samples of the coordinator and <code>system.runtime</code>. Cards marked "seeded history" add 30 days of simulated samples, drawn dashed, next to the live hours.</p>
+        <p class="today">Starburst today: SEP Insights shows queries with user and group, and estimates cost for the whole cluster from a vCPU-hour price. Galaxy shows daily cost by cluster and a 30-day query history that includes the client tool. A FinOps cost and usage view by team, workload and query type is announced for a webinar on Feb 4, 2027.</p></div>
+      <div class="player" data-src="videos/ch_F.mp4"><img src="videos/poster_F.jpg" alt=""><button class="play" type="button" aria-label="Play chapter 5">▶</button><span class="status"></span></div>
+      <div class="explain">
+        <div><h4>What you are seeing</h4><ol>
+          <li><b>Query plane:</b> 11.0% of 143,984 queries failed, top code <code>TABLE_NOT_FOUND</code>; queue wait p50 0.52 ms, p99 7.7 ms; 7.8 ms planning against 232 ms executing per query; cost by team; 200 bytes scanned per row returned; 252 MB written; 80 dormant objects; 322 views in lineage; repeated queries; client tools and drivers; a largest query peak of 831 MB with no spills.</li>
+          <li><b>Capacity plane</b> (seeded history): coordinator CPU mean 38.8%, peak 99.3%; node joins and leaves; heap headroom; autoscale lag; the <code>prod</code> resource group peaking at 10 of 10; the busiest hour, Monday 16:00.</li>
+          <li><b>Governance and platform:</b> 10 denied queries and 26 API 403s (acceptance-test events: this demo Trino has no access control); 27 grant and role changes; worksheet use; jobs 96.4% successful over 192 runs, DAGs 89.7% over 39, 9 minutes from a failure to the next success; 74,650 internal queries and 236,634 events kept under 200-day retention.</li>
+          <li><b>Cross-plane:</b> p95 queue wait and failures against cluster CPU by hour, query cost per resource group by hour, and users who were denied and tried again.</li></ol></div>
+        <div><h4>What the prototype adds</h4><ul>
+          <li><b>Query plane:</b> failure rate and top error codes, queue wait p50/p95/p99, planning versus execution time, CPU and scan cost by user, team or Trino group, scan efficiency, write footprint, table heat and dead tables, view dependency usage, repeated queries (cache and MV candidates), client and driver adoption, memory pressure and spill.</li>
+          <li><b>Capacity plane:</b> CPU utilisation, node churn, heap and query-memory headroom, autoscale lag, resource-group saturation, concurrency heat map.</li>
+          <li><b>Governance and platform:</b> access-denied rate, grant and role churn, worksheet usage, job and DAG reliability with mean time to recover, schema-discovery and retention volume.</li>
+          <li><b>Cross-plane:</b> queue time and failures against cluster load, cost per resource group by hour, denied then retried.</li></ul></div>
+        <div><h4>The ask</h4>
+          <p class="ask">"Built-in dashboards: jobs, refreshes, failures, growth in one in-product view. Easy win."</p>
+          <p class="ask">"Per-user workload profile: what they run, when, how often, compute used." · "Workload type breakdown: ad hoc / dashboard / scheduled workflow / production app, from client source and tags."</p>
+          <p class="ask">"Cost by query and by compute: which queries, users, jobs drive spend." · "Chargeback by team or group."</p></div>
+        <div><h4>Where it lives in the prototype</h4><ul>
+          <li>Page: Observability (Platform metrics).</li>
+          <li>Code: <code>platform_metrics</code>, reading <code>query_events</code> from the event listener, cluster samples from <code>cluster_overview</code>, heat from <code>dataset_heat</code> and team mapping from <code>teams</code>.</li></ul></div>
+      </div>
+    </article>
+
+    <article class="chapter" id="ch-d">
+      <div class="top"><span class="num">Chapter 6 · 0:55</span><h3>Protections</h3>
+        <p class="sub">What stops bad changes before they reach anyone.</p>
+        <p class="today">Starburst today: dynamic catalogs (CREATE, ALTER, DROP CATALOG) are in preview, without a canary or automatic rollback. AI-written descriptions exist for data products only.</p></div>
+      <div class="player" data-src="videos/ch_D.mp4"><img src="videos/poster_D.jpg" alt=""><button class="play" type="button" aria-label="Play chapter 6">▶</button><span class="status"></span></div>
+      <div class="explain">
+        <div><h4>What you are seeing</h4><ol>
+          <li>A DELETE without WHERE flagged by a dry run (Trino EXPLAIN) before it runs; nothing is scanned or written.</li>
+          <li>Team write grants: a job that writes outside its team's grants is rejected when it is saved.</li>
+          <li>Reads of PII-tagged columns: 30 reads in 18 queries by 8 users in 30 days, by user, tool and column.</li>
+          <li>A connector config rollout (<code>orders_pg</code>) that hit a 100% error rate in its canary window and rolled back automatically, with no restart.</li>
+          <li>Starkey sidecar pods with status, served tables and snapshot lag, then the closing card.</li></ol></div>
+        <div><h4>What the prototype adds</h4><ul>
+          <li><b>SQL validation</b> with Trino EXPLAIN, nothing executed.</li>
+          <li><b>Workflow permissions</b> per team and schema.</li>
+          <li><b>Sensitive read tracking</b> and audience flags.</li>
+          <li><b>Canary catalog rollouts</b> on dynamic catalogs, no cluster restart.</li>
+          <li><b>Starkey:</b> an app sidecar with a local DuckDB and a read-only or read-write connection to Trino; masks and row filters apply when a pod loads.</li></ul></div>
+        <div><h4>The ask</h4>
+          <p class="ask">"Roll out connector config without restart; watch like a canary; on errors switch that connector back automatically."</p>
+          <p class="ask">"Log which client tools read sensitive-tagged columns and how many rows."</p></div>
+        <div><h4>Where it lives in the prototype</h4><ul>
+          <li>Pages: Query (SQL validation), Admin (Workflow permissions, Catalog rollouts), Governance (Sensitive reads), Data (Pods).</li>
+          <li>Code: <code>sql_lint</code>, <code>workflow_rbac</code>, <code>gov_sensitive_reads</code>, <code>catalog_rollout</code>, <code>pod_registry</code>; sidecar in <code>sidecar/</code>.</li></ul></div>
+      </div>
+    </article>
+  </section>
+
+  <section id="trino">
+    <div class="head"><h2>How Starburst could build it</h2>
+      <p class="sub">The prototype runs on the unmodified public Trino image and reaches the engine only through three things Trino already ships. Starburst Enterprise has all three, so none of this needs engine changes to start:</p></div>
+    <div class="grid2">
+      <div class="card"><h3>Event listener</h3><p>Trino posts every query's start and finish to the console. That one feed powers history, cost, lineage, freshness, anomalies and usage.</p></div>
+      <div class="card"><h3>Dynamic catalogs</h3><p>Catalogs are created and dropped with SQL, without restarting the cluster. Catalog admin and canary rollouts build on this.</p></div>
+      <div class="card"><h3>The client API</h3><p>The console sends SQL like any other client, and reads Trino's system tables and Iceberg metadata tables.</p></div>
+    </div>
+    <div class="head"><p class="sub">A suggested route into Starburst Enterprise and Galaxy, from least to most invasive. The full write-up is in <a href="https://github.com/javaids33/starburst-demo/blob/main/docs/integration/trino-integration.md">docs/integration/trino-integration.md</a>.</p></div>
+    <div class="flow">
+      <div class="card"><h3>Run the control plane as a service</h3><p>Pipelines, SLAs, alerts, chargeback, governance and promotion, next to the engine the way Insights and Galaxy work. Needs nothing new from Starburst.</p></div>
+      <div class="card"><h3>Move engine-facing parts into plugins</h3><p>Trino's plugin interfaces cover an event listener, access control for tags and masks, a catalog store for in-place catalog edits, and a connector that exposes freshness as tables.</p></div>
+      <div class="card"><h3>Propose engine changes upstream</h3><p>Native materialized views on the Iceberg REST catalog, <code>ALTER CATALOG</code>, and Iceberg branch commands. Each is worked around today.</p></div>
+    </div>
+  </section>
+
+  <section id="status">
+    <div class="head"><h2>What the prototype covers</h2>
+      <p class="sub">39 of the 40 asks are prototyped; the Databricks connector waits on a workspace to test against. Each ask has a live acceptance test that runs against the real stack. In the first run, 28 passed and 10 were built but had a bug the test caught; those bugs were fixed afterwards. Beyond the wishlist, a shared-catalog toolkit (chapter 4) and a platform metrics dashboard (chapter 5) were added, each with its own live acceptance tests.</p></div>
+    <div class="tbl"><table>
+      <thead><tr><th>Wishlist area</th><th>Prototyped in Trino Console</th></tr></thead>
+      <tbody>
+        <tr><td>1. Orchestration</td><td>SQL jobs, DAGs with hold-until-fresh, managed MVs and MV groups, schedules and calendar, imports from SQL files, dbt and Airflow, workflow history in Iceberg</td></tr>
+        <tr><td>2. Observability</td><td>Incidents, freshness, refresh history, lineage with broken flows, Iceberg metadata browser, storage growth, alerts routed to owners, dashboards</td></tr>
+        <tr><td>3. Workload and cost</td><td>Query history and detail, per-user profiles, runtime anomalies with likely cause, cost by query and team, chargeback with budgets, workload types, usage</td></tr>
+        <tr><td>4. Reliability</td><td>Failure subscriptions that follow lineage, impact analysis, freshness SLAs, checks ranked by usage, health scores</td></tr>
+        <tr><td>5. Developer experience</td><td>Editor with popularity-ranked autocomplete, query-to-code snippets, SQL validation, personal query profiles</td></tr>
+        <tr><td>6. Platform operations</td><td>Tuning suggestions, canary catalog rollouts with rollback, environments, signed promotion bundles with an offline CLI</td></tr>
+        <tr><td>7. Governance</td><td>Owner and contact tags with AI fill, coverage, sensitive read tracking, audience flags</td></tr>
+        <tr><td>8. Bigger ideas</td><td>Starkey sidecar fleet with policies applied at load, replication into Iceberg with schema drift and CDC</td></tr>
+        <tr><td>Beyond the wishlist: shared catalog</td><td>Schema browser for 1,000+ objects with heat and tag facets, dataset heat and cleanup candidates with safety blockers, MV trust with next refresh and MV crons on the calendar, catalog as code in git with drift and diff, planned releases with impact and rollback, join and filter suggestions from other people's usage under RBAC, direct-connection pushdown visibility, chargeback with real users only</td></tr>
+        <tr><td>Beyond the wishlist: operations</td><td>Platform metrics across the query plane, capacity plane, governance and platform, and cross-plane</td></tr>
+      </tbody></table></div>
+  </section>
+
+  <section id="next">
+    <div class="head"><h2>What comes next</h2></div>
+    <div class="grid2">
+      <div class="card"><h3>Engine-level enforcement</h3><ul><li>Tags, masks and row filters enforced for every client through Trino's OPA plugin</li><li>Single sign-on with Keycloak</li><li>Dashboard audiences discovered from Superset</li></ul></div>
+      <div class="card"><h3>Spark-compatible engine beside Trino</h3><ul><li>LakeSail Sail (Rust, Spark Connect) reading the same Iceberg tables</li><li>A/B testing of pipelines on Iceberg branches, with write, audit, publish</li><li>Reading Databricks Unity Catalog tables without Databricks compute</li></ul></div>
+      <div class="card"><h3>Upstream Trino</h3><ul><li>Materialized views on the Iceberg REST catalog</li><li><code>ALTER CATALOG</code> and <code>SHOW CREATE CATALOG</code></li><li>Iceberg branch and tag commands</li></ul></div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">A working prototype for a Starburst feature proposal, recorded 19 and 20 December 2026 against stock Trino 484, Iceberg on MinIO and Postgres. Source: <a href="https://github.com/javaids33/starburst-demo">github.com/javaids33/starburst-demo</a>.</footer>
+
+<script>
+// Load each clip fully, then play it from memory: static hosting answers range requests with the whole file, which iPhone Safari will not stream.
+document.querySelectorAll('.player').forEach(function (box) {
+  var btn = box.querySelector('button.play');
+  var status = box.querySelector('.status');
+  btn.addEventListener('click', function () {
+    btn.disabled = true; status.textContent = 'Loading...';
+    var src = box.getAttribute('data-src');
+    var start = function (url) {
+      var v = document.createElement('video');
+      v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.src = url;
+      box.innerHTML = ''; box.appendChild(v);
+      var p = v.play(); if (p && p.catch) p.catch(function () {});
+    };
+    fetch(src).then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); })
+      .then(function (b) { start(URL.createObjectURL(new Blob([b], { type: 'video/mp4' }))); })
+      .catch(function () { start(src); });
+  });
+});
+</script>
+</body>
+</html>
