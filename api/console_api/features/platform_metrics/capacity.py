@@ -17,8 +17,6 @@ from typing import Any
 
 from console_api.core.tags import console_tags
 
-from . import testdata
-
 HOUR = "(date_trunc('hour', {c} AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')"
 STATE_CAPACITY = "capacity_through"
 SLOTS_PER_NODE = 5
@@ -125,7 +123,7 @@ async def sample_resource_groups(ctx: Any, now: datetime | None = None) -> dict[
 COST_SQL = f"""
 INSERT INTO platform_metrics_cost (hour, resource_group, queries, cost_usd)
 SELECT {HOUR.format(c='end_time')}, COALESCE(NULLIF(resource_group, ''), 'unassigned'), count(*), sum(cost_total_usd)
-FROM cost_model_query c WHERE end_time >= %s AND (user_name IS NULL OR user_name !~* %s) AND (source IS NULL OR source !~* %s)
+FROM cost_model_query c WHERE end_time >= %s
   AND NOT EXISTS (SELECT 1 FROM query_events e WHERE e.query_id = c.query_id AND e.internal)
 GROUP BY 1, 2
 ON CONFLICT (hour, resource_group) DO UPDATE SET queries = EXCLUDED.queries, cost_usd = EXCLUDED.cost_usd
@@ -137,7 +135,7 @@ async def refresh_cost(db: Any, lookback_hours: int = 72, full: bool = False) ->
     since = datetime(1970, 1, 1, tzinfo=UTC) if full else datetime.now(UTC) - timedelta(hours=lookback_hours)
     try:
         await db.execute("DELETE FROM platform_metrics_cost WHERE hour >= %s", since)
-        await db.execute(COST_SQL, since, testdata.USER_RE, testdata.SRC_RE)
+        await db.execute(COST_SQL, since)
     except Exception:  # cost_model not installed
         return
 
@@ -272,6 +270,9 @@ async def backfill(ctx: Any, days: int = 30, seed: int = 7, now: datetime | None
     limits = await resource_group_limits(ctx.db)
     cap, rgs, eps = simulate_capacity(hours, demand, limits, seed, end=end)
     async with ctx.db.transaction() as tx:
+        # replace, not merge: simulated hours of an earlier backfill that fall outside this range would otherwise stay
+        await tx.execute("DELETE FROM platform_metrics_capacity WHERE simulated")
+        await tx.execute("DELETE FROM platform_metrics_rg WHERE simulated")
         await tx.executemany(CAPACITY_UPSERT, [(r["hour"], *(r.get(c) if c != "simulated" else True for c in CAPACITY_COLS)) for r in cap])
         await tx.executemany(RG_UPSERT, [(r["hour"], r["rg"], r["samples"], r["running_sum"], r["running_max"],
                                           r["queued_sum"], r["queued_max"], True) for r in rgs])

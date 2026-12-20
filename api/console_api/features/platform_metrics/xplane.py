@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
-from . import hist, qplane, testdata
+from . import hist, qplane
 from .common import iso, label, num, optional, ratio
 
 TOP_GROUPS = 6
@@ -46,7 +46,7 @@ LEFT JOIN LATERAL (
       AND q.end_time > d.ts AND q.end_time <= d.ts + make_interval(mins => %s)
       AND (q.fingerprint = d.fingerprint OR q.tables && d.tables)
 ) r ON r.n > 0
-WHERE d.ts >= %s AND d.user_name !~* %s ORDER BY d.ts DESC LIMIT 200
+WHERE d.ts >= %s ORDER BY d.ts DESC LIMIT 200
 """
 
 # A denied API request (core_access_events) is "retried" by the same user repeating the same method and path inside the
@@ -60,7 +60,7 @@ LEFT JOIN LATERAL (
     WHERE e.user_name = d.user_name AND e.id <> d.id AND e.method = d.method AND e.path = d.path
       AND e.ts > d.ts AND e.ts <= d.ts + make_interval(mins => %s)
 ) r ON r.n > 0
-WHERE d.denied AND d.ts >= %s AND d.user_name !~* %s ORDER BY d.ts DESC LIMIT 200
+WHERE d.denied AND d.ts >= %s ORDER BY d.ts DESC LIMIT 200
 """
 
 
@@ -87,8 +87,8 @@ def shape_retries(rows: list[dict[str, Any]], window_min: int) -> dict[str, Any]
 
 async def denied_retries(ctx: Any, since: Any, bucket: str, retry_minutes: int = 30, **_: Any) -> dict[str, Any]:
     mins = int(retry_minutes)
-    api = await optional(ctx.db.fetch(API_RETRY_SQL, mins, since, testdata.USER_RE), [])
-    rows = await ctx.db.fetch(RETRY_SQL, mins, since, testdata.USER_RE)
+    api = await optional(ctx.db.fetch(API_RETRY_SQL, mins, since), [])
+    rows = await ctx.db.fetch(RETRY_SQL, mins, since)
     merged = sorted([*rows, *api], key=lambda r: r["ts"], reverse=True)
     return shape_retries(merged, mins)
 

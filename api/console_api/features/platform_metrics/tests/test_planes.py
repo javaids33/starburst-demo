@@ -172,7 +172,7 @@ async def test_retry_sql_is_parameterised_by_window_minutes():
     db = FakeDb()
     await xplane.denied_retries(make_ctx(db=db), T0, "day", retry_minutes=15)
     sql, args = db.executed[-1]
-    assert "make_interval(mins => %s)" in sql and args[0] == 15 and args[2] == xplane.testdata.USER_RE and "q.tables && d.tables" in sql and "q.fingerprint = d.fingerprint" in sql
+    assert "make_interval(mins => %s)" in sql and args[0] == 15 and len(args) == 2 and "q.tables && d.tables" in sql and "q.fingerprint = d.fingerprint" in sql
 
 
 def test_retries_shape_mixes_api_and_query_denials_and_counts_users():
@@ -280,19 +280,18 @@ async def test_snapshot_first_run_is_a_silent_baseline_then_records_changes():
 
 
 # ------------------------------------------------------------------------------------------ api log
-def test_apilog_aggregate_counts_hours_and_skips_test_users():
+def test_apilog_aggregate_counts_hours_per_status_and_user():
     rows = [{"id": 1, "ts": T0 + timedelta(minutes=1), "user_name": "Bob", "status": 403},
             {"id": 2, "ts": T0 + timedelta(minutes=3), "user_name": "bob", "status": 403},
             {"id": 3, "ts": T0, "user_name": "bob", "status": 422},
-            {"id": 4, "ts": T0, "user_name": "accept_s9_x", "status": 403},
-            {"id": 5, "ts": T0, "user_name": "pm_dee_1", "status": 403}]
-    assert apilog.aggregate(rows) == {(T0, 403, "bob"): 2, (T0, 422, "bob"): 1}
+            {"id": 4, "ts": T0, "user_name": "pm_dee_1", "status": 403}]  # test users count live; cleanup removes them
+    assert apilog.aggregate(rows) == {(T0, 403, "bob"): 2, (T0, 422, "bob"): 1, (T0, 403, "pm_dee_1"): 1}
 
 
 async def test_apilog_flush_stores_batch_and_advances_the_watermark():
     rows = [{"id": 7, "ts": T0, "user_name": "amy", "status": 401}, {"id": 9, "ts": T0, "user_name": "test_u", "status": 403}]
     db = FakeDb().when("FROM core_access_events", rows)
-    assert await apilog.flush(db) == 1
+    assert await apilog.flush(db) == 2
     assert db.calls("INSERT INTO platform_metrics_api") and db.calls("INSERT INTO platform_metrics_state")
     assert db.calls("INSERT INTO platform_metrics_state")[0][1][-1] == "9"
 
@@ -387,3 +386,9 @@ async def test_http_admin_backfill_and_clear():
         r = await c.post("/api/v1/platform_metrics/capacity/backfill", json={"days": 2, "seed": 3})
         assert r.status_code == 200 and r.json()["hours"] == 48 and r.json()["simulated"] is True
         assert (await c.delete("/api/v1/platform_metrics/capacity/backfill")).status_code == 200
+
+
+def test_top_users_rank_a_denied_query_above_an_api_refusal_at_a_tie():
+    api_users = [{"user_name": f"u{i:02d}", "n": 1} for i in range(12)]
+    d = gplane.shape_denied([], [], [{"user_name": "zed", "denied": 1}], [], "hour", api_users, [])
+    assert d["top_users"][0]["user"] == "zed" and len(d["top_users"]) == 10

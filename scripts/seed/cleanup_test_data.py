@@ -4,7 +4,7 @@
 What counts as test data (everything else is kept: the Acme Retail scenario, the shared catalog seed, the demo
 seeds demo_* / kpi / marts / stg / tpch_raw, and the platform users and teams). The prefixes are the ones the
 acceptance tests use (api/tests_acceptance): accept_, acc_ / acc5_ style (acc<digits>_), pm_, test_, scratch_ (a
-hyphen works as well as the underscore). The same list drives the platform_metrics exclusion
+hyphen works as well as the underscore). The same list drives the platform_metrics recompute purge
 (api/console_api/features/platform_metrics/testdata.py; a unit test keeps the two equal).
 
   * users named with a test prefix, and query events whose client source names an acceptance run
@@ -134,6 +134,7 @@ DELETE_OPS: tuple[DeleteOp, ...] = (
     DeleteOp("iceberg maintenance policies", "iceberg_maintenance_policies", "table_fqn ~* %(seg)s"),
     DeleteOp("managed MVs", "managed_mv_defs",
              "schema_name ~* %(name)s OR name ~* %(name)s OR team ~* %(team)s OR owner ~* %(usr)s"),
+    DeleteOp("worksheets", "query_editor_saved", "owner ~* %(usr)s"),
     DeleteOp("jobs", "jobs_jobs", JOB_WHERE),
     DeleteOp("DAGs", "dags_dags", DAG_WHERE),
     DeleteOp("grants", "workflow_rbac_grants", "team ~* %(team)s OR schema_name ~* %(name)s OR catalog ~* %(name)s"),

@@ -65,7 +65,7 @@ METRICS: dict[str, dict[str, Any]] = {
     # ---- governance and platform
     "access_denied": {"tab": "governance", "title": "Access-denied rate",
         "definition": "Queries that failed with PERMISSION_DENIED or Access Denied, plus the console's own refusals: API 403 and 401 responses and writes outside a team's grants (422).",
-        "source": ROLLUP + "; core_access_events written by the request middleware (platform_metrics_api); test users excluded"},
+        "source": ROLLUP + "; core_access_events written by the request middleware (platform_metrics_api)"},
     "grant_churn": {"tab": "governance", "title": "Grant and role churn",
         "definition": "Changes to workflow_rbac grants, team members and team mappings, found by snapshot diff.",
         "source": "workflow_rbac_grants, teams_members, teams_mappings (platform_metrics_audit)"},

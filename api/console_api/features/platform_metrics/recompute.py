@@ -1,10 +1,12 @@
 # ruff: noqa: E501
 """Rebuild every event-derived rollup from scratch (POST /recompute, admin).
 
-Rollups are additive, so test data that was counted before it was cleaned up (events marked internal afterwards) stays
-in them. This clears the rollups for the whole span query_events still holds, resets the watermarks and re-reads every
-event through `rollup.aggregate`, which skips internal events, test users, test sources and test objects. Older rollup
-rows (past event retention) cannot be replayed; test users' and test objects' rows are deleted from them by name.
+The live rollups count every non-internal event, test traffic included (the acceptance suite checks its own numbers).
+`scripts/seed/cleanup_test_data.py` marks test queries internal and deletes test rows, then calls this: it clears the
+rollups for the whole span query_events still holds, resets the watermarks and re-reads every event through
+`rollup.aggregate`, which skips internal events. Older rollup rows (past event retention) cannot be replayed; test users'
+and test objects' rows are deleted from them by name (testdata.py). The audit trail first takes a snapshot, so the
+grants and teams the cleanup removed are recorded and then purged with the other test changes.
 
 Capacity samples, resource groups, the grant audit trail (minus test subjects) and seeded history are not event
 derived and are left alone. Cost hours are re-derived (cost_model_query without internal and test queries)."""
@@ -16,7 +18,7 @@ from typing import Any
 
 from console_api.core import watermark
 
-from . import apilog, capacity, testdata, worker
+from . import apilog, audit, capacity, testdata, worker
 
 LOCK = asyncio.Lock()  # the worker takes it per tick, so a rebuild never interleaves with a roll-up
 HOURLY_TABLES = ("platform_metrics_hourly", "platform_metrics_errors", "platform_metrics_hist", "platform_metrics_groups",
@@ -56,6 +58,7 @@ async def recompute(ctx: Any) -> dict[str, Any]:
             cleared += await db.execute("DELETE FROM platform_metrics_denials WHERE ts >= %s", cutoff)
             cleared += await db.execute("DELETE FROM platform_metrics_memory WHERE ts >= %s", cutoff)
         await apilog.reset(db)
+        await audit.snapshot_once(db)  # record what the cleanup removed (test grants, members) before purging it
         purged = await purge_test_rows(db)
         await watermark.reset(ctx, worker.CONSUMER, 0)
         await watermark.reset(ctx, worker.CONSUMER_INTERNAL, 0)

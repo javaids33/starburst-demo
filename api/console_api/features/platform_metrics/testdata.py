@@ -1,5 +1,9 @@
 # ruff: noqa: E501
-"""Test data rules: acceptance tests create users and objects with these prefixes, and none of them may reach a metric.
+"""Test data rules: acceptance tests create users and objects with these prefixes.
+
+The live rollups count test traffic like any other (the acceptance suite asserts on it). These rules are used after the
+fact: POST /recompute purges test rows from rollups it cannot replay, and internal-load accounting skips test queries
+that cleanup_test_data.py marked internal.
 
 Prefixes in use (api/tests_acceptance): accept_ (users, schemas, objects), pm_ (platform_metrics users), test_,
 scratch_, acc_ and acc5_ style (acc<digits>_), plus the `accept-...` sources of acceptance traffic.

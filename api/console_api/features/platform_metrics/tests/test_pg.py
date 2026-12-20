@@ -20,6 +20,7 @@ from console_api.features.platform_metrics import (
     qplane,
     recompute,
     rollup,
+    testdata,
     worker,
     xplane,
 )
@@ -132,6 +133,10 @@ async def test_backfill_is_marked_simulated_never_overwrites_live_and_shows_epis
     assert await pg_db.fetchval("SELECT count(*) FROM platform_metrics_capacity WHERE simulated") >= 719
     await capacity.backfill(ctx, days=30, now=NOW)  # re-run replaces simulated rows, no duplicates
     assert await pg_db.fetchval("SELECT count(*) FROM platform_metrics_capacity") == 720
+    await capacity.backfill(ctx, days=30, now=NOW + timedelta(hours=5))  # a later run: no simulated hours left behind it
+    assert await pg_db.fetchval("SELECT count(*) FROM platform_metrics_capacity WHERE simulated AND hour < %s",
+                                (NOW + timedelta(hours=5) - timedelta(days=30)).replace(minute=0, second=0, microsecond=0)) == 0
+    assert await pg_db.fetchval("SELECT count(*) FROM platform_metrics_capacity WHERE NOT simulated") == 1
     out = (await cplane.capacity_plane(ctx, 30))["metrics"]
     assert out["autoscale_lag"]["seeded"] and out["autoscale_lag"]["episode_count"] >= 2 and all(e["simulated"] for e in out["autoscale_lag"]["episodes"])
     assert out["node_churn"]["joins"] >= 6 and out["node_churn"]["seeded_hours"] >= 719
@@ -230,7 +235,6 @@ async def test_api_denials_are_real_records_counted_and_retried(pg_db):
     await add_access(pg_db, "ann", "POST", "/api/v1/jobs", 422, True, 30)
     await add_access(pg_db, "ann", "POST", "/api/v1/jobs", 200, False, 20)  # retried with the right schema: succeeded
     await add_access(pg_db, "bob", "POST", "/api/v1/platform_metrics/refresh", 403, True, 25)  # never retried
-    await add_access(pg_db, "accept_s9_x", "POST", "/api/v1/platform_metrics/refresh", 403, True, 25)  # a test user
     assert await apilog.flush(pg_db) == 2 and await apilog.flush(pg_db) == 0
     ctx = make_ctx(db=pg_db)
     d = (await gplane.governance(ctx, 2))["metrics"]["access_denied"]
@@ -247,22 +251,36 @@ async def test_recompute_drops_test_data_counted_earlier(pg_db):
     await add_event(pg_db, user_name="accept_s9_a", source="accept-s9-pm")
     late = await add_event(pg_db, user_name="ben", tables=["iceberg.accept_s9_pm.orders"])  # only test objects
     await add_event(pg_db, user_name="ben", tables=["iceberg.s.t", "iceberg.scratch_x.t"])
-    # counted before anything knew it was test data: roll up the raw events, then mark one internal like cleanup does
-    rows = await pg_db.fetch("SELECT * FROM query_events")
-    rows = [r | {"internal": False} for r in rows]
-    await rollup.store(pg_db, rollup.aggregate([r for r in rows if r["user_name"] == "ana"]))
+    # the live rollup counts everything, test traffic included
+    await rollup.store(pg_db, rollup.aggregate(await pg_db.fetch("SELECT * FROM query_events")))
+    # then cleanup_test_data.py marks the test queries internal (its own rule: test user, test source or any test table)
+    await pg_db.execute("UPDATE query_events SET internal = true WHERE user_name ~* %s OR source ~* %s "
+                        "OR EXISTS (SELECT 1 FROM unnest(tables) t WHERE t ~* %s)", testdata.USER_RE, testdata.SRC_RE, testdata.SEG_RE)
     await pg_db.execute("INSERT INTO platform_metrics_hourly (hour, user_name, tool, driver, driver_version, resource_group, queries) "
                         "VALUES (%s, 'accept_s9_a', 'x', 'y', '1', 'adhoc', 5), (%s, 'pm_old', 'x', 'y', '1', 'adhoc', 5)", ago(days=60).replace(minute=0), ago(hours=9).replace(minute=0))
     await pg_db.execute("INSERT INTO platform_metrics_api (hour, status, user_name, n) VALUES (%s, 403, 'test_u', 4)", ago(hours=2).replace(minute=0))
     await add_access(pg_db, "test_u", "POST", "/x", 403, True, 10)
     await add_access(pg_db, "ann", "POST", "/x", 403, True, 10)
+    await pg_db.execute("DELETE FROM core_access_events WHERE user_name ~* %s", testdata.USER_RE)  # cleanup's own delete
     out = await recompute.recompute(make_ctx(db=pg_db))
-    assert out["events"] == 4 and out["api_denials"] == 1  # four events read, two of them test data
+    assert out["events"] == 1 and out["api_denials"] == 1  # only the real event is replayed
     users = {r["user_name"]: int(r["q"]) for r in await pg_db.fetch("SELECT user_name, sum(queries) AS q FROM platform_metrics_hourly GROUP BY 1")}
-    assert users == {"ana": 1, "ben": 1}, users  # the test users, the old test row and the test-object-only query are gone
+    assert users == {"ana": 1}, users  # the test users, the old test row and the queries on test objects are gone
     assert {r["user_name"] for r in await pg_db.fetch("SELECT user_name FROM platform_metrics_api")} == {"ann"}
     assert not await pg_db.fetch("SELECT 1 FROM platform_metrics_tables WHERE fqn ~* %s", "scratch_|accept_")
     assert late["query_id"]
     again = await recompute.recompute(make_ctx(db=pg_db))
-    assert again["events"] == 4  # idempotent: a second rebuild gives the same rollups, not double
-    assert int(await pg_db.fetchval("SELECT sum(queries) FROM platform_metrics_hourly")) == 2
+    assert again["events"] == 1  # idempotent: a second rebuild gives the same rollups, not double
+    assert int(await pg_db.fetchval("SELECT sum(queries) FROM platform_metrics_hourly")) == 1
+
+
+async def test_test_grants_are_audited_live_and_purged_by_recompute(pg_db):
+    await pg_db.execute("INSERT INTO workflow_rbac_grants (team, catalog, schema_name) VALUES ('analytics', 'iceberg', 'raw')")
+    await audit.snapshot_once(pg_db)  # baseline
+    await pg_db.execute("INSERT INTO workflow_rbac_grants (team, catalog, schema_name) VALUES ('pm-audit-1', 'iceberg', 'accept_s9_pm')")
+    assert (await audit.snapshot_once(pg_db))["grant"] == 1  # the live trail shows a test change (the acceptance suite needs it)
+    # cleanup deletes the test grant and calls recompute: the removal is recorded, then every test change is purged
+    await pg_db.execute("DELETE FROM workflow_rbac_grants WHERE team = 'pm-audit-1'")
+    await recompute.recompute(make_ctx(db=pg_db))
+    assert not await pg_db.fetch("SELECT 1 FROM platform_metrics_audit WHERE subject LIKE 'pm-audit-1%%'")
+    assert (await audit.snapshot_once(pg_db))["grant"] == 0  # and the next tick has nothing left to record

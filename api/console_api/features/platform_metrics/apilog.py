@@ -2,8 +2,8 @@
 """API denials, from the real record the core request middleware keeps in `core_access_events` (core/reqlog.py).
 
 A denied request is a 401, a 403 (require_admin, a workflow_rbac or team authz refusal) or a 422 from the workflow_rbac
-write guard. This module folds those rows into `platform_metrics_api` (hour, status, user) by id watermark, skipping test
-users, so the counts survive restarts and can be rebuilt from scratch (`reset`). Follow-up successes stay in the core
+write guard. This module folds those rows into `platform_metrics_api` (hour, status, user) by id watermark,
+so the counts survive restarts and can be rebuilt from scratch (`reset`). Follow-up successes stay in the core
 table; `xplane` reads them to tell whether a denied user retried and then succeeded."""
 
 from __future__ import annotations
@@ -11,8 +11,6 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Any
-
-from . import testdata
 
 STATE_KEY = "api_events_last_id"
 BATCH = 5000
@@ -23,15 +21,13 @@ def aggregate(rows: list[dict[str, Any]]) -> dict[tuple[datetime, int, str], int
     out: dict[tuple[datetime, int, str], int] = defaultdict(int)
     for r in rows:
         user = (r.get("user_name") or "-").lower()
-        if testdata.is_test_user(user):
-            continue
         ts = r["ts"] if r["ts"].tzinfo else r["ts"].replace(tzinfo=UTC)
         out[(ts.astimezone(UTC).replace(minute=0, second=0, microsecond=0), int(r["status"]), user)] += 1
     return dict(out)
 
 
 async def flush(db: Any) -> int:
-    """Fold new denial rows into the rollup. Returns how many denials were counted (test users excluded)."""
+    """Fold new denial rows into the rollup. Returns how many denials were counted."""
     total = 0
     while True:
         last = int(await db.fetchval("SELECT value FROM platform_metrics_state WHERE key = %s", STATE_KEY) or 0)
