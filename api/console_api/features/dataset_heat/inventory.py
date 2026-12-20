@@ -8,8 +8,12 @@ from typing import Any
 
 from console_api.core.tags import console_tags
 
+from . import exclusion
+from .exclusion import SYSTEM_CATALOGS, SYSTEM_SCHEMAS, is_excluded_parts
+
 log = logging.getLogger("console.dataset_heat")
 INTERNAL_SOURCE = "console-internal"
+_SCHEMAS_SQL = ", ".join("'" + x + "'" for x in sorted(SYSTEM_SCHEMAS))
 PHYSICAL_RE = re.compile(r"^(?P<view>.+)__v\d+$")
 
 
@@ -29,7 +33,7 @@ async def refresh(ctx: Any, cfg: dict[str, Any], mv_fqns: set[str]) -> dict[str,
     """List every object of every non-excluded catalog and upsert dataset_heat_objects. Returns counts."""
     if ctx.trino is None:
         return {"error": "trino client is not available", "objects": 0}
-    skip = set(cfg["exclude_catalogs"])
+    skip = set(cfg["exclude_catalogs"]) | SYSTEM_CATALOGS
     try:
         catalogs = [(str(c), str(k)) for c, k in await _rows(
             ctx.trino, "SELECT catalog_name, connector_name FROM system.metadata.catalogs ORDER BY 1")]
@@ -44,7 +48,8 @@ async def refresh(ctx: Any, cfg: dict[str, Any], mv_fqns: set[str]) -> dict[str,
             rows = await _rows(
                 ctx.trino,
                 "SELECT table_schema, table_name, table_type "
-                f"FROM {_q(catalog)}.information_schema.tables WHERE table_schema <> 'information_schema'",
+                f"FROM {_q(catalog)}.information_schema.tables WHERE table_schema NOT IN ({_SCHEMAS_SQL}) "
+                "AND table_name NOT LIKE '%$%'",
             )
         except Exception as e:
             log.warning("dataset_heat inventory: %s failed: %s", catalog, e)
@@ -52,6 +57,8 @@ async def refresh(ctx: Any, cfg: dict[str, Any], mv_fqns: set[str]) -> dict[str,
             continue
         objs = []
         for schema, name, ttype in rows:
+            if is_excluded_parts(catalog, str(schema), str(name)):
+                continue
             f = f"{catalog}.{schema}.{name}".lower()
             m = PHYSICAL_RE.match(f)
             if m and m.group("view") in mv_fqns:
@@ -77,4 +84,5 @@ async def refresh(ctx: Any, cfg: dict[str, Any], mv_fqns: set[str]) -> dict[str,
     await ctx.db.execute(
         "UPDATE dataset_heat_objects SET present = false WHERE present AND NOT (catalog = ANY(%s))", kept,
     )
-    return {"objects": total, "failed_catalogs": failed}
+    purged = await exclusion.purge(ctx.db)
+    return {"objects": total, "failed_catalogs": failed, **purged}

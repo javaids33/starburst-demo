@@ -15,6 +15,7 @@ from typing import Any
 from console_api.core.sqlsafe import qualified
 
 from . import config as cfgmod
+from .exclusion import is_excluded
 from .rating import RATINGS, days_since, effective_idle_days, rate
 
 log = logging.getLogger("console.dataset_heat")
@@ -69,9 +70,9 @@ async def build_rows(ctx: Any, cfg: dict[str, Any], now: datetime | None = None
                      ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     now = now or datetime.now(UTC)
     sources: dict[str, bool] = {}
-    agg = {r["fqn"]: r for r in await ctx.db.fetch(AGG_SQL)}
-    objs = await ctx.db.fetch("SELECT fqn, catalog, schema_name, name, kind, connector, present, first_seen "
-                              "FROM dataset_heat_objects")
+    agg = {r["fqn"]: r for r in await ctx.db.fetch(AGG_SQL) if not is_excluded(r["fqn"])}
+    objs = [o for o in await ctx.db.fetch("SELECT fqn, catalog, schema_name, name, kind, connector, present, "
+                                          "first_seen FROM dataset_heat_objects") if not is_excluded(o["fqn"])]
     min_day = await ctx.db.fetchval("SELECT min(day) FROM dataset_heat_daily")
     history_days = float((now.date() - min_day).days + 1) if isinstance(min_day, date) else 0.0
 

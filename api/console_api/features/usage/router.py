@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from console_api.core.context import Ctx
 from console_api.core.deps import current_user, get_ctx, require_admin
 
-from .ingest import canon, logical, merge_versions, mv_names
+from .ingest import canon, logical, merge_versions, mv_names, system_fqn_sql
 from .tools import merge_tools, normalize_tool
 
 router = APIRouter()
@@ -68,6 +68,7 @@ async def tables_top(
         "sum(bytes_read)::bigint AS bytes_read, sum(rows_read)::bigint AS rows_read, sum(failed)::bigint AS failed, "
         "max(day) AS last_used, (sum(queries) + 3 * count(DISTINCT user_name))::bigint AS score "
         "FROM usage_table_daily WHERE day >= %s AND (%s::text IS NULL OR split_part(fqn, '.', 1) = %s) "
+        f"AND NOT {system_fqn_sql()} "
         f"GROUP BY fqn ORDER BY {order} DESC, fqn LIMIT %s",
         _since_day(since),
         catalog.lower() if catalog else None,
@@ -258,7 +259,7 @@ async def trending(
         "SELECT fqn, "
         "sum(queries) FILTER (WHERE day >= %s)::bigint AS current, "
         "sum(queries) FILTER (WHERE day < %s)::bigint AS previous "
-        "FROM usage_table_daily WHERE day >= %s GROUP BY fqn",
+        f"FROM usage_table_daily WHERE day >= %s AND NOT {system_fqn_sql()} GROUP BY fqn",
         cur_start,
         cur_start,
         prev_start,
@@ -317,8 +318,7 @@ async def unused(
         "  FROM query_events WHERE output_table IS NOT NULL AND NOT internal GROUP BY 1) "
         "SELECT k.fqn, l.last_used, LEAST(l.first_day, w.first_write) AS first_seen "
         "FROM known k LEFT JOIN last l ON l.fqn = k.fqn LEFT JOIN wr w ON w.fqn = k.fqn "
-        "WHERE split_part(k.fqn, '.', 1) NOT IN ('system', 'jmx') "
-        "AND split_part(k.fqn, '.', 2) <> 'information_schema' "
+        f"WHERE NOT {system_fqn_sql('k.fqn')} "
         "AND (%s::text IS NULL OR split_part(k.fqn, '.', 1) = %s) "
         "AND (%s::text IS NULL OR split_part(k.fqn, '.', 2) = %s) "
         "AND (l.last_used IS NULL OR l.last_used < %s) "

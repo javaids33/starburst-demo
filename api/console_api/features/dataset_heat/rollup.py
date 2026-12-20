@@ -6,7 +6,8 @@ import re
 from datetime import UTC, date, datetime
 from typing import Any
 
-SKIP_CATALOGS = frozenset({"system", "jmx"})
+from .exclusion import is_excluded_parts
+
 PHYSICAL_RE = re.compile(r"^(?P<view>.+)__v\d+$")
 
 UPSERT_SQL = (
@@ -31,7 +32,7 @@ def norm_fqn(raw: str | None, mv_fqns: set[str] | None = None) -> str | None:
     parts = s.split(".")
     if len(parts) != 3 or not all(parts):
         return None
-    if parts[0] in SKIP_CATALOGS or parts[1] == "information_schema":
+    if is_excluded_parts(parts[0], parts[1]):
         return None
     if mv_fqns:
         m = PHYSICAL_RE.match(s)

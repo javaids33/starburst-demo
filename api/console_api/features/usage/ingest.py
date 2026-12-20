@@ -17,7 +17,21 @@ CONSUMER = "usage"
 BATCH = 500
 RETENTION_DAYS = 400
 SKIP_CATALOGS = frozenset({"system", "jmx"})
-SKIP_SCHEMAS = frozenset({"information_schema"})
+SKIP_SCHEMAS = frozenset({"information_schema", "system", "console_meta", "console", "console_public"})
+
+
+def system_fqn_sql(col: str = "fqn") -> str:
+    """SQL predicate that is true for system, metadata and console-internal objects (constants only)."""
+    cats = ", ".join(f"'{c}'" for c in sorted(SKIP_CATALOGS))
+    schemas = ", ".join(f"'{c}'" for c in sorted(SKIP_SCHEMAS))
+    return (f"(split_part({col}, '.', 1) IN ({cats}) OR split_part({col}, '.', 2) IN ({schemas}) "
+            f"OR strpos({col}, '$') > 0)")
+
+
+async def purge_system(ctx: Any) -> None:
+    """Drop already stored rows of objects that are now excluded (recompute for rows stored before the exclusion)."""
+    for table in ("usage_table_daily", "usage_column_daily", "usage_product_members"):
+        await ctx.db.execute(f"DELETE FROM {table} WHERE {system_fqn_sql()}")
 SKIP_TAG = "feature:quality_checks"
 POLL_S = 10.0
 
@@ -172,6 +186,7 @@ async def merge_versions(ctx: Any) -> None:
 
 
 async def prune(ctx: Any, days: int = RETENTION_DAYS) -> None:
+    await purge_system(ctx)
     await ctx.db.execute("DELETE FROM usage_table_daily WHERE day < current_date - %s::int", days)
     await ctx.db.execute("DELETE FROM usage_column_daily WHERE day < current_date - %s::int", days)
     await ctx.db.execute("DELETE FROM usage_processed WHERE processed_at < now() - make_interval(days => %s)", days)

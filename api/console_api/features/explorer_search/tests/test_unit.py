@@ -60,6 +60,29 @@ def test_object_rows_maps_tables_views_columns_and_skips_meta_and_system_schemas
     assert len(rows) == 3  # meta table, information_schema and the orphan column are dropped
 
 
+def test_object_rows_skips_system_and_console_internal_schemas_in_any_catalog():
+    tables = [["system", "iceberg_tables", "BASE TABLE"], ["console_meta", "workflow_runs", "BASE TABLE"],
+              ["sales", "orders", "BASE TABLE"]]
+    columns = [["system", "iceberg_tables", "c", None], ["sales", "orders", "id", None]]
+    rows = service._object_rows("iceberg", tables, [], columns)
+    assert {r[1] for r in rows} == {"iceberg.sales.orders"}
+
+
+async def test_reindex_purges_stored_system_rows_and_filters_crawl_sql():
+    db = FakeDb()
+    db.when(r"to_regclass\('query_editor_saved'\)", [{"ok": False}])
+    trino = FakeTrino()
+    trino.when(r"system\.metadata\.catalogs", ["catalog_name"], [["iceberg"]])
+    trino.when(r"information_schema\.tables", ["a", "b", "c"], [])
+    trino.when(r"information_schema\.columns", ["a", "b", "c", "d"], [])
+    trino.when(r"system\.metadata\.table_comments", ["a", "b", "c"], [])
+    await service.reindex(make_ctx(db=db, trino=trino))
+    sql = next(c["sql"] for c in trino.calls if "information_schema.tables" in c["sql"])
+    assert "'system'" in sql and "'console_meta'" in sql
+    purge = db.calls(r"strpos\(fqn")
+    assert purge and "system" in purge[0][1][1] and "system" in purge[0][1][2]
+
+
 def test_object_rows_dedupes_on_primary_key():
     tables = [["s", "t", "BASE TABLE"], ["s", "t", "BASE TABLE"]]
     rows = service._object_rows("c", tables, [], [])

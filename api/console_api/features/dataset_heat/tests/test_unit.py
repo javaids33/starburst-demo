@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from console_api.features.dataset_heat import config as cfgmod
-from console_api.features.dataset_heat import inventory, rollup, service, worker
+from console_api.features.dataset_heat import exclusion, inventory, rollup, service, worker
 from console_api.features.dataset_heat.rating import effective_idle_days, rate
 from console_api.testing import FakeDb, FakeTrino, app_client, make_ctx
 
@@ -394,7 +394,7 @@ async def test_schedule_drop_creates_planned_release_when_installed():
 
 async def test_schedule_drop_without_releases_only_tags():
     ctx, gov, _, _ = act_ctx(releases=False)
-    res = await do(ctx, "schedule_drop", ["iceberg.raw.dead"], planned_for=NOW.date())
+    res = await do(ctx, "schedule_drop", ["iceberg.raw.dead"], planned_for=datetime.now(UTC).date())
     assert res["mode"] == "tag_only" and res["release"] is None and res["results"][0]["ok"]
     assert ("iceberg.raw.dead", "lifecycle", "scheduled_drop") in gov.tags
 
@@ -403,7 +403,7 @@ async def test_schedule_drop_validates_date_and_force_overrides_blockers():
     ctx, gov, _, _ = act_ctx()
     with pytest.raises(ValueError):
         await do(ctx, "schedule_drop", ["iceberg.raw.dead"], planned_for=date(2020, 1, 1))
-    res = await do(ctx, "schedule_drop", ["iceberg.mart.old"], planned_for=NOW.date(), force=True)
+    res = await do(ctx, "schedule_drop", ["iceberg.mart.old"], planned_for=datetime.now(UTC).date(), force=True)
     assert res["results"][0]["ok"]
 
 
@@ -446,3 +446,48 @@ async def test_http_permissions_for_actions_and_config():
         assert r.status_code == 403
         r = await c.post("/api/v1/dataset_heat/actions", json={"action": "keep", "fqns": ["iceberg.raw.dead"]})
         assert r.status_code == 200 and r.json()["results"][0]["ok"] is False  # gov_tags absent in this app
+
+
+# ------------------------------------------------------------------------------------------ system exclusion
+@pytest.mark.parametrize("f,out", [
+    ("iceberg.system.iceberg_tables", True), ("hive.system.x", True), ("iceberg.information_schema.tables", True),
+    ("system.runtime.queries", True), ("jmx.current.t", True), ("iceberg.console_meta.workflow_runs", True),
+    ("iceberg.mart.orders$snapshots", True), ("iceberg.mart.orders", False), ("src_pg.public.orders", False),
+])
+def test_is_excluded(f, out):
+    assert exclusion.is_excluded(f) is out
+
+
+async def test_inventory_never_lists_system_or_metadata_objects():
+    t = FakeTrino()
+    t.when(r"system\.metadata\.catalogs", ["c", "k"], [["iceberg", "iceberg"], ["jmx", "jmx"]])
+    t.when(r'"iceberg"\.information_schema\.tables', ["s", "n", "t"],
+           [["system", "iceberg_tables", "BASE TABLE"], ["mart", "o$snapshots", "BASE TABLE"],
+            ["console_meta", "workflow_runs", "BASE TABLE"], ["mart", "o", "BASE TABLE"]])
+    db = FakeDb()
+    res = await inventory.refresh(make_ctx(db=db, trino=t), CFG, set())
+    assert res["objects"] == 1
+    rows = [c[1] for c in db.executed if "INSERT INTO dataset_heat_objects" in c[0]]
+    assert {r[0] for r in rows} == {"iceberg.mart.o"}
+    sql = next(c["sql"] for c in t.calls if "information_schema.tables" in c["sql"])
+    assert "'system'" in sql and "'console_meta'" in sql and "$" in sql
+    assert db.calls("DELETE FROM dataset_heat_daily") and db.calls("DELETE FROM dataset_heat_objects")
+
+
+async def test_stored_system_rows_never_reach_ratings_or_cleanup():
+    objs = [obj("iceberg.system.iceberg_tables"), obj("iceberg.mart.hot"), obj("iceberg.mart.x$files")]
+    aggs = [agg("iceberg.system.iceberg_tables"), agg("iceberg.mart.hot", 40, 100, 300, 0.1),
+            agg("iceberg.console_meta.workflow_runs")]
+    ctx = make_ctx(db=make_db(objs, aggs))
+    rows, meta = await service.build_rows(ctx, CFG, NOW)
+    assert [r["fqn"] for r in rows] == ["iceberg.mart.hot"]
+    cl = await service.candidates(ctx, rows, meta, CFG, idle_days=None, min_bytes=0, safe_only=False, sort="safe",
+                                  limit=100, q=None, schema=None)
+    assert all("system" not in str(c["fqn"]) for c in cl["items"])
+
+
+async def test_recompute_purges_stored_rows():
+    db = FakeDb()
+    await exclusion.purge(db)
+    daily = next(c for c in db.executed if "DELETE FROM dataset_heat_daily" in c[0])
+    assert "system" in daily[1][0] and "system" in daily[1][1] and "console_meta" in daily[1][1]

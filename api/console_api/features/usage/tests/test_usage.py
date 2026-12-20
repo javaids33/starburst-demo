@@ -213,3 +213,24 @@ async def test_popularity_default_lists_top(pg_db):
     await run_ingest(pg_db)
     async with app_client(["usage"], db=pg_db) as c:
         assert (await c.get("/api/v1/usage/popularity")).json()["items"][0]["fqn"] == ORDERS
+
+
+def test_canon_drops_system_metadata_and_console_internal_objects():
+    for bad in ("iceberg.system.iceberg_tables", "hive.system.t", "iceberg.console_meta.workflow_runs",
+                "iceberg.information_schema.tables", "jmx.current.t", "system.runtime.queries"):
+        assert ingest.canon(bad) is None
+    assert ingest.canon("iceberg.sales.orders$snapshots") == ORDERS
+    assert ingest.canon(ORDERS) == ORDERS
+
+
+async def test_unused_never_lists_system_objects_even_when_stored(pg_db):
+    await add_event(pg_db, "s1", "a", [ORDERS], ago_days=60)
+    await run_ingest(pg_db)
+    for f in ("iceberg.system.iceberg_tables", "iceberg.console_meta.workflow_runs"):
+        await pg_db.execute(
+            "INSERT INTO usage_table_daily (fqn, day, user_name, queries) VALUES (%s, current_date - 90, 'a', 1)", f)
+    async with app_client(["usage"], db=pg_db) as c:
+        un = (await c.get("/api/v1/usage/unused", params={"days": 30})).json()["items"]
+        assert [i["fqn"] for i in un] == [ORDERS]
+    await ingest.purge_system(make_ctx(db=pg_db))
+    assert await pg_db.fetchval("SELECT count(*) FROM usage_table_daily WHERE fqn LIKE '%.system.%'") == 0

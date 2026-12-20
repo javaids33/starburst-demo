@@ -7,6 +7,7 @@ GET  /datasets/{fqn}                one object: series, top users/tools, depende
 GET  /cleanup                       cleanup candidates with safety check, reclaim and cost
 POST /actions                       deprecate | undeprecate | keep | notify | schedule_drop (admin)
 GET  /config, PUT /config (admin)   rating thresholds and cleanup policy
+POST /recompute (admin)             purge system/metadata objects from stored rollups and inventory
 POST /refresh (admin)               roll up pending events and refresh the inventory now
 """
 
@@ -22,7 +23,7 @@ from console_api.core.context import Ctx
 from console_api.core.deps import current_user, get_ctx, is_admin, require_admin
 
 from . import config as cfgmod
-from . import service, worker
+from . import exclusion, service, worker
 
 router = APIRouter(tags=["dataset_heat"])
 
@@ -121,3 +122,9 @@ async def refresh(ctx: Ctx = Depends(get_ctx), admin: str = Depends(require_admi
     consumed = await worker.consume(ctx)
     inv = await worker.refresh_inventory(ctx)
     return {"events_rolled_up": consumed, "inventory": inv}
+
+
+@router.post("/recompute")
+async def recompute(ctx: Ctx = Depends(get_ctx), admin: str = Depends(require_admin)) -> dict[str, Any]:
+    """Rebuild the stored rollups and inventory without system, metadata and console-internal objects."""
+    return await exclusion.purge(ctx.db)

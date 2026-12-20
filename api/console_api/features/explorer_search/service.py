@@ -22,7 +22,8 @@ log = logging.getLogger("console.explorer_search")
 FEATURE_ID = "explorer_search"
 INTERNAL_SOURCE = "console-internal"
 SKIP_CATALOGS = frozenset({"system", "jmx"})
-SKIP_SCHEMAS = frozenset({"information_schema"})
+SKIP_SCHEMAS = frozenset({"information_schema", "system", "console_meta", "console", "console_public"})
+_SCHEMAS_SQL = ", ".join("'" + x + "'" for x in sorted(SKIP_SCHEMAS))
 OBJECT_TYPES = ("table", "view", "column", "saved")
 CATALOG_TYPES = ("table", "view", "column")
 BATCH = 2000
@@ -83,7 +84,7 @@ def _object_rows(
     known: set[tuple[str, str]] = set()
     for schema, table, ttype in tables:
         schema, table = str(schema), str(table)
-        if schema in SKIP_SCHEMAS or "$" in table:
+        if schema.lower() in SKIP_SCHEMAS or "$" in table:
             continue
         known.add((schema, table))
         obj_type = "view" if str(ttype or "").upper() == "VIEW" else "table"
@@ -131,12 +132,12 @@ async def _crawl_catalog(ctx: Ctx, catalog: str, stamp: datetime) -> dict[str, i
     tables = await _trino_rows(
         ctx,
         f"SELECT table_schema, table_name, table_type FROM {c}.information_schema.tables "
-        f"WHERE table_schema <> 'information_schema'",
+        f"WHERE table_schema NOT IN ({_SCHEMAS_SQL})",
     )
     columns = await _trino_rows(
         ctx,
         f"SELECT table_schema, table_name, column_name, comment FROM {c}.information_schema.columns "
-        f"WHERE table_schema <> 'information_schema'",
+        f"WHERE table_schema NOT IN ({_SCHEMAS_SQL})",
     )
     comments = await _trino_rows(
         ctx,
@@ -205,6 +206,13 @@ async def reindex(ctx: Ctx) -> dict[str, Any]:
             "AND NOT (split_part(fqn, '.', 1) = ANY(%s::text[]))",
             list(CATALOG_TYPES),
             [c.lower() for c in catalogs],
+        )
+        # Rows indexed before the exclusion existed (system schemas, metadata tables, system catalogs).
+        await ctx.db.execute(
+            "DELETE FROM explorer_search_index WHERE object_type = ANY(%s::text[]) AND "
+            "(split_part(fqn, '.', 1) = ANY(%s::text[]) OR split_part(fqn, '.', 2) = ANY(%s::text[]) "
+            "OR strpos(fqn, '$') > 0)",
+            list(CATALOG_TYPES), sorted(SKIP_CATALOGS), sorted(SKIP_SCHEMAS),
         )
         stats["saved"] = await _sync_saved(ctx, started)
         finished = datetime.now(UTC)
