@@ -142,3 +142,11 @@ def test_recompute_is_called_through_the_api_and_a_failure_is_not_fatal() -> Non
             raise RuntimeError("404")
 
     assert c.recompute_platform_metrics(Broken()).startswith("skipped")
+
+
+def test_access_events_of_acceptance_requests_are_removed_even_for_demo_users() -> None:
+    op = next(o for o in c.DELETE_OPS if o.table == "core_access_events")
+    assert "rid ~* %(usr)s" in op.where
+    usr = re.compile(c.USER_RE, re.IGNORECASE)
+    assert usr.search("acc-backfillisadminonlyidemp-8d6b5a-2")  # the acceptance client's X-Request-Id
+    assert not usr.search("42887df8ace2")  # a request id the middleware generated

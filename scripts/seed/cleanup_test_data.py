@@ -150,7 +150,8 @@ DELETE_OPS: tuple[DeleteOp, ...] = (
     DeleteOp("search index rows", "explorer_search_index", "fqn ~* %(seg)s"),
     DeleteOp("lineage edges", "lineage_edges", "src ~* %(seg)s OR dst ~* %(seg)s"),
     DeleteOp("lineage nodes", "lineage_nodes", "id ~* %(seg)s"),
-    DeleteOp("denied-request records", "core_access_events", "user_name ~* %(usr)s"),
+    # acceptance requests carry X-Request-Id acc-<test>-..., so refusals they provoke as demo users (ana.lyst) go too
+    DeleteOp("denied-request records", "core_access_events", "user_name ~* %(usr)s OR rid ~* %(usr)s"),
     DeleteOp("test login users", "auth_users", "user_name ~* %(usr)s"),
 )
 
