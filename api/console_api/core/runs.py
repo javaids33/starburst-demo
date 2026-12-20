@@ -45,8 +45,13 @@ async def finish(
     finished_at: datetime | str | None,
     error: str | None = None,
     outputs: Iterable[str] = (),
+    owner: str | None = None,
+    team: str | None = None,
 ) -> dict[str, Any] | None:
-    """Publish `run.finished`. Returns the payload, or None for an ignored duplicate."""
+    """Publish `run.finished`. Returns the payload, or None for an ignored duplicate.
+
+    `owner` and `team` name who the run target belongs to (a DAG's or job's owner and team), so consumers such as
+    incidents can route a failure to them; engines that do not know them leave them None."""
     if state not in STATES:
         raise ValueError(f"run state must be one of {sorted(STATES)}, got {state!r}")
     key = (str(target_type), str(run_id))
@@ -68,6 +73,8 @@ async def finish(
         "finished_at": _iso(finished_at),
         "error": error,
         "outputs": [str(o) for o in (outputs or ())],
+        "owner": owner,
+        "team": team,
     }
     ctx.bus.publish(TOPIC, payload)
     return payload

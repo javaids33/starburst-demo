@@ -144,9 +144,20 @@ async def test_runs_finish_publishes_frozen_payload():
         "finished_at",
         "error",
         "outputs",
+        "owner",
+        "team",
     }
     assert evt["started_at"] == "2026-01-01T00:00:00+00:00"
     assert evt["outputs"] == ["iceberg.demo.t"] and evt["error"] is None
+    assert evt["owner"] is None and evt["team"] is None
+
+
+async def test_runs_finish_carries_owner_and_team():
+    ctx = make_ctx()
+    await runs.finish(ctx, target_type="dag", target_id=1, target_name="d", run_id="r9", state="failed",
+                      trigger="manual", started_at=None, finished_at=None, owner="eve.etl", team="data-eng")
+    evt = assert_run_finished_once(ctx.bus, "r9")
+    assert (evt["owner"], evt["team"]) == ("eve.etl", "data-eng")
 
 
 async def test_runs_finish_duplicate_ignored_and_state_validated():

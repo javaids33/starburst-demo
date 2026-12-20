@@ -37,7 +37,9 @@ resolve(dedup_key=None, id=None, resolution=''). bus incident.opened only for ne
   (workload_classifier_v adhoc when present, else source in trino-cli|console-editor|jupyter) ignored (rule params).
   A later FINISHED write to the fqn resolves it.
 - run.finished failed (target_type job, dag, repl, cdc; 'check' is owned by quality_checks, 'mv' jobs by managed_mv): one incident per output fqn (dedup '<target_type>:<target_id>:<fqn>', fqn null when no outputs),
-  detail {run_id, error, outputs}; a later success resolves them.
+  detail {run_id, error, outputs, owner, team} (owner and team of the job or DAG when run.finished carries them, so
+  the incident is attributed to that team); a later success resolves them. managed_mv's refresh_failed incidents carry
+  the MV's owner and team the same way.
 - Every 60s: cluster_overview.latest_sample() up=false, or /v1/info unreachable twice -> cluster_down; auto-resolve.
 
 ## API (/api/v1/incidents)

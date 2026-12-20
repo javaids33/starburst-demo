@@ -123,8 +123,10 @@ FROZEN topics:
 
 ## core/runs.py
 `async def finish(ctx, *, target_type, target_id, target_name, run_id, state, trigger, started_at, finished_at,
-error=None, outputs=())` publishes `run.finished`. EVERY schedule_target implementation and every run engine
-(jobs, dags, managed_mv, quality_checks, repl_jobs, repl_cdc) calls it exactly once per run_id it created.
+error=None, outputs=(), owner=None, team=None)` publishes `run.finished`. EVERY schedule_target implementation and
+every run engine (jobs, dags, managed_mv, quality_checks, repl_jobs, repl_cdc) calls it exactly once per run_id it
+created. `owner` and `team` are who the run target belongs to (jobs and dags pass the job's or DAG's owner and team);
+consumers such as incidents use them to route a failure.
 
 ## core/registry.py
 `register(kind, name, obj)`, `get(kind, name)` -> obj|None, `all(kind)` -> dict. Kinds: `service` (keyed by feature id),

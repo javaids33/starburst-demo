@@ -70,11 +70,11 @@ async def terminate(
     )
     if not row:
         return False
-    name = await ctx.db.fetchval("SELECT name FROM jobs_jobs WHERE id = %s", row["job_id"])
+    job = await ctx.db.fetchrow("SELECT name, owner, team FROM jobs_jobs WHERE id = %s", row["job_id"]) or {}
     await core_runs.finish(
-        ctx, target_type="job", target_id=str(row["job_id"]), target_name=name, run_id=str(row["id"]),
+        ctx, target_type="job", target_id=str(row["job_id"]), target_name=job.get("name"), run_id=str(row["id"]),
         state=state, trigger=row["trigger"], started_at=row["started_at"], finished_at=row["finished_at"],
-        error=row["error"], outputs=row["outputs"] or (),
+        error=row["error"], outputs=row["outputs"] or (), owner=job.get("owner"), team=job.get("team"),
     )
     return True
 

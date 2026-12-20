@@ -493,7 +493,9 @@ async def _incident(ctx: Any, d: dict[str, Any], error: str | None) -> None:
         else:
             await svc.open(
                 "refresh_failed", f"Refresh of materialized view {f} failed", "warning", fqn=f,
-                detail={"mv_id": d["id"], "error": error}, dedup_key=f"mv:{f}", source_feature="managed_mv",
+                detail={"mv_id": d["id"], "error": error,
+                        **{k: v for k, v in (("owner", d.get("owner")), ("team", d.get("team"))) if v}},
+                dedup_key=f"mv:{f}", source_feature="managed_mv",
             )
     except Exception:
         log.warning("incident update for %s failed", f, exc_info=True)

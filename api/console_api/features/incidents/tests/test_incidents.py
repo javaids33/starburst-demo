@@ -119,6 +119,21 @@ async def test_run_failed_per_output_and_resolves(pg_db: Any) -> None:
 
 
 @pg
+async def test_run_failed_is_routed_to_the_targets_team(pg_db: Any) -> None:
+    svc = IncidentsService(make_ctx(db=pg_db))
+    await rules.handle_run_finished(svc, {
+        "target_type": "dag", "target_id": 3, "target_name": "acme", "run_id": 1, "state": "failed",
+        "outputs": ["iceberg.acme.t"], "owner": "eve.etl", "team": "data-eng",
+    })
+    await rules.handle_run_finished(svc, {
+        "target_type": "job", "target_id": 4, "target_name": "j", "run_id": 2, "state": "failed", "outputs": [],
+    })
+    rows = {r["dedup_key"]: r["detail"] for r in await pg_db.fetch("SELECT dedup_key, detail FROM incidents_incidents")}
+    assert rows["dag:3:iceberg.acme.t"]["team"] == "data-eng" and rows["dag:3:iceberg.acme.t"]["owner"] == "eve.etl"
+    assert "team" not in rows["job:4:"] and "owner" not in rows["job:4:"]
+
+
+@pg
 async def test_run_failed_without_outputs_and_skips(pg_db: Any) -> None:
     svc = IncidentsService(make_ctx(db=pg_db))
     base = {"target_id": 1, "target_name": "x", "run_id": 1, "state": "failed", "outputs": []}

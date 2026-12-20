@@ -185,7 +185,7 @@ async def publish_finish(ctx: Any, run_id: Any, final: str) -> None:
     row = await ctx.db.fetchrow(
         "UPDATE dags_runs r SET finish_published = true FROM dags_dags d WHERE r.id = %s AND d.id = r.dag_id "
         "AND NOT r.finish_published AND r.state <> 'running' "
-        "RETURNING r.id, r.dag_id, r.trigger, r.started_at, r.finished_at, d.name",
+        "RETURNING r.id, r.dag_id, r.trigger, r.started_at, r.finished_at, d.name, d.owner, d.team",
         run_id,
     )
     if not row:
@@ -220,7 +220,7 @@ async def publish_finish(ctx: Any, run_id: Any, final: str) -> None:
     await core_runs.finish(
         ctx, target_type="dag", target_id=str(row["dag_id"]), target_name=row["name"], run_id=str(row["id"]),
         state=state, trigger=row["trigger"], started_at=row["started_at"], finished_at=row["finished_at"],
-        error=err, outputs=outputs,
+        error=err, outputs=outputs, owner=row["owner"], team=row["team"],
     )
 
 

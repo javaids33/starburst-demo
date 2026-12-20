@@ -107,6 +107,8 @@ async def handle_run_finished(svc: IncidentsService, evt: dict[str, Any]) -> Non
                     "run_id": evt.get("run_id"), "error": evt.get("error"),
                     "outputs": list(evt.get("outputs") or []), "target_type": tt, "target_id": tid,
                     "trigger": evt.get("trigger"),
+                    # route to the DAG's or job's team (the list's Team column reads detail.team, then the owner)
+                    **{k: evt[k] for k in ("owner", "team") if evt.get(k)},
                 },
                 dedup_key=run_key(tt, tid, fqn),
                 source_feature="incidents",
