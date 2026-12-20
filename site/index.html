@@ -105,7 +105,7 @@ footer { padding-block: 40px 60px; color: var(--muted); font-size: 14px; }
   <section id="demo">
     <div class="head">
       <h2>Watch the demo</h2>
-      <p class="sub">Every clip was recorded in a real browser against the running prototype. The pipeline was broken and fixed for real between chapters 2 and 3, and the numbers in the captions of chapters 4 and 5 were read from the screen while recording. Under each clip: what you are seeing, what Starburst does today (from our wishlist), the ask, and what the prototype adds. Tap a clip to play it.</p>
+      <p class="sub">Every clip was recorded in a real browser against the running prototype. The pipeline was broken and fixed for real between chapters 2 and 3, and the numbers in the captions of chapters 2 to 5 were read from the screen while recording. Under each clip: what you are seeing, what Starburst does today (from our wishlist), the ask, and what the prototype adds. Tap a clip to play it.</p>
     </div>
 
     <article class="chapter" id="ch-a">
@@ -136,18 +136,19 @@ footer { padding-block: 40px 60px; color: var(--muted); font-size: 14px; }
     </article>
 
     <article class="chapter" id="ch-b">
-      <div class="top"><span class="num">Chapter 2 · 1:20</span><h3>Break it, then debug it from the console</h3>
+      <div class="top"><span class="num">Chapter 2 · 1:28</span><h3>Break it, then debug it from the console</h3>
         <p class="sub">Overnight, someone renames a column in an upstream table. The next run hits it. Everything after that is what the platform does on its own.</p>
         <p class="today">Starburst today: an MV's last refresh is visible only through EXPLAIN or the event listener, and there is no documented way for consumers to subscribe to upstream refresh failures.</p></div>
       <div class="player" data-src="videos/ch_B.mp4"><img src="videos/poster_B.jpg" alt=""><button class="play" type="button" aria-label="Play chapter 2">▶</button><span class="status"></span></div>
       <div class="explain">
         <div><h4>What you are seeing</h4><ol>
-          <li>An incident opens, tied to the table, its owner and the run.</li>
-          <li>One MV fails; the KPI view is <b>held</b> instead of refreshing on partial data, and says why.</li>
-          <li>Trino's exact error, one click from the failed step.</li>
+          <li>The incidents list filtered to <code>iceberg.acme</code>: one incident per failure, 5 in all (the failed write, two failed runs, the MV refresh failure and the SLA breach).</li>
+          <li>Grouped by team: all 5 are routed to data-eng, the team that owns the DAG, the MVs and the tables.</li>
+          <li>The run: <code>supplier_scorecard</code> fails and <code>exec_kpi</code> is <b>held</b> instead of refreshing on partial data. Clicking its node shows which upstream failed, in which run, and why.</li>
+          <li>Trino's exact error ("Column cannot be resolved"), one click from the failed step.</li>
           <li>The failed MV <b>keeps serving its last good version</b>.</li>
-          <li>Lineage shows where the chain broke; the SLA breach drops the health score.</li>
-          <li>The finance analyst who subscribed gets the alert automatically.</li></ol></div>
+          <li>Broken-flows lineage shows where the chain broke; the freshness SLA has breached and the health score drops.</li>
+          <li>Fiona from finance, who subscribed to <code>exec_kpi</code> and everything upstream of it, gets the alert automatically, and her subscriptions page lists what she follows.</li></ol></div>
         <div><h4>What the prototype adds</h4><ul>
           <li><b>Incidents</b> routed to the owning team from owner tags.</li>
           <li><b>Hold until fresh:</b> a downstream step waits and explains.</li>
@@ -164,15 +165,16 @@ footer { padding-block: 40px 60px; color: var(--muted); font-size: 14px; }
     </article>
 
     <article class="chapter" id="ch-c">
-      <div class="top"><span class="num">Chapter 3 · 0:33</span><h3>Recovery</h3>
+      <div class="top"><span class="num">Chapter 3 · 0:41</span><h3>Recovery</h3>
         <p class="sub">Rename the column back and press <b>Retry failed</b>. Only the failed step and the held step run again.</p>
         <p class="today">Starburst today: Galaxy SQL jobs retry once, then pause and notify.</p></div>
       <div class="player" data-src="videos/ch_C.mp4"><img src="videos/poster_C.jpg" alt=""><button class="play" type="button" aria-label="Play chapter 3">▶</button><span class="status"></span></div>
       <div class="explain">
         <div><h4>What you are seeing</h4><ol>
-          <li>The same run, now all green.</li>
-          <li>The KPI view is fresh again; readers moved to the new version in one swap.</li>
-          <li>No incident is left open for the pipeline.</li></ol></div>
+          <li>The same run, now all green: <code>supplier_scorecard</code> and the held <code>exec_kpi</code> refreshed in order.</li>
+          <li><code>exec_kpi</code> is fresh again ("Last refreshed 6m ago", by the retry); readers moved to the new version in one swap.</li>
+          <li>The incidents list filtered to <code>iceberg.acme</code>: 0 open. The successful retry resolved them; nobody closed them by hand.</li>
+          <li>Status "resolved": 48 resolved incidents on <code>iceberg.acme</code>, from this break and earlier runs of the scenario. The history stays.</li></ol></div>
         <div><h4>What the prototype adds</h4><ul>
           <li><b>Retry failed</b> on a DAG run, re-running only what failed or waited.</li>
           <li>Incidents that <b>resolve themselves</b> once data is fresh.</li></ul></div>
@@ -182,7 +184,7 @@ footer { padding-block: 40px 60px; color: var(--muted); font-size: 14px; }
     </article>
 
     <article class="chapter" id="ch-e">
-      <div class="top"><span class="num">Chapter 4 · 5:07</span><h3>Running a shared catalog</h3>
+      <div class="top"><span class="num">Chapter 4 · 5:16</span><h3>Running a shared catalog</h3>
         <p class="sub">One platform engineer, one Trino, and a shared catalog of over 1,000 ETL'd tables, views and MVs in 24 raw, staging and mart schemas: dbt models, managed MVs on cron, and views federated over direct connections to Postgres and MySQL, used by many teams from many tools. The questions: what can be trusted, what is hot or dead, what changes are coming, and is the catalog under version control?</p>
         <p class="today">Starburst today: SEP materialized views refresh on a cron or an interval, and their last refresh is visible only through EXPLAIN or the event listener. Data Products as Code exports and imports YAML for data products only. Galaxy has schema change monitoring and a 30-day query history that includes the client tool. The SEP and Galaxy editors have autocomplete.</p></div>
       <div class="player" data-src="videos/ch_E.mp4"><img src="videos/poster_E.jpg" alt=""><button class="play" type="button" aria-label="Play chapter 4">▶</button><span class="status"></span></div>
@@ -192,9 +194,9 @@ footer { padding-block: 40px 60px; color: var(--muted); font-size: 14px; }
           <li>The dbt models running as the <code>shared_dbt_nightly</code> DAG at 03:00 UTC; the last run succeeded with 0 failed nodes.</li>
           <li>Direct connections: rows and bytes pulled per JDBC catalog and how much was not pushed down, "Protect the source" advice, load by team and client tool, and the heaviest federated queries with their pushdown verdicts.</li>
           <li>Admin &gt; Catalogs: probe, failure rate, p95 and rows pulled from the source in the last hour, per catalog.</li>
-          <li>Dataset heat: 1,101 objects rated 72 hot, 509 warm, 365 cool, 75 cold and 80 dormant; 69% of the stored bytes sit in cold or dormant objects. A heat grid by schema (<code>finance_mart</code> is 91% hot or warm).</li>
-          <li>Per object: reads in 7, 30 and 90 days, users and tools. The hottest table had 1,671 reads in 30 days by 42 people from 17 tools.</li>
-          <li>Cleanup candidates with no reads in 90 days: 81, of which 1 passes every safety check and 80 are blocked. <code>finance_raw.lineitem_legacy</code> shows its blockers, then is selected to show Mark deprecated, Notify owner, Keep and Schedule drop.</li>
+          <li>Dataset heat: 1,096 tables, views and MVs rated 94 hot, 486 warm, 363 cool, 74 cold and 79 dormant; 71% of the stored bytes sit in cold or dormant objects. A heat grid by schema (<code>finance_mart</code> is 91% hot or warm).</li>
+          <li>Per object: reads in 7, 30 and 90 days, users and tools. The hottest, <code>product_mart.lineitem_supplier_sales_backfill</code>, had 1,693 reads in 30 days by 42 people from 17 tools.</li>
+          <li>Cleanup candidates with no reads in the default 60 days: 114 tables, views and MVs, none of which passes every safety check. All 114 are blocked by "written recently": each was written within the 7-day write grace period when the demo was seeded. <code>finance_raw.lineitem_legacy</code> shows its blockers, then is selected to show Mark deprecated, Notify owner, Keep and Schedule drop.</li>
           <li>The MV list with its Trust column, then <code>mv_revenue_15m</code>: Trustworthy, last refresh, next refresh, source snapshots stored against head, and its refresh history.</li>
           <li>The calendar for Sunday 20 December filtered to MVs (refreshes every 10, 15 and 60 minutes), then all types, with <code>shared_dbt_nightly</code> at 03:00.</li>
           <li>Catalog as code: the baseline commit with 1,131 JSON files and 0 differences. <code>ALTER TABLE iceberg.finance_raw.customer_daily ADD COLUMN demo_col2 varchar</code> runs in the editor, and the drift banner turns amber.</li>
@@ -223,20 +225,21 @@ footer { padding-block: 40px 60px; color: var(--muted); font-size: 14px; }
     </article>
 
     <article class="chapter" id="ch-f">
-      <div class="top"><span class="num">Chapter 5 · 3:07</span><h3>Operating the platform</h3>
+      <div class="top"><span class="num">Chapter 5 · 3:19</span><h3>Operating the platform</h3>
         <p class="sub">One dashboard for the query plane, the cluster, governance and where they meet, over 30 days. Query metrics come from Trino's HTTP event listener; capacity metrics from samples of the coordinator and <code>system.runtime</code>. Cards marked "seeded history" add 30 days of simulated samples, drawn dashed, next to the live hours.</p>
         <p class="today">Starburst today: SEP Insights shows queries with user and group, and estimates cost for the whole cluster from a vCPU-hour price. Galaxy shows daily cost by cluster and a 30-day query history that includes the client tool. A FinOps cost and usage view by team, workload and query type is announced for a webinar on Feb 4, 2027.</p></div>
       <div class="player" data-src="videos/ch_F.mp4"><img src="videos/poster_F.jpg" alt=""><button class="play" type="button" aria-label="Play chapter 5">▶</button><span class="status"></span></div>
       <div class="explain">
         <div><h4>What you are seeing</h4><ol>
-          <li><b>Query plane:</b> 11.0% of 143,984 queries failed, top code <code>TABLE_NOT_FOUND</code>; queue wait p50 0.52 ms, p99 7.7 ms; 7.8 ms planning against 232 ms executing per query; cost by team; 200 bytes scanned per row returned; 252 MB written; 80 dormant objects; 322 views in lineage; repeated queries; client tools and drivers; a largest query peak of 831 MB with no spills.</li>
-          <li><b>Capacity plane</b> (seeded history): coordinator CPU mean 38.8%, peak 99.3%; node joins and leaves; heap headroom; autoscale lag; the <code>prod</code> resource group peaking at 10 of 10; the busiest hour, Monday 16:00.</li>
-          <li><b>Governance and platform:</b> 10 denied queries and 26 API 403s (acceptance-test events: this demo Trino has no access control); 27 grant and role changes; worksheet use; jobs 96.4% successful over 192 runs, DAGs 89.7% over 39, 9 minutes from a failure to the next success; 74,650 internal queries and 236,634 events kept under 200-day retention.</li>
-          <li><b>Cross-plane:</b> p95 queue wait and failures against cluster CPU by hour, query cost per resource group by hour, and users who were denied and tried again.</li></ol></div>
+          <li><b>Query plane:</b> 12.3% of 146,566 queries failed, top code <code>TABLE_NOT_FOUND</code>; queue wait p50 0.51 ms, p99 6.9 ms; 7.2 ms planning against 207 ms executing per query; cost by team; 170 bytes scanned per row returned; 266 MB written, led by the Acme pipeline's landing tables; 79 dormant objects; 322 views in lineage; repeated queries; client tools and drivers; a largest query peak of 831 MB with no spills.</li>
+          <li><b>Capacity plane</b> (seeded history): coordinator CPU mean 38.3%, peak 99.9%; node joins and leaves; heap headroom; autoscale lag; the <code>prod</code> resource group peaking at 10 of 10; the busiest slot, Tuesday 16:00.</li>
+          <li><b>Governance and platform:</b> 14 access denials in 30 days (0.01% of gated actions) from 13 users. All 14 come from the console's own permission checks: 9 API 403s and 5 writes outside a team's grants (422). There are 0 denied Trino queries because Trino itself has no access control in this prototype. Then who was denied and where: <code>omar.territory</code> twice, and <code>POST /api/v1/jobs/jobs</code> as the top endpoint with 7. Also 8 grant and role changes (seeded history); worksheet use; jobs 96.6% successful over 262 runs, DAGs 88.4% over 43, 10.5 minutes from a failure to the next success; 118,425 internal queries and 289,067 events kept under 200-day retention.</li>
+          <li><b>Cross-plane:</b> p95 queue wait and failures against cluster CPU by hour, query cost per resource group by hour, and denied, then retried: of the 14 denials, 7 were retried by the same user within 30 minutes and 6 then succeeded, a median 1.0 s after the denial.</li>
+          <li>Every user and object on every tab belongs to the demo scenario; there are no test accounts or test tables.</li></ol></div>
         <div><h4>What the prototype adds</h4><ul>
           <li><b>Query plane:</b> failure rate and top error codes, queue wait p50/p95/p99, planning versus execution time, CPU and scan cost by user, team or Trino group, scan efficiency, write footprint, table heat and dead tables, view dependency usage, repeated queries (cache and MV candidates), client and driver adoption, memory pressure and spill.</li>
           <li><b>Capacity plane:</b> CPU utilisation, node churn, heap and query-memory headroom, autoscale lag, resource-group saturation, concurrency heat map.</li>
-          <li><b>Governance and platform:</b> access-denied rate, grant and role churn, worksheet usage, job and DAG reliability with mean time to recover, schema-discovery and retention volume.</li>
+          <li><b>Governance and platform:</b> access-denied rate (Trino denials and the console's own refusals) with who was denied and where, grant and role churn, worksheet usage, job and DAG reliability with mean time to recover, schema-discovery and retention volume.</li>
           <li><b>Cross-plane:</b> queue time and failures against cluster load, cost per resource group by hour, denied then retried.</li></ul></div>
         <div><h4>The ask</h4>
           <p class="ask">"Built-in dashboards: jobs, refreshes, failures, growth in one in-product view. Easy win."</p>
@@ -244,7 +247,7 @@ footer { padding-block: 40px 60px; color: var(--muted); font-size: 14px; }
           <p class="ask">"Cost by query and by compute: which queries, users, jobs drive spend." · "Chargeback by team or group."</p></div>
         <div><h4>Where it lives in the prototype</h4><ul>
           <li>Page: Observability (Platform metrics).</li>
-          <li>Code: <code>platform_metrics</code>, reading <code>query_events</code> from the event listener, cluster samples from <code>cluster_overview</code>, heat from <code>dataset_heat</code> and team mapping from <code>teams</code>.</li></ul></div>
+          <li>Code: <code>platform_metrics</code>, reading <code>query_events</code> from the event listener, the console's access events from its request middleware, cluster samples from <code>cluster_overview</code>, heat from <code>dataset_heat</code> and team mapping from <code>teams</code>.</li></ul></div>
       </div>
     </article>
 
